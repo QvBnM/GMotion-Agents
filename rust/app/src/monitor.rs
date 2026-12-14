@@ -383,9 +383,34 @@ pub fn pe_margine(punct: (f64, f64), marime: (u32, u32), margine: f64) -> bool {
     margine > 0.0 && (x < margine || y < margine || x > l - margine || y > i - margine)
 }
 
+/// Apasarea la `punct` (pixeli logici, in fereastra) cade pe bara de titlu,
+/// in afara butoanelor din dreapta? Acolo fereastra se muta prin sistem
+/// (`drag_window`), ca la o fereastra cu rama.
+pub fn pe_bara_titlu(punct: (f64, f64), latime: f64, inaltime_bara: f64, butoane: f64) -> bool {
+    let (x, y) = punct;
+    inaltime_bara > 0.0 && y >= 0.0 && y < inaltime_bara && x >= 0.0 && x < latime - butoane
+}
+
 #[cfg(test)]
 mod teste_margine {
-    use super::pe_margine;
+    use super::{pe_bara_titlu, pe_margine};
+
+    #[test]
+    fn apasarea_pe_bara_de_titlu_se_recunoaste() {
+        // fereastra de 1200, bara de 30, butoanele 132 in dreapta
+        assert!(pe_bara_titlu((10.0, 10.0), 1200.0, 30.0, 132.0));
+        assert!(pe_bara_titlu((1067.0, 29.0), 1200.0, 30.0, 132.0));
+        assert!(
+            !pe_bara_titlu((1068.0, 10.0), 1200.0, 30.0, 132.0),
+            "butonul"
+        );
+        assert!(
+            !pe_bara_titlu((10.0, 30.0), 1200.0, 30.0, 132.0),
+            "sub bara"
+        );
+        // fara bara de titlu (capturi, teste) nimic nu muta fereastra
+        assert!(!pe_bara_titlu((10.0, 0.0), 1200.0, 0.0, 132.0));
+    }
 
     #[test]
     fn apasarea_pe_margine_se_recunoaste() {

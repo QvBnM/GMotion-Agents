@@ -19,5 +19,5 @@ pub mod pornire;
 pub mod rutare;
 pub mod stare;
 
-pub use monitor::pe_margine;
+pub use monitor::{pe_bara_titlu, pe_margine};
 pub use rutare::{Aplicatie, Comanda, Ecran};

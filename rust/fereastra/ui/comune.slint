@@ -2936,21 +2936,18 @@ export component BaraTitlu inherits Rectangle {
     callback micsoreaza();
     callback comuta-marirea();
     callback inchide();
-    // cat s-a tras de bara de la ultima stire: Rust muta fereastra
-    callback trage(length, length);
+    // latimea celor trei butoane, din shell (`titlu-butoane`): Rust o
+    // citeste ca sa stie unde incepe tragerea ferestrei
+    in property <length> latime-butoane: 132px;
     background: Tema.sapat-adanc;
     Rectangle {
         y: parent.height - 1px;
         height: 1px;
         background: Tema.linie-slaba;
     }
-    // tragerea si dublu-clicul stau sub butoane: altfel ar inghiti clicurile
-    zt := TouchArea {
-        moved => {
-            root.trage(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
-        }
-        double-clicked => { root.comuta-marirea(); }
-    }
+    // Tragerea si dublu-clicul nu sunt aici: o apasare pe bara (in afara
+    // butoanelor) o prinde filtrul winit din Rust si o da sistemului
+    // (`drag_window`), ca la o fereastra cu rama (2026-12-14).
     HorizontalLayout {
         padding-left: 14px;
         spacing: 0;
@@ -2967,16 +2964,19 @@ export component BaraTitlu inherits Rectangle {
         }
         ButonFereastra {
             sfat: Texte.fereastra-micsoreaza;
+            width: root.latime-butoane / 3;
             desen: "M 1 9 L 9 9";
             apasat => { root.micsoreaza(); }
         }
         ButonFereastra {
             sfat: Texte.fereastra-mareste;
+            width: root.latime-butoane / 3;
             desen: "M 1 1 L 9 1 L 9 9 L 1 9 Z";
             apasat => { root.comuta-marirea(); }
         }
         ButonFereastra {
             sfat: Texte.fereastra-inchide;
+            width: root.latime-butoane / 3;
             rosu: true;
             desen: "M 1 1 L 9 9 M 9 1 L 1 9";
             apasat => { root.inchide(); }

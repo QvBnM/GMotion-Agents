@@ -314,11 +314,13 @@ pub fn shell_slint(
     // Implicit **stinsa**: harness-urile de test si capturile masoara ecranele
     // fara chenarul ferestrei, iar binarul o aprinde (`set_bara_titlu(true)`).
     s.push_str("    in property <bool> bara-titlu;\n");
-    s.push_str("    property <length> titlu-h: root.bara-titlu ? 30px : 0px;\n");
+    s.push_str("    out property <length> titlu-h: root.bara-titlu ? 30px : 0px;\n");
+    // butoanele din dreapta barii de titlu; restul barii muta fereastra,
+    // prin sistem (filtrul winit din `app`, 2026-12-14)
+    s.push_str("    out property <length> titlu-butoane: 3 * 44px;\n");
     s.push_str("    callback micsoreaza();\n");
     s.push_str("    callback comuta-marirea();\n");
     s.push_str("    callback inchide-fereastra();\n");
-    s.push_str("    callback trage-fereastra(length, length);\n");
     s.push_str("    in-out property <int> ecran;\n");
     s.push_str("    // cat dureaza trecerea dintre ecrane; 0 la pornire si in capturi\n");
     s.push_str("    in property <duration> durata-tranzitie: 0ms;\n");
@@ -411,7 +413,7 @@ pub fn shell_slint(
     );
     s.push_str("    if Jurnal.deschis: PanouJurnal {\n        x: root.bara-desen; y: root.titlu-h; width: root.jurnal-lat; height: root.height - root.titlu-h;\n    }\n");
     // bara de titlu proprie, deasupra ecranelor
-    s.push_str("    if root.bara-titlu: BaraTitlu {\n        x: 0; y: 0; width: root.width; height: root.titlu-h;\n        titlu: root.title;\n        micsoreaza => { root.micsoreaza(); }\n        comuta-marirea => { root.comuta-marirea(); }\n        inchide => { root.inchide-fereastra(); }\n        trage(dx, dy) => { root.trage-fereastra(dx, dy); }\n    }\n");
+    s.push_str("    if root.bara-titlu: BaraTitlu {\n        x: 0; y: 0; width: root.width; height: root.titlu-h;\n        titlu: root.title;\n        micsoreaza => { root.micsoreaza(); }\n        comuta-marirea => { root.comuta-marirea(); }\n        inchide => { root.inchide-fereastra(); }\n        latime-butoane: root.titlu-butoane;\n    }\n");
     // sfatul la hover, unul pentru toata fereastra, deasupra ecranelor
     // panoul de instalare a versiunii noi: peste tot, inclusiv peste bara de
     // titlu — cat se inlocuieste exe-ul nu se mai umbla la nimic

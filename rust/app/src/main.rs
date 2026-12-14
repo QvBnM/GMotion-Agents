@@ -686,22 +686,6 @@ fn ruleaza() -> Result<(), String> {
                     .dispatch_event(slint::platform::WindowEvent::CloseRequested);
             }
         });
-        let a = aplicatie.as_weak();
-        aplicatie.on_trage_fereastra(move |dx, dy| {
-            let Some(a) = a.upgrade() else { return };
-            let w = a.window();
-            // o fereastra marita se dezlipeste si urmeaza cursorul, ca pe Windows
-            if w.is_maximized() {
-                w.set_maximized(false);
-                return;
-            }
-            let s = w.scale_factor();
-            let p = w.position();
-            w.set_position(slint::PhysicalPosition::new(
-                p.x + (dx * s).round() as i32,
-                p.y + (dy * s).round() as i32,
-            ));
-        });
     }
     // la inchidere se tine minte unde a ramas fereastra
     {
@@ -1764,6 +1748,7 @@ fn ruleaza() -> Result<(), String> {
             let x = std::cell::Cell::new(0.0_f32);
             let cursor = std::cell::Cell::new((0.0_f64, 0.0_f64));
             let ap = aplicatie.as_weak();
+            let dublu_titlu = RefCell::new(DubluClic::default());
             aplicatie.window().on_winit_window_event(move |w, ev| {
                 cadre(ev);
                 match ev {
@@ -1789,13 +1774,56 @@ fn ruleaza() -> Result<(), String> {
                         let pe = a.get_bara_titlu()
                             && !w.is_maximized()
                             && gmotion_app::pe_margine(cursor.get(), (m.width, m.height), margine);
-                        if pe {
-                            actiune("aplicatie", "trage_marginea", "", false);
+                        let tragere_nativa = || {
                             let _ = DIAG.try_with(|g| {
                                 if let Ok(mut g) = g.try_borrow_mut() {
                                     g.tragere_nativa(de_la_pornire());
                                 }
                             });
+                        };
+                        if pe {
+                            actiune("aplicatie", "trage_marginea", "", false);
+                            tragere_nativa();
+                            return EventResult::Propagate;
+                        }
+                        // Bara de titlu, in afara butoanelor: mutarea o face
+                        // sistemul (`drag_window`), cu snap-ul lui, ca la o
+                        // fereastra cu rama (Mihai, 2026-12-14; pana atunci
+                        // Rust muta fereastra la fiecare miscare de mouse).
+                        // Apasarea nu mai ajunge la Slint: bucla sistemului
+                        // inghite eliberarea, iar o zona ramasa „apasata" ar
+                        // fura urmatorul clic. Dublu-clicul il numaram aici.
+                        let (cx, cy) = cursor.get();
+                        let pe_titlu = a.get_bara_titlu()
+                            && gmotion_app::pe_bara_titlu(
+                                (cx / s, cy / s),
+                                f64::from(m.width) / s,
+                                f64::from(a.get_titlu_h()),
+                                f64::from(a.get_titlu_butoane()),
+                            );
+                        if !pe_titlu {
+                            return EventResult::Propagate;
+                        }
+                        if dublu_titlu.borrow_mut().apasat(0, Instant::now()) {
+                            actiune("aplicatie", "comuta_marirea", "dublu-clic", false);
+                            // pe bataia urmatoare: fereastra e in mijlocul
+                            // evenimentului ei
+                            let a = a.as_weak();
+                            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                                if let Some(a) = a.upgrade() {
+                                    let w = a.window();
+                                    w.set_maximized(!w.is_maximized());
+                                }
+                            });
+                            return EventResult::PreventDefault;
+                        }
+                        let pornita = w
+                            .with_winit_window(|f| f.drag_window().is_ok())
+                            .unwrap_or(false);
+                        if pornita {
+                            actiune("aplicatie", "trage_fereastra", "", false);
+                            tragere_nativa();
+                            return EventResult::PreventDefault;
                         }
                     }
                     winit::event::WindowEvent::DroppedFile(cale) => {
