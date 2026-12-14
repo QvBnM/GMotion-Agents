@@ -109,7 +109,7 @@ pub enum FelBloc {
     /// Acelasi bloc, in alt loc (`TipDiferenta::Mutat`). Culoarea ramane a
     /// blocului fara pereche; se schimba doar vorba din pastila, fiindca
     /// altfel ar fi un al cincilea fel de colorat in editor, adica alta
-    /// macheta (CLAUDE.md §10).
+    /// macheta (`docs/agenti/fereastra.md`).
     MutatDinMartor,
     MutatInModificata,
 }
@@ -1547,7 +1547,7 @@ mod teste_plasare {
 
     /// Un bloc reordonat: pastila spune ca e o **mutare**, pe amandoua
     /// partile, iar culorile ramane cele ale blocului fara pereche (un al
-    /// cincilea cod de stare ar cere alta macheta, CLAUDE.md §10).
+    /// cincilea cod de stare ar cere alta macheta, `docs/agenti/fereastra.md`).
     #[test]
     fn blocul_mutat_isi_spune_numele_in_pastila() {
         let a = "CREATE PROC dbo.p AS\nBEGIN\n    SELECT unu FROM dbo.Unu;\n\n                     SELECT doi FROM dbo.Doi;\n\n    SELECT trei FROM dbo.Trei;\nEND";

@@ -4129,3 +4129,28 @@ ACTIVA, `mostenire/`, `core` fara I/O (toate in `CLAUDE.md`), conformitatea
 care cade, tintele wasm / windows-msvc, discul plin (fiecare scrisa de doua
 ori). `CRATE.md`-urile cresc: `app`, `core`, `fereastra` si `diff-obiecte`
 erau deja peste 12 KB.
+
+## 2026-12-14 — CLAUDE.md spart: AGENTS.md subtire, regulile pe activitati in docs/agenti/
+
+**Context.** `CLAUDE.md` avea 262 de randuri (12,9 KB) si se incarca intreg
+la fiecare sarcina, oricare ar fi ea; acelasi contract trebuie citit si de
+alti agenti decat Claude.
+
+**Alternative.** (a) `CLAUDE.md` ramane intreg; (b) un fisier radacina scurt
+care trimite, pe declansatoare, la cate un document per activitate (modelul
+din `larpcity/larp`).
+
+**Motiv.** (b). `AGENTS.md` tine doar ce priveste orice sarcina: pornirea si
+incheierea, cum raspunde asistentul, poarta, ce nu se atinge, arhitectura,
+„gata". Restul sta in `docs/agenti/`, mutat fara reformulare. Ca `AGENTS.md`
+sa intre sub 6 KB, cinci paragrafe din sectiunile pastrate au plecat si ele,
+ca atare, in documentul activitatii lor: lista verificarilor portii si
+„verificarea vazuta cazand" in `verificare.md`, `cli`-ul ca acces la tot in
+`cod.md`, macheta si capturile in `fereastra.md`, regulile etapei in
+`etape.md` (al optulea document, nepus in plan). In text s-a schimbat un
+singur rand: „`CLAUDE.md` — asta" a devenit „`AGENTS.md` — asta".
+
+**Consecinte.** `CLAUDE.md` si `GEMINI.md` sunt copii identice ale lui
+`AGENTS.md`; se editeaza `AGENTS.md`. Referintele la sectiunile mutate
+(„CLAUDE.md §6", „§10", „§3" pentru `cli`, „§0" pentru etapa ACTIVA) arata
+acum spre documentul din `docs/agenti/`.

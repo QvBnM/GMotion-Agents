@@ -92,7 +92,7 @@ etapa care a atins-o: 28 (tabelele in comparare).
 | `model_conectare::Conectare::recenta_potrivita()` | sesiunea aratata pe conectare: a perechii alese, altfel a martorului, altfel cea mai noua |
 | `model_conectare::{Conectare::baze_ordonate, MAX_RECENTE}` | ordinea din lista bazelor (redesign-ul A): intai cele folosite la ultimele comparari (cel mult `MAX_RECENTE`, doar baze care exista pe server, fara dubluri), apoi restul in ordinea serverului; intoarce si cate sunt recente, pentru titlurile RECENTE / TOATE |
 | `model_editor::construieste_cu(ref, tinta, uneste_cursor)` | acelasi model, cu ciclul de cursor luat intr-un singur bloc |
-| `model_editor::{FelBloc, Eticheta}` | ce scrie pastila de pe primul rand al unui bloc. Un bloc **mutat** (`gmotion_core::TipDiferenta::Mutat`) pastreaza culoarea blocului fara pereche si schimba doar vorba din pastila (`MUTAT, din Martor` / `MUTAT, in Modificata`): un al cincilea cod de stare ar cere alta macheta (CLAUDE.md §10) |
+| `model_editor::{FelBloc, Eticheta}` | ce scrie pastila de pe primul rand al unui bloc. Un bloc **mutat** (`gmotion_core::TipDiferenta::Mutat`) pastreaza culoarea blocului fara pereche si schimba doar vorba din pastila (`MUTAT, din Martor` / `MUTAT, in Modificata`): un al cincilea cod de stare ar cere alta macheta (`docs/agenti/fereastra.md`) |
 | `model_editor::construieste(ref, tinta) -> ModelEditor` | randurile editorului: aliniate (prin `gmotion_core::aliniaza`, aceeasi aliniere ca „Aplica"), numerotate, colorate; `blocuri` = blocul motorului al fiecarei diferente; `tinte` = randul catre care se duce fiecare diferenta |
 
 **Unde ajunge un bloc nu se decide aici.** Modelul intreaba

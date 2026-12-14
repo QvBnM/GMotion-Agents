@@ -134,7 +134,7 @@ impl Obiect {
 /// Cum ne autentificam. Parola nu se serializeaza niciodata: nu ajunge nici in
 /// sesiuni, nici in instantanee, nici in jurnal.
 ///
-/// `Debug` scris de mana, nu derivat (regula din `CLAUDE.md`): derivat, un
+/// `Debug` scris de mana, nu derivat (regula din `docs/agenti/cod.md`): derivat, un
 /// `{:?}`, un `assert_eq!` care cade sau o panica tipareau parola. Gasit la
 /// auditul din 2026-11-17.
 #[derive(Clone, PartialEq, Eq)]

@@ -12,7 +12,7 @@ azi="$(date +%F)"
 
 activa="$(grep -lE '^\*\*Stare:\*\* ACTIVA' etape/*.md 2>/dev/null | grep -v SABLON || true)"
 if [ -z "$activa" ]; then
-  # „exact o etapa ACTIVA" (CLAUDE.md §0): zero e la fel de rau ca doua, si
+  # „exact o etapa ACTIVA" (`docs/agenti/etape.md`): zero e la fel de rau ca doua, si
   # poarta cade pe asta. Se spune aici, nu se trece ca stare normala.
   activa="(NICIUNA — poarta cade; deschide una din etape/SABLON.md)"
 fi

@@ -14,7 +14,7 @@ apoi `unelte/verifica.sh`. Ritualul complet e in `CLAUDE.md`, sectiunea 0.
 |---|---|
 | `STARE.md` | unde suntem acum, urmatorul pas concret, ce e blocat, capcane active |
 | `etape/NN-*.md` | scopul si criteriile de terminare ale fiecarei etape, plus jurnalul ei de lucru |
-| `CLAUDE.md` | regulile de lucru. Contractul — se citeste inainte de orice schimbare |
+| `AGENTS.md` | regulile de lucru (`CLAUDE.md`, `GEMINI.md` sunt copii identice), cu `docs/agenti/` pe activitati. Contractul — se citeste inainte de orice schimbare |
 | `ARHITECTURA.md` | harta crate-urilor, directia dependentelor, si de ce e asa |
 | `HARTA.md` | simptom -> fisierul vinovat. Indexul de depanare |
 | `JURNAL.md` | deciziile luate, cu alternativele si motivul. Append-only |
@@ -105,7 +105,7 @@ https://github.com/QvBnM/GMotion-rust/releases/download/ultima/gmotion-ui.exe
 isi scrie ajutorul si se inchide pe loc, deci „nu se deschide". Se foloseste
 dintr-un terminal (`gmotion --help`, `gmotion diagnostic`,
 `gmotion instantaneu`), si exista pentru ca **tot** ce face aplicatia sa
-poata fi depanat fara interfata (`CLAUDE.md`, sectiunea 3).
+poata fi depanat fara interfata (`docs/agenti/cod.md`, din sectiunea 3).
 
 Se pune intr-un folder al tau si se porneste. De acolo inainte aplicatia
 verifica singura la pornire; cand exista o versiune noua, apare „Versiune
@@ -178,7 +178,7 @@ python mostenire/app.py
 ## Structura
 
 ```
-STARE.md CLAUDE.md ARHITECTURA.md HARTA.md JURNAL.md
+STARE.md AGENTS.md ARHITECTURA.md HARTA.md JURNAL.md
 etape/               scopul, criteriile si jurnalul fiecarei etape
 
 mostenire/           GMotion v3.4 in Python — INGHETAT, nu se modifica

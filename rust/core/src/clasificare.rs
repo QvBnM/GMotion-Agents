@@ -7,7 +7,7 @@
 //! inghitea de tot.
 //!
 //! Granitele cod / sir / comentariu se iau **numai** din `lexer` (vezi
-//! `CLAUDE.md` si capcana din `STARE.md`): o regula noua pe text, aici, ar
+//! capcana din `rust/core/CRATE.md`): o regula noua pe text, aici, ar
 //! reintroduce clasa de bug-uri reparata la etapa 7.
 
 use crate::diff::{diff_aliniat, Segment, TipDiferenta};

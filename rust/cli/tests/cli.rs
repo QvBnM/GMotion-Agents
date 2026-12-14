@@ -177,7 +177,7 @@ fn fluxul_complet_pe_instantaneu() {
     );
     // plasarea: unde ajunge blocul daca apesi Aplica. Fara ea, drag & drop si
     // randul-fantoma din editor n-au ce intreba, si nimic nu se poate depana
-    // din linia de comanda (CLAUDE.md, sectiunea 3).
+    // din linia de comanda (`docs/agenti/cod.md`).
     assert!(
         t.contains("Plasarea blocurilor din martor"),
         "lipseste plasarea:\n{t}"
@@ -970,7 +970,7 @@ fn textul_final_stricat_se_spune_la_editare_si_la_deploy() {
 }
 
 /// „Aplica", „Omite" si deploy-ul cu textul final, fara fereastra
-/// (CLAUDE.md §3), pe binar: textul final se salveaza in sesiune si ajunge
+/// (`docs/agenti/cod.md`), pe binar: textul final se salveaza in sesiune si ajunge
 /// in deploy; obiectul omis nu.
 #[test]
 fn editarea_si_omiterea_ajung_in_deploy() {
@@ -2325,7 +2325,7 @@ fn json_da_json_si_cand_cade() {
     assert!(err(&o).starts_with("Eroare: "), "{}", err(&o));
 }
 
-/// CLAUDE.md §3: tot ce face fereastra se poate actiona si din `cli`.
+/// `docs/agenti/cod.md`: tot ce face fereastra se poate actiona si din `cli`.
 /// Compararea offline (lipeste Before / After si apasa Compara) intra pe
 /// `modul::compara_texte`, acelasi drum, deci `compara-texte` trebuie sa dea
 /// acelasi rand fara server si fara instantaneu.

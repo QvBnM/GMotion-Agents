@@ -309,7 +309,7 @@ for cale in sorted(glob.glob("etape/*.md")):
     if m.group(1) == "INCHEIATA" and "(se completeaza la incheiere)" in txt:
         avertismente.append(f"{cale}: incheiata, dar 'Ce a iesit altfel decat planul' e necompletat")
 
-# „Exact o etapa poate fi ACTIVA" (CLAUDE.md §0). Pana la auditul din
+# „Exact o etapa poate fi ACTIVA" (`docs/agenti/etape.md`). Pana la auditul din
 # 2026-11-23 se verifica doar „nu mai multe": zero etape active trecea verde,
 # desi atunci nimeni nu stie ce se lucreaza.
 if len(active) > 1:
@@ -317,7 +317,7 @@ if len(active) > 1:
 elif not active:
     probleme.append(
         "nicio etapa ACTIVA — deschide una noua din etape/SABLON.md "
-        "si numeste-o in STARE.md (CLAUDE.md §0)"
+        "si numeste-o in STARE.md (`docs/agenti/etape.md`)"
     )
 
 # STARE.md trebuie sa numeasca etapa activa, altfel trimite in alta parte.
@@ -425,7 +425,7 @@ PY_BUTOANE
 if [ $? -eq 0 ]; then pas "fiecare buton are actiune"; else cade "fiecare buton are actiune"; fi
 
 titlu "niciun text pentru om scris direct in .slint"
-# CLAUDE.md, sectiunea 6: textele trec prin `fereastra::texte` (romana si
+# `docs/agenti/fereastra.md`: textele trec prin `fereastra::texte` (romana si
 # engleza). Se cauta un sir cu litere dat lui `text`, `t`, `gol` sau `title`;
 # marca si cuvintele SQL se marcheaza pe aceeasi linie cu `text-permis`.
 python3 - <<'PY_TEXTE'

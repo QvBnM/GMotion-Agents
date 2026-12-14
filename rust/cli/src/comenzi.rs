@@ -995,7 +995,7 @@ pub enum ActiuneEditare {
 }
 
 /// Textul final al unui obiect: ce face in editor „Aplica", „Aplica toate",
-/// „Reset" si „Editeaza", aici fara fereastra (CLAUDE.md §3). Se salveaza in
+/// „Reset" si „Editeaza", aici fara fereastra (`docs/agenti/cod.md`). Se salveaza in
 /// aceeasi sesiune ca revizuirea, deci fereastra il vede, si invers.
 #[allow(clippy::too_many_arguments)]
 pub fn editare(

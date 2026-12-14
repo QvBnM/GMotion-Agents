@@ -69,7 +69,7 @@ lipsea.
 | Simptom | Cauza probabila | Fisier |
 |---|---|---|
 | Jurnalul afisat nu mai primeste linii noi dupa o vreme | indexul trebuie sa fie absolut, nu pozitie in coada (tamponul se roteste la `MAX_LINII`) | `rust/platforma/src/jurnal.rs` |
-| Un test cade o data la cateva zeci de rulari | stare globala partajata intre teste paralele: mediu, tamponul de jurnal, abonatul `tracing` | testul respectiv; vezi `CLAUDE.md` sectiunea 6 |
+| Un test cade o data la cateva zeci de rulari | stare globala partajata intre teste paralele: mediu, tamponul de jurnal, abonatul `tracing` | testul respectiv; vezi `docs/agenti/teste.md` |
 
 ## Poarta
 

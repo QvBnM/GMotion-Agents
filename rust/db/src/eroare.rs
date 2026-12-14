@@ -59,7 +59,7 @@ pub enum Eroare {
     VerificareNeconfirmata { baza: String, mod_: String },
 
     // GM-DB-014, nu 012: cele doua branch-uri au folosit 012 in paralel pentru
-    // lucruri diferite, iar un cod nu se refoloseste (CLAUDE.md §6). Vezi
+    // lucruri diferite, iar un cod nu se refoloseste (`docs/agenti/erori.md`). Vezi
     // `JURNAL.md`, 2026-11-23.
     #[error("[GM-DB-014] pe baza {baza}, {numar} obiecte n-au definitie si nu sunt criptate ({exemple}): utilizatorul n-are dreptul VIEW DEFINITION. Fara el codul nu se poate compara; cere dreptul (GRANT VIEW DEFINITION) sau foloseste alt utilizator")]
     FaraDreptDefinitie {
