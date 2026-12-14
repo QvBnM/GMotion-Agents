@@ -10,11 +10,9 @@
 (acelasi commit ca `claude/friendly-darwin-c20mql`, adus pe varf pe 2026-12-07; etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
 **Poarta:** verde, 1020 teste, wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
 
-> **`main` e oglinda varfului, nu un branch de lucru.** De pe 2026-12-07,
-> `.github/workflows/main-la-zi.yml` il muta pe commit-ul impins la fiecare
-> push pe `claude/**`, daca acela e mai nou. Deci cine cloneaza repo-ul ia
-> ultima forma. Pe `main` nu se commiteaza si nu se porneste lucrul;
-> `unelte/ultima-versiune` il sare cand alege ultima versiune.
+> **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`
+> ramane cum e). Acolo `main` e protejat: intra pe el doar un PR, unit cu
+> merge commit. Lucrul porneste de pe `main`, intr-un branch `claude/<nume>`.
 ---
 
 ## Unde suntem
@@ -71,8 +69,13 @@ prin `DubluClic` (de probat pe Windows: dublu clic pe un obiect din
 arborele editorului deschide tab nou), mesajul `GM-MOD-008`, `CASE` in fuzz-ul invariantei 4).
 `Marca`, `cer::sfera*`, `cer::panglici` si `cer::stea`, cod mort, sterse
 (Mihai).
-**Urmatorul pas:** pasul 4 din planul de
-trecere la agenti, cand il da Mihai.
+Pasul 4 din planul de trecere la agenti: repo-ul `QvBnM/GMotion-Agents`
+creat, cu tot istoricul; `CLAUDE_CODE_OAUTH_TOKEN` pus; `main-la-zi`
+oprit si sters; repo-ul e public. Actualizarile vin din `GMotion-Agents`;
+o ultima versiune publicata in `GMotion-rust` muta pe ele aplicatiile deja
+instalate. **Asteptat de la Mihai:** ruleset-ul pe `main` in Settings
+(sesiunea n-are voie la el); merge la PR #1, cu merge commit.
+**Urmatorul pas:** pasul 5 (corpusul de caracterizare), cand il da Mihai.
 
 ---
 

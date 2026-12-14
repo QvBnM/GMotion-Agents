@@ -4192,3 +4192,29 @@ intrat doar ce nu spunea deja; istoria (cine, cand, ce etapa) a ramas in
 explicatia sta in comentariul din locul aratat.
 
 **Consecinte.** Acelasi drum pentru `app`, `core`, `diff-obiecte`.
+
+## 2026-12-14 — Lucrul trece in GMotion-Agents; `main` doar prin PR
+
+**Context.** Pasul 4 din planul de trecere la agenti: un repo nou,
+`QvBnM/GMotion-Agents`, in care agentii lucreaza prin PR-uri. In
+`GMotion-rust`, `main` era oglinda varfului (2026-12-07), mutat cu forta de
+`main-la-zi.yml` la fiecare push pe `claude/**`.
+
+**Decizie (Mihai).** In `GMotion-Agents`, `main` e protejat: fara push
+direct si fara `--force`, intra doar un PR. `main-la-zi.yml` iese (ar cadea
+pe protectie si ar muta `main` pe langa PR-uri). PR-urile se unesc cu merge
+commit, nu cu squash, ca branch-ul unit sa ramana stramos al lui `main`.
+`unelte/ultima-versiune` ia si `main` in socoteala: dupa un merge, el e
+ultima versiune, si lucrul porneste de pe el.
+
+**Consecinte.** Regula din `docs/agenti/git.md` s-a inversat: `main` nu mai
+e oglinda, e punctul de integrare. In `GMotion-rust` nu se mai lucreaza.
+
+**Actualizarile (Mihai).** Aplicatia le ia din release-ul `ultima` al lui
+`GMotion-Agents` (`URL_IMPLICIT`). Repo-ul e public, fiindca aplicatia
+descarca fara autentificare; codul era deja public in `GMotion-rust`, cu
+acelasi istoric. Alternativa cantarita: build in `GMotion-Agents`, publicat
+in `GMotion-rust` cu un token separat. Ar fi tinut repo-ul privat, dar cu un
+secret in plus si doua locuri de urmarit. Aplicatiile deja instalate cauta in
+`GMotion-rust`: acolo se publica o ultima versiune, cu URL-ul nou, si de la
+ea trec singure pe `GMotion-Agents`.

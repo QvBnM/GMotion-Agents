@@ -1,8 +1,8 @@
 # Care e ultima versiune a proiectului (Windows / PowerShell). Vezi
 # unelte/ultima-versiune.sh pentru motiv.
 #
-# `origin/main` nu intra in socoteala: e doar oglinda varfului
-# (`.github/workflows/main-la-zi.yml`), nu un branch de lucru.
+# `origin/main` intra in socoteala: e punctul de integrare (doar prin PR, cu
+# merge commit; JURNAL.md, 2026-12-14).
 #
 #   .\unelte\ultima-versiune.ps1
 Set-Location (Join-Path $PSScriptRoot "..")
@@ -13,10 +13,10 @@ $curent = git rev-parse --abbrev-ref HEAD
 Write-Host "Branch-uri pe origin, cel mai nou primul:"
 git for-each-ref --sort=-committerdate --count=9 `
   --format='  %(committerdate:short) %(committerdate:relative)  %(refname:short)  %(subject)' `
-  refs/remotes/origin | Where-Object { $_ -notmatch 'origin/(HEAD|main)(\s|$)' } | Select-Object -First 8
+  refs/remotes/origin | Where-Object { $_ -notmatch 'origin/HEAD(\s|$)' } | Select-Object -First 8
 
 $celNou = git for-each-ref --sort=-committerdate --format='%(refname:short)' refs/remotes/origin |
-  Where-Object { $_ -ne 'origin/HEAD' -and $_ -ne 'origin/main' } | Select-Object -First 1
+  Where-Object { $_ -ne 'origin/HEAD' } | Select-Object -First 1
 $numeNou = $celNou -replace '^origin/', ''
 Write-Host ""
 Write-Host "Ultima versiune: $numeNou"
@@ -38,7 +38,7 @@ if ($curent -eq $numeNou) {
 
 # lucru paralel: alte branch-uri cu commit-uri care nu sunt in cel mai nou
 $paralel = $false
-foreach ($b in (git for-each-ref --format='%(refname:short)' refs/remotes/origin | Where-Object { $_ -ne 'origin/HEAD' -and $_ -ne 'origin/main' -and $_ -ne $celNou })) {
+foreach ($b in (git for-each-ref --format='%(refname:short)' refs/remotes/origin | Where-Object { $_ -ne 'origin/HEAD' -and $_ -ne $celNou })) {
   $baza = git merge-base $celNou $b 2>$null
   $n = git rev-list --count "$celNou..$b"
   if ($baza -and [int]$n -gt 0) {

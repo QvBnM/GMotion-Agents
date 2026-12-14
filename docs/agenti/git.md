@@ -10,8 +10,9 @@ Cand faci un commit, un branch sau un push.
   logica e altul — altfel diff-ul e ilizibil si nu se poate verifica nimic.
 - Branch de lucru: `claude/<nume>`. Nu se impinge pe alt branch fara cerere
   explicita.
-- **`main` e oglinda varfului, nu un branch de lucru.** La fiecare push pe
-  `claude/**`, `.github/workflows/main-la-zi.yml` il muta pe commit-ul impins
-  daca acela e mai nou (`JURNAL.md`, 2026-12-07). Deci: nu se commiteaza pe
-  `main` (se pierde la urmatoarea sincronizare), nu se porneste lucrul de pe
-  `main`, si `unelte/ultima-versiune` il sare cand alege ultima versiune.
+- **`main` e protejat: intra pe el doar un PR.** Fara push direct, fara
+  `--force` (`JURNAL.md`, 2026-12-14). Lucrul porneste de pe `main` intr-un
+  branch `claude/<nume>`, care se impinge si se deschide ca PR spre `main`.
+  PR-ul se uneste cu „Create a merge commit", nu cu squash: asa branch-ul
+  unit ramane stramos al lui `main`, si `unelte/ultima-versiune` nu-l mai
+  vede ca lucru paralel.
