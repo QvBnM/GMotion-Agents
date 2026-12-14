@@ -61,8 +61,8 @@ Un buton nou in bara de titlu mareste `titlu-butoane`.
 
 **2026-12-14 — bugetul de context (`praguri.toml`, `unelte/buget.py`).**
 **Urmatorul pas:** scurtarea `CRATE.md`-urilor peste 12 KB, pe rand:
-`app` (32,4 KB), `core` (29,8), `diff-obiecte` (20,6); `fereastra` e facut
-(47,5 -> 10,6 KB). Deocamdata sunt pe avertisment in `praguri.toml`, cu plafon la marimea de
+`core` (29,8 KB), `diff-obiecte` (20,6); facute: `fereastra` (47,5 -> 10,6
+KB), `app` (33 -> 8 KB). Deocamdata sunt pe avertisment in `praguri.toml`, cu plafon la marimea de
 azi: daca vreunul creste, poarta cade. Cand unul intra sub prag, poarta cere
 stergerea liniei lui din `[avertisment]`. Cum s-a facut la `fereastra`, ales de Mihai:
 CRATE.md tine doar contractul (randuri scurte, erori tipice ca „simptom |
@@ -74,6 +74,11 @@ CRATE.md-ul vechi: `cer::sfera_asamblare` (pe cadru sau coapta?), harta pe
 `h` sau Ctrl+H, `double-clicked` folosit in arborele din `editor.slint`;
 comentarii invechite in `comune.slint` (`ButonFereastra`, `Marca`, eticheta
 ratacita deasupra `Cadre`) si in `lista.slint` (antetul care „curge").
+**Ramase din `app`:** comentarii invechite in `rutare.rs` (impactul
+„lexat la prima cerere", acum calculat la construire), `main.rs` (`arata`
+descrie inca ferestrele multiple; `leaga_evenimentele_ferestrei` nu exista;
+„sub 1200 px"), `stare.rs` (`SalvareAmanata` trimite la `goleste`, care nu
+exista), `meniu.rs` (`ID_DIFF`: „altfel la formularul de conectare").
 
 ---
 
