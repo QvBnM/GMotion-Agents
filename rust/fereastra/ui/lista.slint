@@ -176,7 +176,10 @@ export global Coloane {
     }
 }
 
-// Codurile coloanelor sortabile; aceeasi ordine ca `model_lista::Ordine`.
+// Codurile coloanelor sortabile; aceeasi ordine ca `model_lista::Ordine`
+// (`cod_ordine` / `ordine_din_cod`). Mutat doar intr-o parte, clicul pe „Tip"
+// ar sorta dupa linii fara ca nimic sa cada; de-aia exista
+// `codurile_de_sortare_se_potrivesc`.
 global Sortare {
     out property <int> nume: 0;
     out property <int> tip: 1;
@@ -1070,7 +1073,8 @@ export component FereastraLista inherits Rectangle {
     // fila de dependente aleasa in panou (0 „Folosit de", 1 „Foloseste")
     in-out property <int> dep-tab: 0;
     callback comuta-omis();
-    // baza, schema.nume, textul
+    // baza, schema.nume, textul. Nota se salveaza pe `nota-baza` /
+    // `nota-id`, nu pe obiectul selectat.
     callback nota-editata(string, string, string);
     callback comuta-revizuit(int);
     callback deschide-obiectul();
@@ -1109,7 +1113,9 @@ export component FereastraLista inherits Rectangle {
     in-out property <int> bula-stare;
     in-out property <length> hover-x;
     in-out property <length> hover-y;
-    // latura unui patrat, la treapta de zoom aleasa in Rust (`harta::SCARI`)
+    // latura unui patrat, la treapta de zoom aleasa in Rust (`harta::SCARI`).
+    // Treapta ajunge aici doar ca latura, iar clicul o reface prin
+    // `Scara::cu_latura`: doua trepte cu aceeasi latura ar strica clicul.
     in property <length> patrat: 14px;
     // deschide harta: Rust o aseaza in ecranul de acum
     callback deschide-harta();
@@ -1145,7 +1151,9 @@ export component FereastraLista inherits Rectangle {
     // si `Deploy` raman mereu: fara ele randul nu mai spune ce e obiectul si
     // ce s-a decis pe el. Calculul sta pe fereastra, nu pe layout: o
     // proprietate care citeste latimea propriului parinte face bucla de
-    // legaturi, iar un `init` ar vedea 0 si ar ascunde tot.
+    // legaturi, iar un `init` ar vedea 0 si ar ascunde tot. Regula o pazeste
+    // `numele_obiectului_are_loc_la_toate_rezolutiile`: o coloana noua intra
+    // in cascada de mai jos; pragul din test nu se coboara.
     // Fara coloanele care pot pleca: Deschide, Revizuit, Deploy.
     property <length> rest-baza: root.latime-tabel - 20px - Coloane.stare - Coloane.tip
         - (root.mai-multe-baze ? Coloane.baza : 0px);
@@ -2025,6 +2033,10 @@ export component FereastraLista inherits Rectangle {
 
     // ---- harta (`h`): toate obiectele dintr-o privire, pe tot ecranul,
     // peste lista. Un clic pe patrat inchide harta si arata obiectul in arbore.
+    // Masurile de mai jos sunt scrise si in Rust: `harta::CAP` (44),
+    // `Y_BARA` (28), `SPATIU_X / 2` (linia la -20 px) si marginile cartusului
+    // (`loc_harta` din `lib.rs`). Mutata doar aici, clicul nimereste patratul
+    // de sub cel aratat; testele din `harta.rs` nu vad `.slint`.
     if root.arata-harta: Rectangle {
         background: Tema.fundal;
         // clicurile nu trec la lista de dedesubt
@@ -2096,7 +2108,10 @@ export component FereastraLista inherits Rectangle {
                             image-rendering: pixelated;
                         }
                         // grila (`harta::CAP`); pictata la pixelii fizici ai
-                        // ecranului, deci afisata la marimea ei / factor (15 D)
+                        // ecranului (`picteaza_la`), deci afisata la marimea ei
+                        // / factor (15 D). O imagine pictata cu `picteaza` (1x)
+                        // iese aici pe jumatate pe un ecran scalat 2x; uitata
+                        // impartirea, iese dubla.
                         img := Image {
                             x: 0;
                             y: 44px;

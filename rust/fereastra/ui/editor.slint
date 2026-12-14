@@ -243,6 +243,9 @@ component CapPanou inherits Rectangle {
     }
 }
 
+// Coloana obiectelor sta pe toata inaltimea, fara nodul bazei cand e una
+// singura; deasupra codului, un singur antet (obiectul, diferentele,
+// Alaturat / Unificat, Revizuit, In plan, meniul „...").
 export component EditorDiferente inherits Rectangle {
     // tastele vin aici cand ecranul devine vizibil (shell-ul cheama focus)
     forward-focus: taste;
@@ -290,10 +293,15 @@ export component EditorDiferente inherits Rectangle {
     // continutul
     in property <[RandUi]> randuri;
     in property <[MarcajUi]> marcaje;
-    in property <[int]> start-diferente;     // randul de inceput al fiecarei diferente
+    // randul de inceput al fiecarei diferente, in randurile afisate, nu ale
+    // modelului: plierea scoate randuri, iar navigarea deruleaza lista
+    in property <[int]> start-diferente;
     // locul in care ajunge fiecare diferenta, pe randuri afisate: [de-la,
     // pana-la), -1 cand n-are. Pe diferenta, nu pe rand: doua blocuri pot
-    // cadea in acelasi loc (acelasi rand-fantoma)
+    // cadea in acelasi loc (acelasi rand-fantoma), iar un numar pe rand l-ar
+    // pastra doar pe ultimul. La tragere se aprinde locul calculat de motor
+    // (`core::plasare`), nu randurile blocului tras: altfel ecranul ar arata
+    // alt loc decat cel in care scrie „Aplica".
     in property <[int]> tinte-de-la;
     in property <[int]> tinte-pana-la;
     in property <int> total-diferente;
@@ -323,6 +331,9 @@ export component EditorDiferente inherits Rectangle {
     // rupe la `coloane-wrap` caractere, calculat aici din latimea panoului
     // pornit implicit (Mihai, 2026-11-25: „vreau sa vina by default cu Wrap Lines")
     in-out property <bool> impacheteaza: true;
+    // 7.52 px e `CARACTER_MONO` din `lib.rs`, cu care Rust rupe linia
+    // (`rupe_linia`): daca se schimba fontul, se schimba in amandoua, altfel
+    // wrap-ul rupe prea devreme sau prea tarziu.
     out property <int> coloane-wrap: Math.floor((root.panou - 60px - (root.alaturat ? 0px : 44px)) / 7.52px);
     // comutatorul apasat de om (buton, Ctrl+L)
     callback comuta-wrap(bool);
@@ -379,11 +390,14 @@ export component EditorDiferente inherits Rectangle {
         && root.trage-rand < root.tinte-pana-la[root.trage-diferenta];
     out property <int> trage-loc: root.trage-rand >= 0 && root.trage-rand < root.randuri.length
         ? root.randuri[root.trage-rand].loc : -1;
-    // lasarea unui bloc tras: (bloc, loc); loc -1 = pe locul sugerat
+    // lasarea unui bloc tras: (bloc, loc); loc -1 = pe locul sugerat.
+    // Fantoma care urmeaza mouse-ul si conturul locului de sub el sunt doar
+    // desen: ce se scrie decide `core::aplica_blocuri_la`.
     callback plaseaza(int, int);
-    // „alege locul" (Mihai, 2026-11-22): un clic pe un bloc din Martor imparte
-    // Modificata in chenare, locurile unde poate merge; un clic pe un chenar
-    // il pune acolo. Esc sau al doilea clic pe bloc renunta.
+    // „alege locul": un clic pe un bloc din Martor imparte Modificata in
+    // chenare, locurile unde poate merge (din `loc` al randurilor, ca la
+    // tragere); un clic pe un chenar cheama `plaseaza`. Esc sau al doilea
+    // clic pe bloc renunta.
     in-out property <int> alege-diferenta: -1;
     in-out property <int> alege-bloc: -1;
     // locul (`loc` al randului) de sub mouse, ca tot chenarul lui sa se aprinda
@@ -447,7 +461,10 @@ export component EditorDiferente inherits Rectangle {
     // cand fereastra se lateste.
     property <length> latime-lista-vazuta: Math.min(root.latime-lista, Math.max(200px, root.width - 640px));
     property <length> latime-coloana: root.lista-banda ? 44px : root.latime-lista-vazuta;
-    // cat ia coloana din latimea editorului, si de unde incepe editorul
+    // cat ia coloana din latimea editorului, si de unde incepe editorul.
+    // Un element nou se aseaza dupa `ocupat` / `stanga`, nu dupa
+    // `latime-lista`: coloana poate fi fara pin (peste editor), banda sau pe
+    // dreapta, si ar iesi sub ea.
     property <length> ocupat: root.latime-lista == 0px ? 0px
         : (root.lista-fixata || root.lista-banda ? root.latime-coloana : 0px);
     property <length> stanga: root.lista-dreapta ? 0px : root.ocupat;
@@ -461,7 +478,10 @@ export component EditorDiferente inherits Rectangle {
     callback inchide-tab(int);
     callback fixeaza-previzualizarea();
     callback inchide-tab-activ();
-    // dublu clic pe un rand din coloana listei: obiectul se fixeaza in tab
+    // dublu clic pe un rand din coloana listei: obiectul se fixeaza in tab.
+    // Dublul clic se numara in Rust (`dublu_clic::DubluClic`) din clicurile
+    // simple: `double-clicked` din Slint nu ajungea pe Windows, iar pus si
+    // aici, pe langa Rust, ar deschide de doua ori.
     callback fixeaza-randul(int);
     property <bool> are-taburi: root.taburi.length > 0;
     // mijlocul butonului „...", pentru capturi si teste (clic ca de mouse)
@@ -517,7 +537,9 @@ export component EditorDiferente inherits Rectangle {
     property <length> panou: root.alaturat ? (root.latime-cod - root.jgheab - 24px) / 2 : root.latime-cod - 24px;
     // ---- derularea pe orizontala a codului (V10)
     // `latime-continut` vine din Rust: latimea celei mai lungi linii, in
-    // pixeli, la fontul mono de 12,5 px. Fara ea nu se stie cat e de derulat.
+    // pixeli, la fontul mono de 12,5 px. Fara ea nu se stie cat e de derulat:
+    // Slint nu da latimea unui text fara sa-l deseneze. Daca se schimba fontul
+    // sau marimea codului, se schimba si constanta din Rust (`latime_continut`).
     in property <length> latime-continut: 0px;
     in-out property <length> derulare-x: 0px;
     property <length> latime-text: root.panou - 57px;
@@ -585,7 +607,11 @@ export component EditorDiferente inherits Rectangle {
             // Scurtaturile cu litera cer Ctrl (Mihai, 2026-11-20): o litera
             // singura, scrisa in cautarea din coloana, pornea si actiunea.
             // Ctrl+W ramane „inchide tabul", deci wrap-ul e pe Ctrl+L, iar
-            // „ascunde lista" ([) pe Ctrl+B.
+            // „ascunde lista" ([) pe Ctrl+B. O scurtatura noua se scrie la fel
+            // (`e.modifiers.control` si litera mica sau mare); sagetile, Enter,
+            // Esc si tastele F raman fara Ctrl. Poarta cere `on_...` in Rust
+            // doar pentru callback-urile ecranului; o functie interna chemata
+            // de aici o pazeste `tastele_editorului_cheama_actiunile`.
             if (e.modifiers.control && (e.text == "b" || e.text == "B")) { root.ascunde-lista(); return accept; }
             // Ctrl P cauta un obiect (redesign-ul A, ales de Mihai); diferenta
             // anterioara e pe Ctrl Shift N (si Shift F7, ca in v3.4)

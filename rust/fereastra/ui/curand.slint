@@ -25,6 +25,7 @@ export component FereastraCurand inherits Rectangle {
     // butonul care duce omul unde trebuie sa mearga intai; gol = fara buton
     in property <string> actiune;
     callback actioneaza();
+    // butonul sau Esc: inapoi in prima zona
     callback inapoi();
     public function intra() { taste.focus(); }
 

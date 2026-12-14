@@ -7,6 +7,11 @@ use std::time::{Duration, Instant};
 /// Al doilea clic pe aceeasi tinta, la cel mult [`DubluClic::INTERVAL`] dupa
 /// primul, e dublu clic. Dupa un dublu clic numaratoarea o ia de la capat:
 /// trei clicuri repezi nu deschid de doua ori.
+///
+/// Se cheama din handlerul clicului simplu (lista, coloana editorului,
+/// taburile; legat in `app/src/main.rs`). In `.slint` nu se foloseste
+/// `double-clicked`: pus si acolo, pe platformele unde ajunge, se deschide de
+/// doua ori.
 #[derive(Debug, Default)]
 pub struct DubluClic {
     ultim: Option<(i32, Instant)>,

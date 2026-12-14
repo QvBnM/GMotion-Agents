@@ -266,7 +266,9 @@ pub fn completeaza(ce: &str, l: Limba) -> String {
     }
 }
 
-/// O comparare facuta inainte, gata de reluat.
+/// O comparare facuta inainte, gata de reluat. `nume`, `auth`,
+/// `instantaneu`, `baze` si `utilizator` sunt ce-i trebuie barii laterale ca
+/// sa reia sesiunea fara dialog.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Recenta {
     pub sursa: String,
@@ -326,6 +328,7 @@ pub struct Conectare {
     /// „Kit SQL pe baza" (etapa 36): After nu e o baza, ci un script de
     /// deploy. Before ramane conexiunea si baza de mai sus; `baza` nu se
     /// foloseste. Compararea trece prin acelasi fir (`pornire::compara_cu`).
+    /// `ce_lipseste` cere atunci doar Before (conexiune si baza) si `script`.
     pub kit: bool,
     /// Calea scriptului din Kit. Se reciteste de pe disc la fiecare
     /// comparare, ca „Recompara" sa vada scriptul schimbat.
@@ -393,17 +396,9 @@ impl Conectare {
         self.sincronizeaza();
     }
 
-    /// Cu bifa pusa, copiaza conexiunea martorului in modificata: serverul,
-    /// autentificarea, acreditarile, bazele citite si starea. Baza aleasa la
-    /// modificata ramane doar daca exista in lista si nu e chiar a martorului.
-    /// Se cheama inainte de fiecare desenare, deci ce schimba martorul ajunge
-    /// si in modificata. Fara bifa nu face nimic.
-    /// „Continua" pe o comparare recenta: serverul, martorul si modificata ei.
-    /// Inainte se puneau doar numele bazelor: serverul de acum ramanea, iar cu
-    /// „Aceeasi conexiune" modificata se golea la urmatoarea desenare, fiindca
-    /// bazele nu erau inca citite (auditul 2026-11-23).
     /// Care sesiune recenta se arata pe ecranul de conectare: cea a perechii
-    /// alese acum (martor si modificata), daca exista; altfel cea mai noua.
+    /// alese acum (martor si modificata), daca exista; altfel ultima cu
+    /// martorul ales; altfel cea mai noua.
     /// `bool` spune daca e potrivita. `None` fara nicio sesiune.
     pub fn recenta_potrivita(&self) -> Option<(usize, bool)> {
         if self.recente.is_empty() {
@@ -463,6 +458,10 @@ impl Conectare {
         (recente, numar)
     }
 
+    /// „Continua" pe o comparare recenta: serverul, martorul si modificata ei.
+    /// Inainte se puneau doar numele bazelor: serverul de acum ramanea, iar cu
+    /// „Aceeasi conexiune" modificata se golea la urmatoarea desenare, fiindca
+    /// bazele nu erau inca citite (auditul 2026-11-23).
     pub fn reia(&mut self, r: &Recenta) {
         if self.instantaneu.is_none() && !r.server.is_empty() && r.server != self.sursa.server {
             self.sursa.server.clone_from(&r.server);
@@ -476,6 +475,11 @@ impl Conectare {
         self.sincronizeaza();
     }
 
+    /// Cu bifa pusa, copiaza conexiunea martorului in modificata: serverul,
+    /// autentificarea, acreditarile, bazele citite si starea. Baza aleasa la
+    /// modificata ramane doar daca exista in lista si nu e chiar a martorului.
+    /// Se cheama inainte de fiecare desenare, deci ce schimba martorul ajunge
+    /// si in modificata. Fara bifa nu face nimic.
     pub fn sincronizeaza(&mut self) {
         if !self.aceeasi_conexiune || self.instantaneu.is_some() {
             return;

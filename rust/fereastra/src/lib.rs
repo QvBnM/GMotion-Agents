@@ -306,7 +306,14 @@ fn culoare(c: jetoane::Culoare) -> Color {
 
 /// Lista jetoanelor din `Tema`: campul din `Paleta`, setter-ul si getter-ul
 /// Slint. O singura lista, din care se umple tema si se face testul care
-/// prinde un jeton uitat (ar ramane transparent).
+/// prinde un jeton uitat (ar ramane transparent):
+/// `aplica_tema_pune_fiecare_jeton_in_slint_in_ambele_moduri`.
+///
+/// Un jeton nou se adauga in trei locuri: campul in `jetoane::Paleta` (cu
+/// valoare in ambele palete), proprietatea in `Tema` din `comune.slint` si
+/// linia de aici. Compilatorul prinde campul lipsa de aici si linia fara
+/// proprietate in `Tema`; **nu prinde** o proprietate pusa in `Tema` si uitata
+/// in rest: ramane transparenta, iar ecranul o deseneaza invizibil.
 macro_rules! cu_jetoanele {
     ($m:ident) => {
         $m!(
@@ -397,7 +404,8 @@ pub fn aplica_tema(ui: &impl AreAplicatie, m: Mod) {
         };
     }
     cu_jetoanele!(pune);
-    // ecranele spatiale nu asculta de comutatorul de tema
+    // ecranele spatiale nu asculta de comutatorul de tema: pe cer, paleta
+    // luminoasa ar fi text alb pe alb
     let sp = slint::ComponentHandle::global::<Spatiu>(ui.aplicatie());
     let jetoane::Spatiu {
         text,
@@ -442,6 +450,11 @@ fn pe_loc<T: Clone + PartialEq + 'static>(vechi: ModelRc<T>, noi: Vec<T>) -> Opt
 }
 
 /// Limba pusa in `Texte` de ultimul [`aplica_limba`]; inainte de el, romana.
+///
+/// Asa afla fiecare ecran limba (`Limba` sta in `core`). Un text pentru om
+/// facut in Rust (`model_deploy`, editorul, lista, conectarea) trece prin
+/// `limba.alege(ro, en)` sau `limba.numar(..)` cu limba de aici, altfel ramane
+/// in romana cand fereastra e in engleza.
 pub fn limba_curenta(ui: &impl AreAplicatie) -> texte::Limba {
     texte::Limba::din_nume(&slint::ComponentHandle::global::<Texte>(ui.aplicatie()).get_cod_limba())
         .unwrap_or_default()
@@ -457,6 +470,10 @@ pub fn mod_curent(ui: &impl AreAplicatie) -> Mod {
 }
 
 /// Tigla hasurii de pe partea fara linii: dungi la 135°, din paleta modului.
+///
+/// E o imagine pictata aici, nu o culoare din `Tema`: la comutarea temei
+/// trebuie repictata explicit, altfel ramane in culorile modului vechi. La fel
+/// orice altceva desenat in Rust din paleta (harta, de exemplu).
 pub fn tigla_hasura(m: Mod) -> Image {
     let (pas, pixeli) = tigla_pixeli(m.paleta());
     let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(pas, pas);
@@ -533,7 +550,8 @@ fn bucati_unite(b: &[Bucata]) -> Vec<BucataUi> {
 
 /// Latimea estimata a unui caracter mono de 12,5 px, in pixeli logici (Slint
 /// nu masoara un text fara sa-l deseneze). Aceeasi in `.slint`, la
-/// `coloane-wrap`.
+/// `coloane-wrap`: daca se schimba fontul sau marimea lui, se schimba in
+/// amandoua locurile, altfel wrap-ul rupe prea devreme sau prea tarziu.
 const CARACTER_MONO: f32 = 7.52;
 
 /// Cate coloane ocupa un caracter pe ecran: tabul se socoteste 4.
@@ -664,7 +682,10 @@ pub fn loc_ui(loc: Option<gmotion_core::Loc>) -> i32 {
     }
 }
 
-/// Codul primit inapoi din Slint, ca loc (vezi [`loc_ui`]).
+/// Codul primit inapoi din Slint, ca loc (vezi [`loc_ui`]). Fereastra cheama
+/// `plaseaza(bloc, loc)` cu -1 (deci `None`) pe locul sugerat de motor.
+/// Fantoma care urmeaza mouse-ul si conturul locului de sub el sunt doar
+/// desen; unde ajunge blocul decide `core::aplica_blocuri_la`.
 pub fn loc_din_ui(cod: i32) -> Option<gmotion_core::Loc> {
     match cod {
         c if c >= 0 => Some(gmotion_core::Loc::Inlocuieste(c as usize)),
@@ -818,7 +839,10 @@ fn randuri_ui_cu_context(
                 // panouri: pusa peste cod acoperea linia, iar cu wrap se
                 // repeta pe fiecare bucata (sesizat de Mihai, 2026-11-20).
                 // `diferenta: -1`: randul nu e al blocului (nu se numara in
-                // linia din canal si nu se aprinde la tragere)
+                // linia din canal si nu se aprinde la tragere). Randurile
+                // afisate au deci trei feluri (0 cod, 1 pliere, 2 eticheta): o
+                // socoteala pe randuri afisate care uita de eticheta greseste
+                // cu unu.
                 let text_et = model_editor::text_eticheta(&rand.eticheta, limba);
                 if !text_et.is_empty() {
                     randuri.push(RandUi {
@@ -1129,10 +1153,6 @@ fn detaliu_panou(server: &str, linii: usize, limba: texte::Limba) -> String {
     }
 }
 
-/// Umple editorul cu modelul unui obiect. Nu atinge jetoanele: `aplica_tema`
-/// Randurile listei, pentru tabelul intreg si pentru coloana ingusta din
-/// editor. Un singur loc: altfel cele doua ar arata altceva despre acelasi
-/// obiect.
 /// Numele din lista: fara `dbo.` (schema implicita, pe aproape toate
 /// obiectele: lua loc si nu spunea nimic, Mihai 2026-11-25); celelalte
 /// scheme raman, ca doua obiecte cu acelasi nume sa nu se confunde.
@@ -1176,7 +1196,9 @@ thread_local! {
 
 /// Amprenta nodurilor arborelui: ordinea vizibilelor, obiectele de pe ele
 /// (baza, tip, nume), ce e deschis / cautat, limba. Bifele nu intra: nodurile
-/// nu le arata (le arata randurile).
+/// nu le arata (le arata randurile). Un camp nou pe nod intra si aici, altfel
+/// nodul ramane vechi pe ecran (nodurile se refac doar cand se schimba
+/// amprenta, `AMPRENTE_COLOANA`).
 pub fn amprenta_noduri(
     lista: &model_lista::Lista,
     arbore: &model_arbore::Arbore,
@@ -1216,6 +1238,10 @@ pub fn amprenta_randuri(lista: &model_lista::Lista, limba: texte::Limba, cate: u
 /// Amprenta fiecarui rand vizibil, in ordine (vezi [`amprenta_randuri`]):
 /// doua randuri cu aceeasi amprenta pe aceeasi pozitie arata la fel, deci o
 /// bifa pe un obiect reface un singur rand, nu toata lista.
+///
+/// Un camp nou pe `RandListaUi` care se poate schimba fara sa se schimbe
+/// obiectul trebuie pus si aici, altfel ramane vechi pe ecran, in lista si in
+/// coloana editorului.
 pub fn amprente_randuri(lista: &model_lista::Lista, limba: texte::Limba, cate: usize) -> Vec<u64> {
     lista
         .vizibile()
@@ -1254,6 +1280,9 @@ pub fn amprente_randuri(lista: &model_lista::Lista, limba: texte::Limba, cate: u
         .collect()
 }
 
+/// Randurile listei, pentru tabelul intreg si pentru coloana ingusta din
+/// editor. Un singur loc: altfel cele doua ar arata altceva despre acelasi
+/// obiect.
 fn randuri_lista_ui(lista: &model_lista::Lista, limba: texte::Limba) -> Vec<RandListaUi> {
     lista
         .vizibile()
@@ -1452,6 +1481,7 @@ pub fn incarca_coloana_lista(
     );
 }
 
+/// Umple editorul cu modelul unui obiect. Nu atinge jetoanele: `aplica_tema`
 /// se cheama o data, la pornire.
 pub fn incarca_editor(ui: &EditorDiferente, antet: &AntetEditor, model: &ModelEditor) {
     let semnatura = antet.generatie.map(|g| {
@@ -1581,7 +1611,8 @@ pub fn incarca_editor(ui: &EditorDiferente, antet: &AntetEditor, model: &ModelEd
 /// auditul QA). Fereastra deruleaza pe orizontala, si are nevoie sa stie pana
 /// unde. Latimea unui caracter mono de 12,5 px e estimata, ca in `harta`:
 /// Slint nu da latimea unui text fara sa-l deseneze, iar o supraestimare mica
-/// inseamna doar cateva pixeli de derulat in gol.
+/// inseamna doar cateva pixeli de derulat in gol. Daca se schimba fontul sau
+/// marimea lui in editor, se schimba si [`CARACTER_MONO`].
 fn latime_continut(model: &ModelEditor) -> f32 {
     const CARACTER: f32 = CARACTER_MONO;
     let cele_mai_lungi = model
@@ -1740,7 +1771,7 @@ pub fn incarca_editarea(ui: &EditorDiferente, e: &StareEditare) {
     }
 }
 
-/// Datele din antetul listei.
+/// Datele din antetul listei. Fara numele bazelor: le arata bara laterala.
 pub struct AntetLista<'a> {
     /// „srv-dev → srv-prod · comparat la 14:32"
     pub servere: &'a str,
@@ -2234,7 +2265,8 @@ pub struct PanouDetalii<'a> {
 
 /// Umple panoul de detalii. Nota se pune doar cand s-a schimbat obiectul:
 /// rescrisa la fiecare tasta, ar muta cursorul si ar taia spatiul de la
-/// capat pe care tocmai l-ai scris.
+/// capat pe care tocmai l-ai scris. Din acelasi motiv nota se salveaza pe
+/// `nota-id` / `nota-baza`, nu pe selectie.
 pub fn incarca_detalii(ui: &FereastraLista, p: &PanouDetalii) {
     ui.set_detalii_deschise(p.deschis);
     ui.set_impact_nivel(p.impact.unwrap_or(-1));
@@ -2271,6 +2303,10 @@ fn nume_tip_plural(tip: &str, l: texte::Limba) -> &'static str {
 /// Pune in previzualizare diferenta obiectului selectat: aceleasi randuri ca
 /// in editor (un singur motor), pliate, plus propozitia care spune ce s-a
 /// schimbat („un singur caracter, intr-un sir: Nu → nu").
+///
+/// Pliate inseamna aici doar blocurile diferite, fara context
+/// ([`randuri_doar_diferente`]); rezumatul de linii (adaugate / sterse /
+/// modificate / mutate) iese pe aceeasi aliniere ca editorul.
 ///
 /// Textele sunt cele pregatite pentru afisare (`pregateste_afisare`).
 pub fn incarca_previzualizare(
@@ -2346,7 +2382,6 @@ fn eticheta_baze(p: &model_conectare::Parte, l: texte::Limba) -> String {
     }
 }
 
-/// Umple ecranul de conectare din modelul lui.
 /// Taburile editorului, cum se deseneaza: fixatele in ordine, apoi
 /// previzualizarea (inclinata), ca in macheta. `editat` spune care au text
 /// final (punctul de pe tab).
@@ -2482,6 +2517,7 @@ pub fn incarca_deploy(ui: &FereastraDeploy, e: &model_deploy::EcranDeploy) {
 /// Randurile vizibile (filtru, cautare), titlurile bazelor si scriptul
 /// pasului ales, din `ales` / `fila` / `filtru` / `cautare` ale ecranului.
 /// Un `ales` iesit din plan (dupa „scoate din plan") trece pe primul pas.
+/// Se cheama si din callback-ul `reimprospateaza`, legat de [`incarca_deploy`].
 pub fn umple_deploy(ui: &FereastraDeploy, pasi: &[model_deploy::PasDeploy]) {
     let l = limba_curenta(ui);
     let mut ales = usize::try_from(ui.get_ales()).unwrap_or(0);
@@ -2829,7 +2865,9 @@ pub fn pune_etape(ui: &FereastraConectare, etape: Vec<EtapaUi>) {
 /// 2026-11-25 aici se punea si o scara proprie, trimitand ferestrei un
 /// `ScaleFactorChanged` peste cel al sistemului; la mutarea pe un monitor
 /// cu alta marire, cele doua se bateau si fereastra ingheta (Windows a
-/// inchis-o cu -805306369). Acum marirea e doar cea a sistemului.
+/// inchis-o cu -805306369). Acum marirea e doar cea a sistemului: nimic din
+/// fereastra nu trimite `ScaleFactorChanged` (pazit de
+/// `schimbarea_de_marire_intre_monitoare_nu_intra_in_bucla`).
 pub fn leaga_scara(ui: &FereastraConectare) {
     let slaba = ui.as_weak();
     let aplica = move || {
@@ -2877,6 +2915,7 @@ pub fn sesiuni_ui(recente: &[model_conectare::Recenta], t: &Texte) -> ModelRc<Se
     ModelRc::new(VecModel::from(randuri))
 }
 
+/// Umple ecranul de conectare din modelul lui.
 pub fn incarca_conectare(ui: &FereastraConectare, c: &model_conectare::Conectare) {
     use model_conectare::StareConexiune;
     let fel = |s: &StareConexiune| match s {
@@ -2894,7 +2933,10 @@ pub fn incarca_conectare(ui: &FereastraConectare, c: &model_conectare::Conectare
             server: p.server.as_str().into(),
             auth_windows: p.auth_windows,
             utilizator: p.acreditari.utilizator.as_str().into(),
-            // campul de parola arata doar cat de lunga e, niciodata continutul
+            // campul de parola arata doar cat de lunga e, niciodata continutul.
+            // De-aia `Camp` din `conectare.slint` nu-l rescrie din model, ca pe
+            // celelalte: rescris cu bulinele, prima tasta de dupa ar trimite
+            // bulinele ca parola
             parola: "•"
                 .repeat(if p.acreditari.are_parola() { 10 } else { 0 })
                 .into(),
@@ -3046,6 +3088,10 @@ pub fn incarca_kit(ui: &FereastraConectare, k: &KitAfisat) {
 /// Latimea si inaltimea in care se aseaza harta: ecranul ei, fara capul de
 /// 60 px si marginile cartusului (16 + 16 in afara, 18 + 18 / 16 + 16
 /// inauntru, vezi `lista.slint`). Inainte de prima afisare, 1440 x 900.
+///
+/// Masurile astea sunt scrise de doua ori, aici si in `lista.slint` (ca si
+/// `harta::CAP`, `Y_BARA` si `SPATIU_X / 2`): mutata doar intr-o parte, clicul
+/// nimereste patratul de sub cel aratat. Testele din `harta.rs` nu vad `.slint`.
 fn loc_harta(ui: &FereastraLista) -> (f32, f32) {
     let w = ui.window();
     let m = w.size().to_logical(w.scale_factor());
@@ -3088,6 +3134,9 @@ pub fn incarca_harta(ui: &FereastraLista, selectat: Option<usize>) {
     let paleta = mod_curent(ui).paleta();
     // la scalarea ecranului (125-200%), pictata in pixeli logici harta iesea
     // neclara: se picteaza la pixelii fizici si se afiseaza la marimea logica
+    // (`width = source.width / factor-harta` in `lista.slint`). O imagine noua
+    // pictata cu `picteaza` (1x) iese acolo pe jumatate la 2x; uitata
+    // impartirea, iese dubla
     let factor = ui.window().scale_factor().max(1.0);
     ui.set_factor_harta(factor);
     let ui_grupuri: Vec<GrupHartaUi> = grupuri
@@ -3144,7 +3193,9 @@ pub fn rand_din_harta(ui: &FereastraLista, grup: i32, x: f32, y: f32) -> Option<
     usize::try_from(g.randuri.row_data(k)?).ok()
 }
 
-/// Treapta de zoom a hartii afisate, din latura pusa in fereastra.
+/// Treapta de zoom a hartii afisate, din latura pusa in fereastra (singurul
+/// lucru despre treapta pe care il tine fereastra). Doua trepte din
+/// `harta::SCARI` cu aceeasi latura ar strica deci clicul.
 fn scara_hartii(ui: &FereastraLista) -> Option<harta::Scara> {
     harta::Scara::cu_latura(ui.get_patrat().round() as u32)
 }
@@ -3157,9 +3208,6 @@ fn selectat_in_fereastra(ui: &FereastraLista) -> Option<usize> {
         .filter(|&s| s < ui.get_randuri().row_count())
 }
 
-/// Leaga harta: deschiderea, reasezarea la redimensionare si bula de sub
-/// mouse. Nu tin de starea aplicatiei, deci se leaga aici, o data, dupa
-/// crearea ferestrei. Clicul pe patrat schimba selectia, deci e al `app`.
 /// Evidentierea de sintaxa cat scrii (etapa 25): la fiecare schimbare a
 /// campului de editare, randurile colorate de peste el se refac din text.
 /// Peste [`model_editor::LINII_SINTAXA_LA_SCRIERE`] linii raman goale, deci
@@ -3222,6 +3270,9 @@ pub fn linii_editare_ui(text: &str) -> ModelRc<LinieUi> {
     ))
 }
 
+/// Leaga harta: deschiderea, reasezarea la redimensionare si bula de sub
+/// mouse. Nu tin de starea aplicatiei, deci se leaga aici, o data, dupa
+/// crearea ferestrei. Clicul pe patrat schimba selectia, deci e al `app`.
 pub fn leaga_harta(ui: &FereastraLista) {
     let slab = ui.as_weak();
     ui.on_deschide_harta(move || {
@@ -3236,6 +3287,8 @@ pub fn leaga_harta(ui: &FereastraLista) {
         incarca_harta(&ui, selectat_in_fereastra(&ui));
     });
     let slab = ui.as_weak();
+    // vine din `changed mouse-x` / `mouse-y` in `lista.slint`, nu din `moved`:
+    // acela vine doar cu butonul apasat, si bula nu aparea la simpla trecere
     ui.on_peste_harta(move |grup, x, y| {
         use slint::Model;
         let Some(ui) = slab.upgrade() else { return };
@@ -3316,6 +3369,9 @@ mod teste {
     /// (`thread_local`), iar `cargo test` da fiecarui test firul lui, deci
     /// nu e nevoie de lacat: a doua chemare pe acelasi fir doar esueaza, si
     /// atunci fereastra existenta e buna.
+    ///
+    /// Porneste la 0x0, cu aranjarea degenerata: un test cu mouse-ul cheama
+    /// intai `window().set_size(...)`, altfel clicurile nu gasesc nimic.
     fn fereastra() -> EditorDiferente {
         let w = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
         let _ = slint::platform::set_platform(Box::new(Platforma(w)));
@@ -3520,6 +3576,8 @@ mod teste {
     }
 
     /// Apasa o tasta in fereastra, ca un utilizator (apasat si eliberat).
+    /// Tastele se probeaza asa, nu cu capturi: sub Xvfb, tastele trimise cu
+    /// XTest nu ajung in aplicatie (clicurile si mutarile de mouse, da).
     fn apasa<T: AreAplicatie>(ui: &T, tasta: &str) {
         use slint::platform::WindowEvent;
         let t: SharedString = tasta.into();
@@ -3587,6 +3645,9 @@ mod teste {
     /// Tastele editorului ajung la callback-urile lor: aceleasi pe care le
     /// cheama butoanele. Un buton sau o tasta fara efect e exact ce a trecut
     /// neobservat prin etapele 8-11.
+    ///
+    /// Poarta verifica doar ca fiecare `callback` al unei ferestre are `on_...`
+    /// in Rust; un callback intern al unei componente il prinde doar testul asta.
     #[test]
     fn tastele_editorului_cheama_actiunile() {
         use std::cell::RefCell;

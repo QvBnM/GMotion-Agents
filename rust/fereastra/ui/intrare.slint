@@ -34,7 +34,8 @@ export component FereastraIntrare inherits Rectangle {
     in property <color> c-before;
     in property <color> c-after;
     in property <color> c-tert;
-    // orice tasta sau clic in timpul intrarii
+    // orice tasta sau clic in timpul intrarii: sare direct la iesirea
+    // logo-ului in bara
     callback sari();
     public function intra() { taste.focus(); }
 

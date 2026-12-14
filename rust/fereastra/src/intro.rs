@@ -1203,6 +1203,10 @@ pub struct Cadru {
 /// Cadrul intro-ului la secunda `t`, pentru un ecran de `latime` x
 /// `inaltime` pixeli logici la scara `dpi`. Imaginea are pixelii fizici
 /// exacti (altfel Slint o intinde si iese granulata).
+///
+/// Determinist: acelasi `t`, acelasi cadru. Cost la 1920x1080, 4 nuclee:
+/// ~23 ms imaginea + ~3 ms textele Slint, primul cadru ~100 ms
+/// (`--example masura_cer`; peste 16 ms media, animatia sacadeaza).
 pub fn cadru(t: f32, latime: f32, inaltime: f32, dpi: f32) -> Cadru {
     let (lat, inalt) = (
         (latime * dpi).round().max(16.0) as u32,
@@ -2671,6 +2675,9 @@ pub const IESIRE_INALT: f32 = 110.0;
 /// mijlocului dalei, plus punctul de lumina. Aceleasi masuri ca dala din
 /// `BaraLaterala`, ca la capat sa nu sara nimic. Imaginea are
 /// `IESIRE_LAT` x `IESIRE_INALT` pixeli logici, la scara `dpi`.
+///
+/// Shell-ul o pune in `iesire-marca`; cresterea (pana la `T_GATA`) se
+/// picteaza aici, pe cadru, fiindca randarea software a Slint nu scaleaza.
 pub fn logo_iesind(lata: bool, dpi: f32, sc: f32, lumina: f32, before: bool, after: bool) -> Image {
     let (lw, lh) = (
         (IESIRE_LAT * dpi).round().max(1.0) as u32,

@@ -11,6 +11,10 @@
 
 /// Limba interfetei: aceeasi cu cea din `core`, ca textele facute acolo
 /// (numele tipurilor, „difera in") sa urmeze acelasi comutator.
+///
+/// Un ecran o afla cu `limba_curenta(ui)`, din globalul `Texte`. Un text
+/// pentru om facut in Rust trece prin `limba.alege(ro, en)` sau
+/// `limba.numar(..)`, altfel ramane in romana cand fereastra e in engleza.
 pub use gmotion_core::Limba;
 
 /// Tabelul de texte al limbii.
@@ -1804,7 +1808,7 @@ write it to a file so it can be attached to a problem report.",
 }
 
 /// Numele unui pas de pornire, pentru intrarea aplicatiei. Pasii sunt cei
-/// adevarati, cu duratele lor masurate; aici sta doar cum se cheama.
+/// adevarati, cu duratele lor masurate in `app`; aici sta doar cum se cheama.
 pub fn pas_pornire(id: &str, l: Limba) -> &'static str {
     let ro = matches!(l, Limba::Romana);
     match (id, ro) {

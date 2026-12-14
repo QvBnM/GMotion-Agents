@@ -155,7 +155,8 @@ component Camp inherits Rectangle {
         // buline cat lungimea lui. Rescris cu ele, prima tasta de dupa ar
         // trimite bulinele ca parola. Se goleste doar cand modelul spune ca
         // nu exista nicio parola (Deconecteaza, Inverseaza spre o parte fara
-        // parola).
+        // parola). Scoasa exceptia, cade
+        // `campurile_din_conectare_urmeaza_modelul_si_dupa_ce_s_a_scris_in_ele`.
         if (root.ascuns) {
             if (root.text == "" && intrare.text != "") { intrare.text = ""; }
         } else if (intrare.text != root.text) {
@@ -863,7 +864,9 @@ export component FereastraConectare inherits Rectangle {
     in property <bool> recenta-potrivita;
     /// Ce lipseste ca sa se poata compara; gol = se poate.
     in property <string> ce-lipseste;
-    /// Bifa „Aceeasi conexiune" de pe modificata.
+    /// Bifa „Aceeasi conexiune" de pe modificata. Bifata, modificata n-are
+    /// conexiune a ei: ce se vede e o copie a martorului, refacuta de
+    /// `Conectare::sincronizeaza` inainte de fiecare desenare.
     in property <bool> aceeasi-conexiune;
     /// Baza martorului, cum apare in lista modificatei, cand nu se poate
     /// alege acolo (conexiunea e aceeasi); altfel gol.
@@ -907,6 +910,7 @@ export component FereastraConectare inherits Rectangle {
     callback compara();
     callback anuleaza();
     callback testeaza(bool);
+    // true = Before; ce se uita si ce ramane decide `Parte::deconecteaza`
     callback deconecteaza(bool);
     callback ajutor();
     in property <string> text-ajutor;
@@ -991,7 +995,10 @@ export component FereastraConectare inherits Rectangle {
 
                 // cele doua parti, jumatate fiecare: aceeasi latime preferata
                 // (1px) si acelasi stretch, deci spatiul se imparte egal oricat
-                // de lung e un mesaj (Mihai, 2026-11-19)
+                // de lung e un mesaj (Mihai, 2026-11-19). Nu `width:
+                // parent.width / 2`: layout-ul isi ia marimea din copii, deci
+                // da „Recursion detected" la rulare (testele o prind,
+                // compilarea nu).
                 HorizontalLayout {
                     vertical-stretch: 1;
                     min-height: 300px;

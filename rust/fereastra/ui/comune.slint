@@ -419,7 +419,8 @@ export global Texte {
 }
 
 // Culorile ecranelor spatiale (meniu, „in curand"). Aceleasi in ambele
-// teme: fundalul lor e cerul, o imagine intunecata.
+// teme: fundalul lor e cerul, o imagine intunecata, iar paleta luminoasa ar
+// da acolo text alb pe alb. Le pune tot `aplica_tema`.
 export global Spatiu {
     in-out property <color> text;
     in-out property <color> text-secundar;
@@ -432,6 +433,16 @@ export global Spatiu {
     in-out property <color> pe-accent;
 }
 
+// Culorile si fonturile, puse din Rust (`aplica_tema`, din `jetoane.rs`).
+// **Fara valori implicite, deliberat**: o culoare uitata iese transparenta si
+// cade testul, nu seamana cu ceva. Un jeton nou se adauga in trei locuri:
+// campul din `jetoane::Paleta` (in ambele palete), proprietatea de aici si
+// linia din `cu_jetoanele!` (`lib.rs`). Compilatorul prinde campul lipsa din
+// lista si linia fara proprietate aici; **nu prinde** o proprietate pusa aici
+// si uitata in rest: ramane transparenta si ecranul o deseneaza invizibil.
+// Un jeton pus gresit face sa cada
+// `aplica_tema_pune_fiecare_jeton_in_slint_in_ambele_moduri`.
+// Un jeton peste `0xffffff` poarta si octetul de transparenta (`0xAARRGGBB`).
 export global Tema {
     in-out property <string> font-ui;
     in-out property <string> font-mono;
@@ -531,7 +542,8 @@ export global Tema {
 
 // Camp de text pe un rand care se deruleaza dupa cursor: un text mai lung
 // decat campul nu iese din chenar, iar ce scrii la capat ramane vizibil.
-// `TextInput` singur nu face asta (sesizat de Mihai, 2026-11-20).
+// `TextInput` singur nu face asta (sesizat de Mihai, 2026-11-20), deci orice
+// camp nou pe un rand se scrie cu `CampText`, nu cu un `TextInput` gol.
 export component CampText inherits Rectangle {
     in-out property <string> text;
     in property <length> marime: 13px;
@@ -1996,6 +2008,7 @@ export component BaraLaterala inherits Rectangle {
     }
 }
 
+// Eticheta mica de rol: `martor` = Before, altfel After; explicatia la hover.
 export component EticRol inherits HorizontalLayout {
     in property <string> text;
     in property <bool> martor;
@@ -2059,7 +2072,10 @@ export component Card inherits Rectangle {
 // fiecare cadru de derulare, iar umbra cu blur inca ~2 ms (`masura_ui`,
 // 1920x1080). Aici fondul e o cruce de dreptunghiuri drepte plus patru
 // colturi mici rotunjite, iar umbra niste contururi fara fond. Copiii se
-// taie in dreptunghiul zonei (`clip`), nu in conturul rotunjit.
+// taie in dreptunghiul zonei (`clip`), nu in conturul rotunjit. Orice decor
+// nou se masoara cu `masura_ui` inainte si dupa. La fel un decor pe tot
+// ecranul: o imagine cu transparenta scalata sub lista costa ~9 ms din ~13 pe
+// cadru de derulare. Sub zonele care se deruleaza: opac, amestecat dinainte.
 export component Zona inherits Rectangle {
     in property <length> raza: 14px;
     Rectangle { x: 0; y: root.raza; width: root.width; height: root.height - 2 * root.raza; background: Sapat.adanc; }
@@ -2121,7 +2137,9 @@ export component BucatiEditare inherits Rectangle {
 }
 
 export struct RandUi {
-    // 0 linie, 1 pliere („22 de linii identice, 24-45")
+    // 0 linie, 1 pliere („22 de linii identice, 24-45"), 2 eticheta blocului
+    // (pe un rand al ei, deasupra blocului, cu `diferenta: -1`). O socoteala
+    // pe randuri afisate care uita de eticheta greseste cu unu.
     fel: int,
     pliere: string,
     st-nr: string,
@@ -2194,7 +2212,9 @@ export struct MarcajUi {
 }
 
 // Hasura de 135° a partii fara linii: tigla se deseneaza in Rust din jetoane
-// (`hasura-a` / `hasura-b`) si se repeta.
+// (`hasura-a` / `hasura-b`) si se repeta. Fiind imagine, nu culoare din
+// `Tema`, la comutarea temei se repicteaza explicit (`tigla_hasura`), altfel
+// ramane a modului vechi. Orice desenat in Rust din paleta are aceeasi grija.
 export component Hasura inherits Rectangle {
     in property <image> tigla;
     clip: true;
@@ -2357,6 +2377,8 @@ export component Jumatate inherits Rectangle {
         Rectangle {
             // latimea ramasa dupa jgheab (3) + numar (44) + numarul al doilea
             // + spatiul (10): `alignment: start` nu intinde nimic singur
+            // (`horizontal-stretch` e ignorat acolo). Fara `width` calculat,
+            // codul dispare cu totul si raman doar numerele.
             clip: true;
             width: root.width - 13px - root.jgheab-numere - (root.doua-numere ? 44px : 0px);
             Bucati {

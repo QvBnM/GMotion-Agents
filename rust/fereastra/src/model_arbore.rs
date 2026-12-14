@@ -53,6 +53,10 @@ pub enum Fel {
 }
 
 /// Un rand din arbore.
+///
+/// Coloana editorului reface nodurile doar cand se schimba amprenta lor
+/// (`amprenta_noduri`, in `lib.rs`): un camp nou aici, care se poate schimba
+/// fara sa se schimbe obiectele vizibile, trebuie sa intre si in amprenta.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Nod {
     /// 0 baza, 1 dosar, 2 obiect.

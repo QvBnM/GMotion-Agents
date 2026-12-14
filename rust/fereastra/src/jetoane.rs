@@ -55,6 +55,17 @@ impl Mod {
 /// sursa (se aduce in baza), `del_*` doar in baza; `*_text` text si numere
 /// de linie, `*_fundal` randul, `*_bara` jgheabul si patratul de pe harta,
 /// `*_inlinie` caracterele schimbate. `s_*` sintaxa.
+///
+/// Un ecran nu stie in ce mod e: daca are nevoie de altceva decat o culoare
+/// (ex. umbra), citeste `Tema.intunecat`, nu un jeton anume.
+///
+/// **Un jeton nou se adauga in trei locuri:** campul aici (cu valoare in
+/// ambele palete), proprietatea in `Tema` din `comune.slint` si linia din
+/// `cu_jetoanele!` in `lib.rs`. Compilatorul prinde campul lipsa din lista si
+/// linia fara proprietate in `Tema`. **Nu prinde** o proprietate pusa in
+/// `Tema` si uitata in rest: `Tema` n-are valori implicite, deci ramane
+/// transparenta si ecranul o deseneaza invizibil. Un camp pus gresit in lista
+/// face sa cada `aplica_tema_pune_fiecare_jeton_in_slint_in_ambele_moduri`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Paleta {
     /// fereastra
@@ -177,7 +188,7 @@ pub struct Paleta {
 /// de tema**: acolo fundalul e cerul, o imagine intunecata, iar un text pe
 /// paleta luminoasa ar fi ilizibil pe el. Decizia e in `JURNAL.md`,
 /// 2026-11-28: comutatorul de tema isi pastreaza efectul de la conectare
-/// incolo.
+/// incolo. Globalul `Spatiu` din Slint il umple tot `aplica_tema`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Spatiu {
     pub text: Culoare,

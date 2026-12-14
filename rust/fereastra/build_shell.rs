@@ -101,7 +101,10 @@ pub enum Declaratie {
 
 /// Declaratiile publice de pe radacina componentei `componenta` din `sursa`:
 /// liniile cu exact 4 spatii intre `export component X inherits ... {` si
-/// acolada care o inchide (coloana 0).
+/// acolada care o inchide (coloana 0). Se recunosc doar `in property`,
+/// `out property`, `in-out property`, `callback` si `public function`; o
+/// declaratie pe alt format nu ajunge in Rust, iar compilarea cade abia la
+/// apel, cu „no method named ...".
 pub fn declaratii(sursa: &str, componenta: &str) -> Vec<Declaratie> {
     let antet = format!("export component {componenta} inherits ");
     let mut in_radacina = false;
@@ -313,31 +316,49 @@ pub fn shell_slint(
     s.push_str("    resize-border-width: root.bara-titlu ? root.margine-redimensionare : 0px;\n");
     // Implicit **stinsa**: harness-urile de test si capturile masoara ecranele
     // fara chenarul ferestrei, iar binarul o aprinde (`set_bara_titlu(true)`).
+    // Deci o cota masurata pe o captura e fara ea: in aplicatie totul coboara
+    // cu `titlu-h` (30 px). Nimic din bara nu se poate proba pe Linux fara
+    // manager de ferestre.
     s.push_str("    in property <bool> bara-titlu;\n");
     s.push_str("    out property <length> titlu-h: root.bara-titlu ? 30px : 0px;\n");
     // butoanele din dreapta barii de titlu; restul barii muta fereastra,
-    // prin sistem (filtrul winit din `app`, 2026-12-14)
+    // prin sistem: filtrul winit din `app` prinde apasarea in afara
+    // butoanelor (`titlu-h`, `titlu-butoane`) si o da lui `drag_window`;
+    // la fel dublu-clicul. Butoanele urca in Rust prin cele trei callback-uri.
     s.push_str("    out property <length> titlu-butoane: 3 * 44px;\n");
     s.push_str("    callback micsoreaza();\n");
     s.push_str("    callback comuta-marirea();\n");
     s.push_str("    callback inchide-fereastra();\n");
+    // 0 conectare, 1 lista, 2 editor, 3 deploy, 4 „in curand", 5 offline,
+    // 6 sesiuni, 7 intrare (`ECRANE`). Schimbarea e o tranzitie de opacitate
+    // pe aceeasi fereastra, nu o fereastra noua.
     s.push_str("    in-out property <int> ecran;\n");
     s.push_str("    // cat dureaza trecerea dintre ecrane; 0 la pornire si in capturi\n");
     s.push_str("    in property <duration> durata-tranzitie: 0ms;\n");
     // Bara laterala cu categoriile, pe ecranele de lucru: meniul nu dispare
     // dupa ce intri in aplicatie (Mihai, 2026-12-04). E in shell, nu in
     // fiecare ecran: altfel ar fi patru copii care se iau la cearta pe cote.
+    // Zonele vin ca date, nu scrise in `.slint`: lista lor pleaca din
+    // registrul de module, in `app`.
     s.push_str("    in property <[ZonaUi]> zone-bara;\n");
     s.push_str("    in property <[ZonaUi]> zone-bara-jos;\n");
     s.push_str("    in property <string> zona-activa;\n");
+    // imaginile marcii D din capul barii, desenate de `marca`; nucleul e si
+    // indicatorul celor doua conexiuni (jumatatea neconectata e stinsa)
     s.push_str("    in property <image> nucleu-bara;\n");
     s.push_str("    in property <image> sfera-noua-bara;\n");
-    // finalul intro-ului: logo-ul care iese in capul barii (`intro::logo_iesind`)
+    // finalul intro-ului: logo-ul care iese in capul barii (`intro::logo_iesind`),
+    // ca imagine pe cadru, fiindca randarea software a Slint nu scaleaza
     s.push_str("    in property <image> iesire-marca;\n");
     s.push_str("    in property <bool> iesire-marca-activa;\n");
+    // mouse-ul pe dala marcii (cu bara stransa, citit prin zona care o
+    // deschide): numai atunci se misca nucleul
     s.push_str("    callback marca-hover(bool);\n");
     s.push_str("    in property <bool> bara-lata: true;\n");
     s.push_str("    in property <bool> bara-deschisa;\n");
+    // Comutatoarele de tema si de limba stau in josul barii, deci pe shell,
+    // nu pe ecrane: era acelasi comutator in patru locuri. `limbi` sunt
+    // numele scurte venite din Rust (RO, EN); un clic trece pe urmatoarea.
     s.push_str("    in property <[string]> limbi;\n");
     s.push_str("    in property <int> limba-aleasa;\n");
     s.push_str("    callback alege-tema(bool);\n");

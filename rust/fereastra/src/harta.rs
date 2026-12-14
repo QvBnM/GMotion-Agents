@@ -66,6 +66,10 @@ pub const SCARI: [Scara; 7] = [
 
 impl Scara {
     /// Treapta cu latura data (fereastra tine doar latura).
+    ///
+    /// Treapta ajunge in fereastra doar ca latura (`patrat`), iar clicul o
+    /// reface de aici: doua trepte din `SCARI` cu aceeasi latura ar strica
+    /// clicul.
     pub fn cu_latura(latura: u32) -> Option<Scara> {
         SCARI.iter().copied().find(|s| s.latura == latura)
     }
@@ -83,6 +87,12 @@ pub const INALTIME_MAXIMA: f32 = 640.0;
 const PUTERE: f32 = 0.25;
 /// Capul unei coloane, deasupra patratelor: titlul (20), bara la `Y_BARA`,
 /// groasa de `GROSIME_BARA`, apoi un spatiu.
+///
+/// **Scrise de doua ori:** `CAP`, `Y_BARA` si `SPATIU_X / 2` (linia
+/// despartitoare la -20 px) apar si in `lista.slint`, la fel marginile
+/// ecranului hartii (`loc_harta` din `lib.rs`). Mutata doar intr-o parte,
+/// clicul nimereste patratul de sub cel aratat; testele de aici nu vad
+/// `.slint`.
 pub const CAP: f32 = 44.0;
 pub const Y_BARA: f32 = 28.0;
 pub const GROSIME_BARA: u32 = 4;
@@ -367,6 +377,11 @@ pub fn picteaza(g: &Grup, p: &Paleta) -> (u32, u32, Vec<[u8; 4]>) {
 /// un ecran scalat si patratele ieseau neclare (15 D). Coltul fiecarui patrat
 /// se rotunjeste la pixel, deci la factori neintregi doua patrate pot diferi
 /// cu un pixel, dar raman nete.
+///
+/// In `lista.slint` imaginea are `width = source.width / factor-harta`. Una
+/// pictata cu `picteaza` (1x) si pusa acolo iese pe jumatate pe un ecran
+/// scalat 2x; uitata impartirea, iese dubla. Culorile vin din paleta, deci la
+/// comutarea temei imaginea se repicteaza, altfel ramane a modului vechi.
 pub fn picteaza_la(g: &Grup, p: &Paleta, factor: f32) -> (u32, u32, Vec<[u8; 4]>) {
     let f = factor.max(0.5);
     let fizic = |v: u32| -> u32 { (v as f32 * f).round() as u32 };

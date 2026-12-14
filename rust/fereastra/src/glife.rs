@@ -105,7 +105,8 @@ pub fn avans(marime: f32) -> f32 {
     glife().first().map(|g| g.avans / EM).unwrap_or(0.6) * marime
 }
 
-/// Exista glifa pentru caracterul asta?
+/// Exista glifa pentru caracterul asta? Setul e doar `01gmMotin`; pentru
+/// altceva `scrie` nu deseneaza nimic.
 pub fn are(c: char) -> bool {
     glife().iter().any(|g| g.c == c)
 }

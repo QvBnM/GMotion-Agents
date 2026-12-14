@@ -34,6 +34,11 @@ pub struct Bucata {
 }
 
 /// Starea unui rand, pentru fundal si bara laterala.
+///
+/// E in sensul motorului (al referintei); ecranul arata in sensul
+/// deploy-ului: `Sters` = doar in sursa = verde (se va adauga in baza).
+/// Incrucisarea se face doar in `cod_stare` din `lib.rs`; mutata sau dublata,
+/// culorile se inverseaza fara ca vreun test de motor sa cada.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stare {
     Egal,
@@ -44,6 +49,9 @@ pub enum Stare {
 
 /// O jumatate de rand (stanga = referinta, dreapta = baza comparata).
 /// `nr` e `None` pe randurile de umplutura, care tin panourile aliniate.
+/// Altfel e numarul real al liniei in text, nu un contor de rand: liniile pe
+/// care segmentarea le arunca (goale, doar comentariu) apar ca context, tot
+/// cu numarul lor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Parte {
     pub nr: Option<usize>,
@@ -229,6 +237,9 @@ pub fn text_eticheta(e: &Eticheta, l: Limba) -> String {
     }
 }
 
+/// Un rand al editorului, cu ambele panouri. In Slint stanga si dreapta sunt
+/// acelasi rand al unui singur `ListView`: derularea e sincronizata fara cod
+/// si virtualizata (obiecte uriase).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rand {
     pub stanga: Parte,
@@ -253,7 +264,9 @@ pub struct Rand {
     /// corespondent: partea din dreapta poarta textul „aici vin blocurile
     /// ...", in dreptul lor (nu pe un rand separat, mai jos; sesizat de
     /// Mihai: golul hasurat si randul-fantoma erau doua locuri pentru acelasi
-    /// lucru). Textul e in `dreapta`, fara numar de linie.
+    /// lucru). Textul e in `dreapta`, fara numar de linie. Un test care
+    /// cauta un rand fara linie in stanga, ca loc de inserare, e scris pe
+    /// desenul vechi.
     pub fantoma: bool,
     /// Partea din dreapta a randului e locul in care s-ar insera blocurile
     /// din martor (indexul grupului de inserare): se deseneaza curata, fara
@@ -262,6 +275,10 @@ pub struct Rand {
     /// Ce se intampla cu un bloc tras si lasat pe randul asta, in panoul
     /// Modificata: inlocuieste blocul din dreapta al randului, sau se
     /// insereaza inaintea liniei lui (`gmotion_core::aplica_blocuri_la`).
+    /// In Slint ajunge prin `loc_ui` / `loc_din_ui`; fereastra cheama
+    /// `plaseaza(bloc, loc)`, cu `loc` -1 pe locul sugerat. Tot din el iau
+    /// „Alege locul" chenarele. Fantoma care urmeaza mouse-ul si conturul
+    /// locului de sub el sunt doar desen: decizia e in motor.
     pub loc: Option<gmotion_core::Loc>,
 }
 
@@ -272,15 +289,24 @@ pub struct ModelEditor {
     /// navigarea „anterior / urmator" si pentru minimap.
     pub diferente: Vec<usize>,
     /// Pentru fiecare diferenta (acelasi index ca `diferente`), primul bloc
-    /// al motorului. Tot grupul e in `grupuri`.
+    /// al motorului. Tot grupul e in `grupuri`: ce aplica diferenta `k` se
+    /// ia din `grupuri[k]`, nu de aici.
     pub blocuri: Vec<usize>,
     /// Pentru fiecare diferenta, blocurile motorului pe care le aplica:
     /// unul, sau instructiunile consecutive care merg in acelasi gol
-    /// (`gmotion_core::grupuri_diferente`).
+    /// (`gmotion_core::grupuri_diferente`). `gmotion editare` numara
+    /// diferentele la fel; un test care numara blocuri ca diferente e gresit.
     pub grupuri: Vec<Vec<usize>>,
     /// Pentru fiecare diferenta, randul din model catre care se duce blocul:
     /// primul rand al blocului din dreapta pe care il inlocuieste, sau randul
     /// fantoma unde s-ar insera. Din el se deseneaza legatura din canal.
+    ///
+    /// E locul calculat de motor, si tot el se aprinde cat se trage blocul
+    /// (nu randurile blocului tras). In fereastra se tine **pe diferenta**
+    /// (`tinte-de-la` / `tinte-pana-la`, in randuri afisate), nu pe rand: doua
+    /// blocuri pot cadea pe acelasi rand-fantoma, iar un singur numar pe rand
+    /// l-ar pastra doar pe ultimul. Legaturile curbe le deseneaza Slint din
+    /// `start-diferente` si `tinte-de-la` / `tinte-pana-la`.
     pub tinte: Vec<Option<usize>>,
 }
 
@@ -493,7 +519,9 @@ pub fn linii_sintaxa(text: &str) -> Vec<Vec<Bucata>> {
 /// Peste atatea linii, editarea de mana ramane text simplu.
 pub const LINII_SINTAXA_LA_SCRIERE: usize = 5000;
 
-/// Marcajul de schimbare pe caractere, din segmentele date de motor.
+/// Marcajul de schimbare pe caractere, din segmentele date de motor. O
+/// bucata schimbata nemarcata se cauta intai aici si in `diff_intra` din
+/// `core`.
 fn schimbat_pe_caractere(segmente: &[gmotion_core::Segment]) -> Vec<bool> {
     let mut v = Vec::new();
     for s in segmente {
@@ -837,6 +865,11 @@ fn eticheta_bloc(
 /// linie schimbata care e acum egala cu sursa a fost **adusa**; una diferita
 /// si de sursa a fost **scrisa de tine** (doar daca textul are si parti
 /// scrise de mana — altfel tot adusa e, dintr-un bloc aplicat partial).
+///
+/// Editorul arata sursa fata de textul final, nu fata de baza: dupa „Aplica"
+/// diferenta dispare din editor, iar marcajul e ce mai arata ca linia nu e a
+/// bazei. Textul final e legat de amprenta obiectului: daca obiectul se
+/// schimba pe server, editarea cade singura (`modul::Editari`).
 pub fn marcheaza_textul_final(
     model: &mut ModelEditor,
     text_baza: &str,
@@ -870,6 +903,12 @@ pub fn marcheaza_textul_final(
 
 /// Un rand de afisat in editor: o linie din model, sau o pliere care ascunde
 /// un sir de linii identice („pliaza identicul" din bara de unelte).
+///
+/// Indicii diferentelor din fereastra sunt in coordonatele listei afisate,
+/// nu ale modelului: plierea scoate randuri, iar navigarea deruleaza lista.
+/// In Slint randurile afisate au trei feluri (`RandUi::fel`: 0 cod,
+/// 1 pliere, 2 eticheta, deasupra blocului, cu `diferenta: -1`); o
+/// socoteala pe randuri afisate care uita de eticheta greseste cu unu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RandAfisat {
     Linie(usize),
@@ -895,6 +934,11 @@ fn eticheta_pliere(n: usize, de_la: Option<usize>, pana_la: Option<usize>, l: Li
 /// `context` = cate linii identice se lasa vizibile lipit de o diferenta.
 /// Se plieaza doar daca ramane ceva de ascuns (minim 3 randuri), altfel
 /// plierea ar ocupa mai mult decat liniile pe care le ascunde.
+///
+/// O masuratoare de virtualizare cu plierea pornita nu masoara nimic: din
+/// 30.000 de linii raman ~160 de randuri, iar timpul pe cadru iese plat si
+/// cu `ListView`, si fara el. De-aia `--example masura` ruleaza si nepliat
+/// (acolo: 12 ms fata de 711 ms).
 pub fn plieaza(model: &ModelEditor, context: usize, l: Limba) -> Vec<RandAfisat> {
     const MINIM_ASCUNS: usize = 3;
     let n = model.randuri.len();
@@ -993,6 +1037,9 @@ pub struct LiniePrevizualizare {
 /// „Aplica": previzualizarea nu are voie sa arate alt text decat cel care se
 /// scrie. Aici doar se taie bucata de aratat (prefixul si sufixul comun pe
 /// linii sunt neschimbate).
+///
+/// Hover pe sageata din canal cheama `previzualizeaza(k)`; aplicatia pune
+/// rezultatul, prin `previzualizare_ui`, in `previzualizare-linii`.
 pub fn previzualizare(
     curent: &str,
     rezultat: &str,

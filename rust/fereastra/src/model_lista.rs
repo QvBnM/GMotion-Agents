@@ -195,6 +195,12 @@ impl FiltruRevizuire {
     }
 }
 
+/// Un rand al listei; cheia lui e `(baza, schema.nume)` ([`Obiect::cheie`]).
+///
+/// Randurile din fereastra se refac doar cand se schimba amprenta lor
+/// (`amprente_randuri`, in `lib.rs`): un camp nou care se vede pe rand si se
+/// poate schimba fara sa se schimbe obiectul intra si in amprenta, altfel
+/// ramane vechi pe ecran.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Obiect {
     pub schema: String,
@@ -216,6 +222,8 @@ pub struct Obiect {
     pub scor: Option<f64>,
     pub deploy: Deploy,
     /// Cate obiecte din Modificata il folosesc; `None` cand nu s-a calculat.
+    /// Vine, ca si `impact`, din `diff-obiecte::impact`: fereastra doar il
+    /// arata, sorteaza si filtreaza.
     pub folosit_de: Option<usize>,
     /// Impactul estimat al deploy-ului; `None` la obiectele identice.
     pub impact: Option<Impact>,
@@ -258,6 +266,11 @@ impl Obiect {
 }
 
 /// Coloana dupa care se sorteaza; sensul il tine `Lista`.
+///
+/// Codurile coloanelor stau in doua locuri: aici (prin `cod_ordine` /
+/// `ordine_din_cod`, in `lib.rs`) si in `global Sortare` din `lista.slint`.
+/// Daca una se muta si cealalta nu, clicul pe „Tip" ar sorta dupa linii fara
+/// ca nimic sa cada; de-aia exista `codurile_de_sortare_se_potrivesc`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Ordine {
     /// Alfabetic pe `schema.nume`.
@@ -623,14 +636,16 @@ impl Lista {
         n
     }
 
+    /// Bifa „Revizuit" pe obiectul vizibil. **Nu** re-aplica filtrul, deliberat
+    /// (ca in v3.4: `marcheazaRezolvat` nu cheama `renderLista`): cu filtrul
+    /// „Nerevizuite" randul bifat ramane pe ecran pana se atinge filtrul din
+    /// nou. Un test care asteapta sa dispara pe loc e gresit, nu codul.
     pub fn comuta_revizuit(&mut self, pozitie: usize) {
         if let Some(&i) = self.vizibile.get(pozitie) {
             self.obiecte[i].revizuit = !self.obiecte[i].revizuit;
         }
     }
 
-    /// Starea de revizuire a obiectului vizibil: revizuit, omis, sau niciuna.
-    /// Cele doua se exclud; un obiect omis iese si din plan.
     /// Starea de revizuire si de deploy a unui obiect, dupa cheie (dupa o
     /// unire cu ce a scris cli in sesiune).
     pub fn pune_stare_cheie(
@@ -670,6 +685,9 @@ impl Lista {
         self.recalculeaza();
     }
 
+    /// Starea de revizuire a obiectului vizibil: revizuit, omis, sau niciuna.
+    /// Cele doua se exclud; un obiect omis iese si din plan. Ca la
+    /// [`Lista::comuta_revizuit`], filtrul nu se re-aplica pe loc.
     pub fn pune_revizuirea(&mut self, pozitie: usize, revizuit: bool, omis: bool) {
         if let Some(&i) = self.vizibile.get(pozitie) {
             let o = &mut self.obiecte[i];

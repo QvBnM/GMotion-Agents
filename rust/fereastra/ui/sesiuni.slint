@@ -180,6 +180,7 @@ component RandSesiune inherits Rectangle {
 
 export component FereastraSesiuni inherits Rectangle {
     in property <[SesiuneUi]> sesiuni;
+    // indicele randului e indicele din `Conectare::recente`
     callback reia(int);
     callback redenumeste(int, string);
     callback uita(int);

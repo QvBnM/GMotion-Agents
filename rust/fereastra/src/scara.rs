@@ -4,7 +4,8 @@
 //!
 //! Folosita doar de capturi (`examples/captura_conectare.rs`): pe fereastra
 //! nu se mai pune nicio scara peste cea a sistemului (2026-11-25, vezi
-//! `leaga_scara`).
+//! `leaga_scara`). Pusa si pe fereastra, se batea cu marirea monitorului si
+//! fereastra ingheta la mutarea intre monitoare.
 //!
 //! **Se strica astfel:** ecranul pare ca nu incape pe un laptop si e pierdut
 //! intr-un monitor mare, sau scara se bate cu marirea aleasa in Windows (se
