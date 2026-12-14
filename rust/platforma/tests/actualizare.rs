@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use gmotion_platforma::actualizare::{
-    aplica, aplica_cu_pasi, citeste_manifest, compara, curata, FisierPublicat, Manifest,
-    PasActualizare, Verdict, Versiune,
+    aplica, aplica_cu_pasi, citeste_manifest, citeste_manifest_semnat, compara, curata,
+    FisierPublicat, Manifest, PasActualizare, Verdict, Versiune,
 };
 use gmotion_platforma::{Eroare, Rezultat};
 
@@ -73,6 +73,7 @@ fn manifest(fisiere: &[(&str, &[u8])]) -> Manifest {
         commit: COMMIT_NOU.into(),
         branch: "main".into(),
         data: "2026-12-04T10:00:00Z".into(),
+        numar: None,
         mesaj: "proba".into(),
         fisiere: fisiere
             .iter()
@@ -101,6 +102,7 @@ fn versiune(commit: Option<&'static str>, data: Option<&'static str>) -> Versiun
         pachet: "0.1.0",
         commit,
         data,
+        numar: None,
     }
 }
 
@@ -113,15 +115,69 @@ fn amprenta_e_sha256_cunoscut() {
     );
 }
 
+// Pereche de proba (`ssh-keygen -t ed25519`; cheia privata nu e pastrata):
+// MANIFEST_SEMNAT semnat cu `ssh-keygen -Y sign -n gmotion-actualizare`.
+const CHEIE_PROBA: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBU137kMOotutcxDqZ0eJfx9+9GsLkeOXdYiZr64EkRO proba";
+const MANIFEST_SEMNAT: &str = r#"{
+  "format": 1,
+  "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "branch": "main",
+  "data": "2026-12-14T10:00:00Z",
+  "numar": 600,
+  "mesaj": "proba",
+  "fisiere": {
+    "gmotion-ui.exe": {
+      "marime": 3,
+      "sha256": "d89d557fdf6330ffa41b722f7359660f988d541996df52bbdd8c3c6c2f8f3ce8"
+    }
+  }
+}
+"#;
+const SEMNATURA: &str = "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgFTXfuQw6i261zEOpnR4l/H370a\nwuR45d1iJmvrgSRE4AAAATZ21vdGlvbi1hY3R1YWxpemFyZQAAAAAAAAAGc2hhNTEyAAAA\nUwAAAAtzc2gtZWQyNTUxOQAAAECe9CkeLUXoSzDhxwlMkXIwxN+aSyACa2GkBuBGtjtx9o\n6a2uXUI4OIhotSAkHw/vbxxCzmWdA3RsFi0dMNYT8J\n-----END SSH SIGNATURE-----\n";
+
 #[test]
 fn manifestul_se_citeste_si_se_valideaza() {
-    let m = manifest(&[("gmotion-ui.exe", b"nou")]);
-    let json = serde_json::to_string(&m).unwrap();
-    let fals = Fals::default().cu("versiune.json", json.as_bytes());
-    assert_eq!(citeste_manifest(&fals, BAZA).unwrap(), m);
-    // BOM-ul de la inceput nu strica nimic
-    assert_eq!(Manifest::din_json(&format!("\u{feff}{json}")).unwrap(), m);
+    let fals = Fals::default()
+        .cu("versiune.json", MANIFEST_SEMNAT.as_bytes())
+        .cu("versiune.json.sig", SEMNATURA.as_bytes());
+    let m = citeste_manifest_semnat(&fals, BAZA, CHEIE_PROBA).unwrap();
     assert_eq!(m.commit_scurt(), "bbbbbbb");
+    assert_eq!(m.numar, Some(600));
+    assert_eq!(m.fisiere["gmotion-ui.exe"].sha256, sha(b"nou"));
+    // BOM-ul de la inceput nu strica nimic
+    let json = serde_json::to_string(&m).unwrap();
+    assert_eq!(Manifest::din_json(&format!("\u{feff}{json}")).unwrap(), m);
+}
+
+/// Cine poate scrie in release (un token scapat, un push pe orice branch)
+/// publica exe-uri cu amprente potrivite in manifest; doar semnatura il
+/// opreste (audit Kamikaze, K-LIVRARE-4, K-PLATFORMA-2).
+#[test]
+fn manifestul_nesemnat_sau_schimbat_e_refuzat() {
+    // un octet schimbat in manifest, dupa semnare
+    let schimbat = MANIFEST_SEMNAT.replace("\"numar\": 600", "\"numar\": 999");
+    let fals = Fals::default()
+        .cu("versiune.json", schimbat.as_bytes())
+        .cu("versiune.json.sig", SEMNATURA.as_bytes());
+    let e = citeste_manifest_semnat(&fals, BAZA, CHEIE_PROBA).unwrap_err();
+    assert_eq!(e.cod(), "GM-PLAT-014");
+    // semnatura buna, dar aplicatia are alta cheie (cea reala)
+    let fals = Fals::default()
+        .cu("versiune.json", MANIFEST_SEMNAT.as_bytes())
+        .cu("versiune.json.sig", SEMNATURA.as_bytes());
+    assert_eq!(
+        citeste_manifest(&fals, BAZA).unwrap_err().cod(),
+        "GM-PLAT-014"
+    );
+    // fara semnatura (release-urile de dinainte de 2026-12-14)
+    let fals = Fals::default().cu("versiune.json", MANIFEST_SEMNAT.as_bytes());
+    assert_eq!(
+        citeste_manifest_semnat(&fals, BAZA, CHEIE_PROBA)
+            .unwrap_err()
+            .cod(),
+        "GM-PLAT-012"
+    );
 }
 
 #[test]
@@ -134,9 +190,16 @@ fn manifestul_stricat_e_refuzat_cu_cod() {
     let mut m = bun.clone();
     m.commit = "xyz".into();
     cazuri.push(m);
-    let mut m = bun.clone();
-    m.data = "4 dec 2026".into();
-    cazuri.push(m);
+    for data in [
+        "4 dec 2026",
+        "9999-99-99T99:99:99Z",
+        "2026-13-01T00:00:00Z",
+        "2026-12-04T24:00:00Z",
+    ] {
+        let mut m = bun.clone();
+        m.data = data.into();
+        cazuri.push(m);
+    }
     let mut m = bun.clone();
     m.fisiere.clear();
     cazuri.push(m);
@@ -387,4 +450,80 @@ fn curl_aduce_text_si_fisier_si_spune_cand_nu_poate() {
         .text(&format!("file://{}", d.join("lipsa").display()))
         .unwrap_err();
     assert_eq!(e.cod(), "GM-PLAT-012");
+    // doar HTTPS (si `file` pentru probe): HTTP simplu e refuzat de curl
+    // inainte de orice conexiune (iesire 1, protocol neacceptat), iar un URL
+    // care incepe cu `-` nu devine optiune
+    for url in ["http://127.0.0.1:9/versiune.json", "-o/tmp/gm-kamikaze"] {
+        let e = Curl.text(url).unwrap_err();
+        assert_eq!(e.cod(), "GM-PLAT-012");
+        assert!(
+            e.to_string().contains("curl a iesit cu 1:")
+                || e.to_string().contains("curl a iesit cu 3:"),
+            "{url}: {e}"
+        );
+    }
+}
+
+/// Un `gmotion.exe.vechi` care nu se poate sterge (CLI-ul de data trecuta
+/// inca ruleaza intr-un terminal) oprea actualizarea dupa ce
+/// `gmotion-ui.exe` era deja inlocuit: UI nou, CLI vechi, si fereastra
+/// spunea ca actualizarea a cazut (audit Kamikaze, K-LIVRARE-7).
+#[test]
+fn un_vechi_blocat_la_al_doilea_nu_lasa_versiuni_amestecate() {
+    let d = director("amestecate");
+    std::fs::write(d.join("gmotion-ui.exe"), b"vechi-ui").unwrap();
+    std::fs::write(d.join("gmotion.exe"), b"vechi-cli").unwrap();
+    std::fs::create_dir_all(d.join("gmotion.exe.vechi").join("plin")).unwrap();
+    let m = manifest(&[("gmotion-ui.exe", b"nou-ui"), ("gmotion.exe", b"nou-cli")]);
+    let fals = Fals::default()
+        .cu("gmotion-ui.exe", b"nou-ui")
+        .cu("gmotion.exe", b"nou-cli");
+    let e = aplica(&fals, BAZA, &m, &d, "gmotion-ui.exe").unwrap_err();
+    assert_eq!(e.cod(), "GM-PLAT-015");
+    assert_eq!(
+        std::fs::read(d.join("gmotion-ui.exe")).unwrap(),
+        b"vechi-ui"
+    );
+    assert_eq!(std::fs::read(d.join("gmotion.exe")).unwrap(), b"vechi-cli");
+    assert!(!d.join("gmotion-ui.exe.nou").exists());
+    assert!(!d.join("gmotion.exe.nou").exists());
+}
+
+/// „Mai nou" se hotara dupa data commit-ului, adica dupa ceasul celui care
+/// l-a facut: un commit cu data in viitor ingheta actualizarile, iar unul
+/// vechi cu data falsificata ajungea „nou" (audit Kamikaze, K-LIVRARE-2,
+/// K-PLATFORMA-1). Cu numar, data nu mai conteaza.
+#[test]
+fn numarul_hotaraste_nu_data() {
+    let mut m = manifest(&[("gmotion-ui.exe", b"nou")]);
+    m.numar = Some(600);
+    let ruleaza = |numar, data| Versiune {
+        numar: Some(numar),
+        ..versiune(Some(COMMIT_VECHI), Some(data))
+    };
+    // binarul are o data in viitor, dar numar mai mic: se actualizeaza
+    assert_eq!(
+        compara(&ruleaza(599, "2099-01-01T00:00:00Z"), &m),
+        Verdict::Noua(m.clone())
+    );
+    // manifestul are data mai noua, dar numar mai mic: nu e downgrade
+    m.data = "2099-01-01T00:00:00Z".into();
+    assert_eq!(
+        compara(&ruleaza(601, "2026-01-01T00:00:00Z"), &m),
+        Verdict::MaiNouaDecatPublicata(m.clone())
+    );
+    // un manifest de dinainte de numar nu e mai nou decat un binar cu numar
+    m.numar = None;
+    assert_eq!(
+        compara(&ruleaza(1, "2020-01-01T00:00:00Z"), &m),
+        Verdict::MaiNouaDecatPublicata(m.clone())
+    );
+    // numarul trece prin JSON; lipsa lui e acceptata
+    m.numar = Some(600);
+    let json = serde_json::to_string(&m).unwrap();
+    assert_eq!(Manifest::din_json(&json).unwrap().numar, Some(600));
+    m.numar = None;
+    let json = serde_json::to_string(&m).unwrap();
+    assert!(!json.contains("numar"));
+    assert_eq!(Manifest::din_json(&json).unwrap(), m);
 }

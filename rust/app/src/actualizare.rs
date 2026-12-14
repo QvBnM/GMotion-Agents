@@ -134,6 +134,7 @@ mod teste {
             commit: "b".repeat(40),
             branch: "main".into(),
             data: "2026-12-05T10:00:00Z".into(),
+            numar: None,
             mesaj: "Bara".into(),
             fisiere: Default::default(),
         }
