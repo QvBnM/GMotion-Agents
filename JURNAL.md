@@ -4218,3 +4218,70 @@ in `GMotion-rust` cu un token separat. Ar fi tinut repo-ul privat, dar cu un
 secret in plus si doua locuri de urmarit. Aplicatiile deja instalate cauta in
 `GMotion-rust`: acolo se publica o ultima versiune, cu URL-ul nou, si de la
 ea trec singure pe `GMotion-Agents`.
+
+## 2026-12-14 — Actualizarea: doar de pe `main`, dupa teste, semnata, ordonata dupa numar
+
+Auditul Kamikaze (rapoartele stau in afara repo-ului pana se repara
+actualizarea; Mihai) a aratat ca actualizarea automata era cea mai slaba
+veriga.
+
+- Orice push pe `claude/**` publica direct in `ultima`, fara teste.
+- „Mai nou" se hotara dupa data commit-ului, adica dupa ceasul celui care l-a
+  facut.
+- Nimic nu dovedea ca exe-urile vin de la noi: amprentele leaga exe-ul doar de
+  manifest.
+- Doua exe-uri se puteau inlocui pe jumatate.
+
+**Ce s-a decis:**
+
+- **Publicarea se face doar de pe `main`.** Pe `main` se ajunge doar prin PR
+  (ruleset). Jobul care compileaza ruleaza intai `cargo test`, pe Windows (pana
+  acum testele nu rulau niciodata pe Windows), si n-are nici drept de scriere,
+  nici secrete. Publica un job separat, care nu compileaza nimic.
+- **Ordinea versiunilor se ia dupa numar.** Numarul e cate commit-uri are
+  `main` pe prima linie (`git rev-list --count --first-parent`). Nu poate
+  scadea, pentru ca `main` nu accepta force-push. Data ramane doar de afisat;
+  `data_valida` verifica si limitele (lasa sa treaca `9999-99-99...`).
+- **Manifestul e semnat cu Ed25519, in formatul `ssh-keygen -Y sign`
+  (SSHSIG).**
+  - Cheia privata e secretul `GMOTION_CHEIE_SEMNARE`. A generat-o Mihai si nu
+    a trecut prin sesiune.
+  - Cheia publica e `rust/platforma/cheie-actualizare.pub`, compilata in
+    aplicatie.
+  - Alternative cantarite:
+    - minisign / PEM cu openssl: Mihai ar fi trebuit sa instaleze unelte pe
+      Windows; `ssh-keygen` e in Windows 10+.
+    - Authenticode: certificat cu plata; ramane pe termen lung.
+  - Verificarea foloseste `ed25519-compact` (autorul lui minisign), un
+    singur crate nou, scris doar in Rust si fara dependinte (fara
+    `default-features`).
+  - Alternative cantarite:
+    - `ring` e deja in arbore, dar doar pe Linux (`tiberius` -> `rustls`).
+      Pe Windows ar fi adus compilare C si ar fi picat `cargo check` pe
+      `windows-msvc` in poarta.
+    - `ed25519-dalek` aducea 5 crate-uri noi.
+  - Base64 si formatul SSH le scriem noi, in ~60 de linii.
+  - Testele semneaza cu o cheie de proba. Aceasta trece prin
+    `GMOTION_ACTUALIZARE_CHEIE`, pe care o citesc doar build-urile de
+    depanare.
+  - **Daca cheia privata se pierde**, aplicatiile instalate nu se mai
+    actualizeaza singure. Atunci se publica o versiune cu o cheie noua, iar
+    fiecare utilizator o descarca de mana.
+- **Inlocuirea se face totul sau nimic.** Toate `.vechi`-urile se sterg
+  inainte sa se atinga vreun exe, iar un esec pune inapoi ce s-a inlocuit deja.
+- **`curl` se cheama cu `-q`, `--proto =https,file` si `--url`:** fara
+  `.curlrc`, fara HTTP simplu, iar un URL care incepe cu `-` nu devine
+  optiune.
+
+**Trecerea:** aplicatiile instalate acum (70e9374) nu stiu de semnatura si
+compara dupa data. Vor lua prima versiune publicata de pe `main`, care are
+data mai noua, iar de la ea incolo cer semnatura si numar.
+
+**Ramas, din audit:**
+
+- Actiunile nu sunt prinse la SHA (K-LIVRARE-3). Nu le pot citi SHA-urile din
+  aceasta sesiune. `dtolnay/rust-toolchain` a iesit; a ramas `rustup` direct.
+- Un `build.rs` compromis ar produce un exe pe care jobul de publicare il
+  semneaza. Semnatura protejeaza release-ul, nu lantul de aprovizionare.
+- Workflow-ul din `GMotion-rust` publica inca de pe `claude/**`, pentru
+  aplicatiile care n-au trecut pe `GMotion-Agents`.
