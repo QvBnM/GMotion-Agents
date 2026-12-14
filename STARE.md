@@ -61,8 +61,8 @@ Un buton nou in bara de titlu mareste `titlu-butoane`.
 
 **2026-12-14 — bugetul de context (`praguri.toml`, `unelte/buget.py`).**
 **Urmatorul pas:** scurtarea `CRATE.md`-urilor peste 12 KB, pe rand:
-`core` (29,8 KB), `diff-obiecte` (20,6); facute: `fereastra` (47,5 -> 10,6
-KB), `app` (33 -> 8 KB). Deocamdata sunt pe avertisment in `praguri.toml`, cu plafon la marimea de
+`diff-obiecte` (20,6 KB); facute: `fereastra` (47,5 -> 10,6 KB), `app`
+(33 -> 8 KB), `core` (29,8 -> 10,3 KB). Deocamdata sunt pe avertisment in `praguri.toml`, cu plafon la marimea de
 azi: daca vreunul creste, poarta cade. Cand unul intra sub prag, poarta cere
 stergerea liniei lui din `[avertisment]`. Cum s-a facut la `fereastra`, ales de Mihai:
 CRATE.md tine doar contractul (randuri scurte, erori tipice ca „simptom |
@@ -79,6 +79,15 @@ ratacita deasupra `Cadre`) si in `lista.slint` (antetul care „curge").
 descrie inca ferestrele multiple; `leaga_evenimentele_ferestrei` nu exista;
 „sub 1200 px"), `stare.rs` (`SalvareAmanata` trimite la `goleste`, care nu
 exista), `meniu.rs` (`ID_DIFF`: „altfel la formularul de conectare").
+**Ramase din `core`:** daca un obiect care difera doar intr-un comentariu
+intra in lista (vechea invarianta 1d zicea da; `amprenta_comentarii` si
+testul `comentariul_singur_ramane_zgomot_filtrat` zic nu); `conformitate.rs`
+trimite la `node referinta/genereaza.mjs`, nu la
+`unelte/regenereaza-fixture.sh`; `linii_start_blocuri` inca pomenit in
+`cli/src/comenzi.rs` si `core/examples/bench.rs`, `bloc_este_continuat` in
+doc-ul `StareInstructiune`; `tests/cost.rs` zice ~960 mil. pasi, vechiul
+CRATE 1,43 mld.; `FRAGMENTE_RUPTE` cere „sa nu se piarda cod", dar invarianta
+5 cade pe intrare malformata (1e); fuzz-ul invariantei 4 nu urmareste `CASE`.
 
 ---
 
