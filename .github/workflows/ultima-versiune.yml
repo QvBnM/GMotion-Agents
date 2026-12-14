@@ -1,83 +1,97 @@
-# Compileaza gmotion-ui.exe si gmotion.exe pe Windows la fiecare push si le
-# publica in release-ul fix `ultima`, cu `versiune.json` (manifestul citit de
-# `platforma::actualizare`). Linkul nu se schimba niciodata:
+# Compileaza si testeaza gmotion-ui.exe si gmotion.exe pe Windows la fiecare
+# PR si la fiecare push pe `main`; doar de pe `main` le publica in release-ul
+# fix `ultima`, cu `versiune.json` (manifestul citit de
+# `platforma::actualizare`) si semnatura lui. Linkul nu se schimba niciodata:
 #   https://github.com/QvBnM/GMotion-Agents/releases/download/ultima/gmotion-ui.exe
 #
-# Se strica astfel: un push pe un branch vechi inlocuieste o versiune mai noua
-# (de-aia se compara data commit-ului cu ce e publicat, ca
-# `unelte/ultima-versiune`), sau manifestul nu se potriveste cu exe-urile
-# (aplicatia refuza atunci actualizarea, GM-PLAT-014, si nu strica nimic).
-# Decizia: JURNAL.md, 2026-12-04; etapa 35.
+# Se strica astfel: ajunge la aplicatiile instalate ceva ce n-a trecut prin
+# PR si teste (inainte, orice push pe `claude/**` publica direct), o versiune
+# mai veche inlocuieste una mai noua, sau manifestul nu e semnat cu cheia
+# compilata in aplicatie (aplicatia refuza atunci actualizarea, GM-PLAT-014,
+# si nu strica nimic). Decizia: JURNAL.md, 2026-12-04 si 2026-12-14; audit
+# Kamikaze 2026-12-14, K-LIVRARE-1..6.
+#
+# Doua joburi: `windows` ruleaza codul proiectului si al dependintelor (teste,
+# build.rs, proc-macro-uri) fara niciun drept de scriere si fara secrete;
+# `publica` nu compileaza nimic, doar semneaza ce a iesit si il pune in
+# release.
 
 name: ultima-versiune
 
 on:
   push:
-    branches: [main, "claude/**"]
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
-# un singur build odata; un push nou il opreste pe cel vechi
+# pe un PR, un push nou opreste build-ul vechi; pe `main` nu se opreste
+# nimic la jumatate (o publicare oprita lasa release-ul in ciorna)
 concurrency:
-  group: ultima-versiune
-  cancel-in-progress: true
+  group: ultima-versiune-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # numarul versiunii = commit-urile de pe prima linie a lui `main`
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Versiunea si ce e publicat
+      # doar pentru pasii de build si manifest: testele presupun un binar
+      # compilat local, fara versiune (cu ele in tot jobul, testele
+      # `actualizare` din cli cadeau pe Windows)
+      - name: Versiunea
         id: versiune
         run: |
           set -euo pipefail
+          NUMAR=$(git rev-list --count --first-parent HEAD)
           DATA=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd)
-          echo "GMOTION_COMMIT=$GITHUB_SHA" >> "$GITHUB_ENV"
-          echo "GMOTION_DATA=$DATA" >> "$GITHUB_ENV"
-          PUBLICAT=""
-          if gh release download ultima --pattern versiune.json --dir publicat 2>/dev/null; then
-            PUBLICAT=$(python -c "import json;print(json.load(open('publicat/versiune.json'))['data'])")
-          fi
-          echo "commit $GITHUB_SHA ($DATA), publicat: ${PUBLICAT:-nimic}"
-          if [[ -n "$PUBLICAT" && "$PUBLICAT" > "$DATA" ]]; then
-            echo "Publicata e mai noua ($PUBLICAT); nu inlocuiesc."
-            echo "publica=nu" >> "$GITHUB_OUTPUT"
-          else
-            echo "publica=da" >> "$GITHUB_OUTPUT"
-          fi
+          echo "data=$DATA" >> "$GITHUB_OUTPUT"
+          echo "numar=$NUMAR" >> "$GITHUB_OUTPUT"
+          echo "commit $GITHUB_SHA, numar $NUMAR, data $DATA"
 
-      - uses: dtolnay/rust-toolchain@stable
-        if: steps.versiune.outputs.publica == 'da'
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
 
       - uses: Swatinem/rust-cache@v2
-        if: steps.versiune.outputs.publica == 'da'
         with:
           workspaces: rust
 
+      - name: Teste
+        run: cargo test --locked --manifest-path rust/Cargo.toml --workspace
+
       - name: Compileaza
-        if: steps.versiune.outputs.publica == 'da'
         env:
           # runtime-ul C legat static: pe masina nu trebuie Visual C++ Redistributable
           RUSTFLAGS: -C target-feature=+crt-static
+          GMOTION_COMMIT: ${{ github.sha }}
+          GMOTION_DATA: ${{ steps.versiune.outputs.data }}
+          GMOTION_NUMAR: ${{ steps.versiune.outputs.numar }}
         run: cargo build --release --locked --manifest-path rust/Cargo.toml -p gmotion-cli -p gmotion-app
 
       - name: Manifestul
-        if: steps.versiune.outputs.publica == 'da'
+        env:
+          GMOTION_COMMIT: ${{ github.sha }}
+          GMOTION_DATA: ${{ steps.versiune.outputs.data }}
+          GMOTION_NUMAR: ${{ steps.versiune.outputs.numar }}
         run: |
           set -euo pipefail
           mkdir -p iesire
           cp rust/target/release/gmotion-ui.exe rust/target/release/gmotion.exe iesire/
           MESAJ=$(git log -1 --format=%s)
-          export MESAJ BRANCH="$GITHUB_REF_NAME"
+          export MESAJ BRANCH="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
           python - <<'EOF'
           import hashlib, json, os
           fisiere = {}
@@ -89,6 +103,7 @@ jobs:
               "commit": os.environ["GMOTION_COMMIT"],
               "branch": os.environ["BRANCH"],
               "data": os.environ["GMOTION_DATA"],
+              "numar": int(os.environ["GMOTION_NUMAR"]),
               "mesaj": os.environ["MESAJ"],
               "fisiere": fisiere,
           }
@@ -96,11 +111,90 @@ jobs:
           print(json.dumps(m, indent=2))
           EOF
 
-      - name: Publica in release-ul ultima
-        if: steps.versiune.outputs.publica == 'da'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gmotion
+          path: iesire/
+          retention-days: 7
+          if-no-files-found: error
+
+  publica:
+    needs: windows
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    # o singura publicare odata, si niciuna oprita la jumatate
+    concurrency:
+      group: publica-ultima
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # doar cheia publica, ca sa se verifice semnatura inainte de publicare
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: rust/platforma/cheie-actualizare.pub
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: gmotion
+          path: iesire
+
+      - name: E mai noua decat ce e publicat?
+        id: verifica
         run: |
           set -euo pipefail
-          NOTE="Ultima versiune GMotion: ${GITHUB_SHA:0:7} de pe $GITHUB_REF_NAME, $GMOTION_DATA.
+          NUMAR=$(python3 -c "import json;print(json.load(open('iesire/versiune.json'))['numar'])")
+          # „release-ul nu exista" (404) e altceva decat „n-am putut citi":
+          # al doilea opreste publicarea, nu o lasa sa treaca pe nevazute
+          if gh api "repos/$GH_REPO/releases/tags/ultima" >/dev/null 2>eroare.txt; then
+            gh release download ultima --pattern versiune.json --dir publicat
+            PUBLICAT=$(python3 -c "import json;print(json.load(open('publicat/versiune.json')).get('numar', 0))")
+          elif grep -q "HTTP 404" eroare.txt; then
+            PUBLICAT=0
+          else
+            cat eroare.txt
+            exit 1
+          fi
+          echo "de publicat: $NUMAR, publicat: $PUBLICAT"
+          if (( NUMAR > PUBLICAT )); then
+            echo "publica=da" >> "$GITHUB_OUTPUT"
+          else
+            echo "Publicata are numar mai mare sau egal; nu inlocuiesc."
+            echo "publica=nu" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Semneaza
+        if: steps.verifica.outputs.publica == 'da'
+        env:
+          CHEIE: ${{ secrets.GMOTION_CHEIE_SEMNARE }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$CHEIE" ]]; then
+            echo "Lipseste secretul GMOTION_CHEIE_SEMNARE: nu public nimic nesemnat."
+            exit 1
+          fi
+          umask 077
+          printf '%s\n' "$CHEIE" | tr -d '\r' > "$RUNNER_TEMP/cheie"
+          ssh-keygen -Y sign -f "$RUNNER_TEMP/cheie" -n gmotion-actualizare iesire/versiune.json
+          rm -f "$RUNNER_TEMP/cheie"
+          # aceeasi verificare ca aplicatia: un secret care nu se potriveste
+          # cu cheia compilata ar bloca toate actualizarile
+          echo "gmotion $(cut -d' ' -f1,2 rust/platforma/cheie-actualizare.pub)" > "$RUNNER_TEMP/semnatari"
+          ssh-keygen -Y verify -f "$RUNNER_TEMP/semnatari" -I gmotion -n gmotion-actualizare \
+            -s iesire/versiune.json.sig < iesire/versiune.json
+
+      - name: Publica in release-ul ultima
+        if: steps.verifica.outputs.publica == 'da'
+        run: |
+          set -euo pipefail
+          GMOTION_DATA=$(python3 -c "import json;print(json.load(open('iesire/versiune.json'))['data'])")
+          NOTE="Ultima versiune GMotion: ${GITHUB_SHA:0:7}, $GMOTION_DATA.
 
           Descarca gmotion-ui.exe, pune-l intr-un folder al tau si porneste-l.
           **gmotion-ui.exe e aplicatia cu fereastra.** gmotion.exe e aceeasi logica
@@ -110,31 +204,34 @@ jobs:
           Windows poate avertiza la prima pornire (exe nesemnat): More info -> Run anyway."
           # un build oprit intre cele doua PATCH-uri de mai jos lasa release-ul
           # in ciorna: il publicam inapoi, altfel s-ar crea unul al doilea
-          ID=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+          ID=$(gh api "repos/$GH_REPO/releases?per_page=100" \
             --jq '[.[] | select(.tag_name == "ultima")][0].id // empty')
           if [[ -n "$ID" ]]; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F draft=false >/dev/null
+            gh api -X PATCH "repos/$GH_REPO/releases/$ID" -F draft=false >/dev/null
           fi
           if ! gh release view ultima >/dev/null 2>&1; then
             gh release create ultima --target "$GITHUB_SHA" --title "Ultima versiune" --notes "$NOTE"
           fi
-          # exe-urile intai, manifestul la urma: un manifest nou nu arata
-          # niciodata spre exe-uri vechi
+          # exe-urile intai, manifestul si semnatura la urma: un manifest nou
+          # nu arata niciodata spre exe-uri vechi. Intre manifest si semnatura
+          # o aplicatie poate vedea o pereche nepotrivita: refuza (GM-PLAT-014)
+          # si reincearca data viitoare, nu instaleaza nimic.
           gh release upload ultima iesire/gmotion-ui.exe iesire/gmotion.exe --clobber
-          gh release upload ultima iesire/versiune.json --clobber
-          git tag -f ultima "$GITHUB_SHA"
-          git push -f origin refs/tags/ultima
+          gh release upload ultima iesire/versiune.json iesire/versiune.json.sig --clobber
+          # tag-ul `ultima` arata commit-ul publicat (fara git push: cu API-ul)
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/ultima" -f sha="$GITHUB_SHA" -F force=true >/dev/null \
+            || gh api -X POST "repos/$GH_REPO/git/refs" -f ref=refs/tags/ultima -f sha="$GITHUB_SHA" >/dev/null
           # Inlocuirea fisierelor nu schimba data release-ului: pe pagina
           # repo-ului ramanea „5 decembrie" si parea ca nu s-a publicat
           # nimic (Mihai, 2026-12-10). Trecut o clipa in ciorna si inapoi,
           # GitHub il republica: data de acum, commit-ul de acum, Latest.
           # Linkul de descarcare lipseste doar in secunda aceea.
-          ID=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/ultima" --jq .id)
+          ID=$(gh api "repos/$GH_REPO/releases/tags/ultima" --jq .id)
           echo "release $ID"
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" \
+          gh api -X PATCH "repos/$GH_REPO/releases/$ID" \
             -f target_commitish="$GITHUB_SHA" \
             -f name="Ultima versiune (${GITHUB_SHA:0:7}, ${GMOTION_DATA:0:10})" \
             -f body="$NOTE" -F draft=true >/dev/null
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" \
+          gh api -X PATCH "repos/$GH_REPO/releases/$ID" \
             -F draft=false -f make_latest=true \
             --jq '"publicat " + .published_at + " pe " + .target_commitish'

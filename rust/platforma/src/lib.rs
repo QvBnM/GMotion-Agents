@@ -28,6 +28,7 @@ pub mod jurnal;
 pub mod modul;
 pub mod protejare;
 pub mod retea;
+pub mod semnatura;
 pub mod sesiune;
 pub mod timp;
 

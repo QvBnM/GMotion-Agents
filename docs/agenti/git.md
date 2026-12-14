@@ -16,3 +16,7 @@ Cand faci un commit, un branch sau un push.
   PR-ul se uneste cu „Create a merge commit", nu cu squash: asa branch-ul
   unit ramane stramos al lui `main`, si `unelte/ultima-versiune` nu-l mai
   vede ca lucru paralel.
+- **Doar `main` ajunge la utilizatori.** Un merge pe `main` testeaza,
+  compileaza, semneaza si publica in release-ul `ultima`. Pe un PR,
+  `ultima-versiune.yml` doar testeaza si compileaza pe Windows (check-ul
+  `windows`). Un push pe `claude/**` nu publica nimic.

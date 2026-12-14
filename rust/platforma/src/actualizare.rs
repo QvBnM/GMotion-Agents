@@ -4,8 +4,9 @@
 //! **Se strica astfel:** exe-ul descarcat e trunchiat sau altul decat cel
 //! publicat si inlocuieste unul bun; inlocuirea se opreste la jumatate si
 //! lasa directorul fara exe; sau o versiune mai veche e luata drept „noua".
-//! De-aia: totul se descarca si se verifica (marime, SHA-256) inainte sa se
-//! atinga ceva, iar inlocuirea are drum de intoarcere.
+//! De-aia: manifestul e semnat ([`crate::semnatura`]), totul se descarca si
+//! se verifica (semnatura, marime, SHA-256) inainte sa se atinga ceva, iar
+//! inlocuirea are drum de intoarcere.
 //!
 //! Versiunile se publica de `.github/workflows/ultima-versiune.yml` in
 //! release-ul `ultima`: executabilele plus `versiune.json` ([`Manifest`]).
@@ -35,6 +36,15 @@ pub const VAR_URL: &str = "GMOTION_ACTUALIZARE_URL";
 /// Numele manifestului din release.
 pub const MANIFEST: &str = "versiune.json";
 
+/// Variabila care inlocuieste cheia publica a aplicatiei, ca testele sa poata
+/// publica un release local semnat cu o cheie de proba. **Doar in build-urile
+/// de depanare**: binarele publicate o ignora, altfel oricine ar putea pune
+/// variabila ar ocoli semnatura.
+pub const VAR_CHEIE: &str = "GMOTION_ACTUALIZARE_CHEIE";
+
+/// Semnatura manifestului ([`crate::semnatura`]), langa el in release.
+pub const SEMNATURA: &str = "versiune.json.sig";
+
 /// Formatul de manifest pe care il intelege aceasta versiune.
 pub const FORMAT_MANIFEST: u32 = 1;
 
@@ -51,8 +61,17 @@ pub struct Manifest {
     /// Commit-ul complet din care s-au compilat executabilele.
     pub commit: String,
     pub branch: String,
-    /// Data commit-ului, UTC, `2026-12-04T10:15:00Z`: compara lexicografic.
+    /// Data commit-ului, UTC, `2026-12-04T10:15:00Z`. Doar de afisat cand
+    /// exista [`Manifest::numar`]: data o pune ceasul celui care face commit-ul,
+    /// deci un singur commit cu data in viitor ar fi ingheatat actualizarile
+    /// (audit Kamikaze, K-LIVRARE-2).
     pub data: String,
+    /// Numarul versiunii: cate commit-uri are `main` pe prima linie (`git
+    /// rev-list --count --first-parent`). Creste la fiecare PR unit si nu
+    /// poate scadea, pentru ca `main` nu accepta force-push. Lipseste in
+    /// manifestele publicate inainte de 2026-12-14.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub numar: Option<u64>,
     /// Prima linie a mesajului de commit.
     #[serde(default)]
     pub mesaj: String,
@@ -118,6 +137,8 @@ pub struct Versiune {
     pub pachet: &'static str,
     pub commit: Option<&'static str>,
     pub data: Option<&'static str>,
+    /// [`Manifest::numar`] al versiunii care ruleaza (`GMOTION_NUMAR`).
+    pub numar: Option<u64>,
 }
 
 impl Versiune {
@@ -147,6 +168,7 @@ pub fn versiune_curenta() -> Versiune {
         pachet: env!("CARGO_PKG_VERSION"),
         commit: option_env!("GMOTION_COMMIT").filter(|c| !c.is_empty()),
         data: option_env!("GMOTION_DATA").filter(|d| !d.is_empty()),
+        numar: option_env!("GMOTION_NUMAR").and_then(|n| n.parse().ok()),
     }
 }
 
@@ -156,8 +178,7 @@ pub enum Verdict {
     /// Ruleaza exact versiunea publicata.
     LaZi,
     /// Ruleaza o versiune mai noua decat cea publicata (workflow-ul n-a
-    /// terminat inca, sau un binar publicat de pe alt branch). Nu se
-    /// „actualizeaza" inapoi.
+    /// terminat inca). Nu se „actualizeaza" inapoi.
     MaiNouaDecatPublicata(Manifest),
     /// Exista o versiune publicata mai noua.
     Noua(Manifest),
@@ -174,9 +195,17 @@ pub fn compara(curenta: &Versiune, m: &Manifest) -> Verdict {
     if commit.eq_ignore_ascii_case(&m.commit) {
         return Verdict::LaZi;
     }
-    match curenta.data {
-        Some(d) if d >= m.data.as_str() => Verdict::MaiNouaDecatPublicata(m.clone()),
-        _ => Verdict::Noua(m.clone()),
+    // numarul, cand il au amandoua; data doar pentru binarele si manifestele
+    // de dinainte de numar
+    let mai_noua = match (curenta.numar, m.numar) {
+        (Some(c), Some(p)) => c >= p,
+        (Some(_), None) => true,
+        (None, _) => curenta.data.is_some_and(|d| d >= m.data.as_str()),
+    };
+    if mai_noua {
+        Verdict::MaiNouaDecatPublicata(m.clone())
+    } else {
+        Verdict::Noua(m.clone())
     }
 }
 
@@ -209,7 +238,17 @@ impl Curl {
         };
         #[cfg(not(windows))]
         let mut c = std::process::Command::new("curl");
+        // `-q` trebuie sa fie primul: fara el, un `.curlrc` din profilul
+        // utilizatorului (proxy, `--insecure`, `--output`) schimba descarcarea.
+        // Doar HTTPS, si redirectionarile tot HTTPS; `file` ramane pentru
+        // probele locale prin `GMOTION_ACTUALIZARE_URL` (audit Kamikaze,
+        // K-PLATFORMA).
         c.args([
+            "-q",
+            "--proto",
+            "=https,file",
+            "--proto-redir",
+            "=https",
             "--fail",
             "--silent",
             "--show-error",
@@ -251,14 +290,15 @@ impl Curl {
 impl Descarcator for Curl {
     fn text(&self, url: &str) -> Rezultat<String> {
         let mut c = self.comanda();
-        c.arg(url);
+        // `--url`: un URL care incepe cu `-` nu devine optiune
+        c.arg("--url").arg(url);
         let octeti = self.ruleaza(url, c)?;
         String::from_utf8(octeti).map_err(|_| eroare_manifest("nu e text UTF-8".into()))
     }
 
     fn fisier(&self, url: &str, tinta: &Path) -> Rezultat<()> {
         let mut c = self.comanda();
-        c.arg("--output").arg(tinta).arg(url);
+        c.arg("--output").arg(tinta).arg("--url").arg(url);
         self.ruleaza(url, c).map(|_| ())
     }
 }
@@ -272,10 +312,40 @@ pub fn url_baza() -> String {
         .unwrap_or_else(|| URL_IMPLICIT.to_string())
 }
 
-/// Aduce si valideaza manifestul publicat.
+/// Aduce manifestul publicat, ii verifica semnatura cu cheia aplicatiei
+/// ([`crate::semnatura::CHEIE_PUBLICA`]) si il valideaza.
 pub fn citeste_manifest(d: &dyn Descarcator, baza: &str) -> Rezultat<Manifest> {
-    let url = format!("{baza}/{MANIFEST}");
-    let text = d.text(&url)?;
+    #[cfg(debug_assertions)]
+    if let Some(cheie) = std::env::var(VAR_CHEIE)
+        .ok()
+        .filter(|k| !k.trim().is_empty())
+    {
+        return citeste_manifest_semnat(d, baza, &cheie);
+    }
+    citeste_manifest_semnat(d, baza, crate::semnatura::CHEIE_PUBLICA)
+}
+
+/// Ca [`citeste_manifest`], cu alta cheie publica (in teste). Fara
+/// semnatura, amprentele din manifest leaga exe-ul doar de manifest: cine
+/// poate scrie in release (un token scapat, un branch oarecare) publica orice
+/// (audit Kamikaze, K-LIVRARE-4).
+pub fn citeste_manifest_semnat(
+    d: &dyn Descarcator,
+    baza: &str,
+    cheie_publica: &str,
+) -> Rezultat<Manifest> {
+    let text = d.text(&format!("{baza}/{MANIFEST}"))?;
+    let semnatura = d.text(&format!("{baza}/{SEMNATURA}"))?;
+    crate::semnatura::verifica(
+        text.as_bytes(),
+        &semnatura,
+        cheie_publica,
+        crate::semnatura::SPATIU,
+    )
+    .map_err(|detaliu| Eroare::ActualizareVerificare {
+        fisier: MANIFEST.to_string(),
+        detaliu: format!("semnatura nu se verifica ({detaliu})"),
+    })?;
     let m = Manifest::din_json(&text)?;
     tracing::info!(target: TINTA, commit = m.commit_scurt(), branch = %m.branch, data = %m.data, "versiunea publicata");
     Ok(m)
@@ -294,8 +364,9 @@ pub struct Inlocuite {
 /// exista deja in director — nu se aduce ce n-a cerut nimeni.
 ///
 /// Ordinea: toate se descarca si se verifica intai; daca unul cade, nu se
-/// atinge nimic. Apoi, pe rand: vechiul se redenumeste `.vechi`, noul ii ia
-/// locul; daca a doua redenumire cade, vechiul se pune inapoi.
+/// atinge nimic. Apoi se sterg `.vechi`-urile ramase de data trecuta, pentru
+/// toate. Apoi, pe rand: vechiul se redenumeste `.vechi`, noul ii ia locul;
+/// daca un fisier cade, toate cele inlocuite deja se pun inapoi.
 pub fn aplica(
     d: &dyn Descarcator,
     baza: &str,
@@ -376,9 +447,33 @@ pub fn aplica_cu_pasi(
         return Err(e);
     }
 
-    // 2. inlocuire
-    let mut fisiere = Vec::new();
-    for (i, (nou, tinta)) in noi.into_iter().enumerate() {
+    // 2. ce a ramas de data trecuta (`.vechi`) se sterge pentru toate
+    // fisierele inainte sa se inlocuiasca vreunul: un `gmotion.exe.vechi`
+    // care inca ruleaza intr-un terminal oprea actualizarea dupa ce
+    // `gmotion-ui.exe` era deja nou (audit Kamikaze, K-LIVRARE-7)
+    let sterge_noi = |noi: &[(PathBuf, PathBuf)]| {
+        for (nou, _) in noi {
+            let _ = std::fs::remove_file(nou);
+        }
+    };
+    for (_, tinta) in &noi {
+        let vechi = cu_sufix(tinta, SUFIX_VECHI);
+        if vechi.exists() {
+            if let Err(e) = std::fs::remove_file(&vechi) {
+                sterge_noi(&noi);
+                tracing::warn!(target: TINTA, cale = %vechi.display(), eroare = %e, "actualizarea oprita inainte de inlocuire");
+                return Err(Eroare::ActualizareInlocuire {
+                    cale: vechi.display().to_string(),
+                    detaliu: e.to_string(),
+                });
+            }
+        }
+    }
+
+    // 3. inlocuire; daca una cade, cele deja inlocuite se pun inapoi, ca sa
+    // nu ramana versiuni amestecate
+    let mut fisiere: Vec<PathBuf> = Vec::new();
+    for (i, (nou, tinta)) in noi.iter().enumerate() {
         pe_pas(PasActualizare::Inlocuiesc {
             nume: tinta
                 .file_name()
@@ -387,9 +482,16 @@ pub fn aplica_cu_pasi(
             facute: i,
             din,
         });
-        inlocuieste(&nou, &tinta)?;
+        if let Err(e) = inlocuieste(nou, tinta) {
+            for t in fisiere.iter().rev() {
+                pune_inapoi(t);
+            }
+            sterge_noi(&noi[i + 1..]);
+            tracing::warn!(target: TINTA, eroare = %e, "actualizarea intoarsa: vechile executabile sunt la loc");
+            return Err(e);
+        }
         tracing::info!(target: TINTA, cale = %tinta.display(), "inlocuit");
-        fisiere.push(tinta);
+        fisiere.push(tinta.clone());
     }
     pe_pas(PasActualizare::Gata { din });
     Ok(Inlocuite { fisiere })
@@ -486,6 +588,20 @@ fn inlocuieste(nou: &Path, tinta: &Path) -> Rezultat<()> {
     Ok(())
 }
 
+/// Intoarce o inlocuire facuta: `.vechi` la loc, iar daca n-a existat unul
+/// (fisierul era nou), fisierul adus se sterge.
+fn pune_inapoi(tinta: &Path) {
+    let vechi = cu_sufix(tinta, SUFIX_VECHI);
+    if vechi.exists() {
+        let _ = std::fs::remove_file(tinta);
+        if let Err(e) = std::fs::rename(&vechi, tinta) {
+            tracing::error!(target: TINTA, cale = %tinta.display(), eroare = %e, "nu pot pune inapoi executabilul vechi");
+        }
+    } else {
+        let _ = std::fs::remove_file(tinta);
+    }
+}
+
 fn cu_sufix(cale: &Path, sufix: &str) -> PathBuf {
     let mut s = cale.as_os_str().to_owned();
     s.push(".");
@@ -506,17 +622,25 @@ fn nume_valid(n: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
 }
 
-/// `AAAA-LL-ZZTHH:MM:SSZ`, ca sa se poata compara lexicografic.
+/// `AAAA-LL-ZZTHH:MM:SSZ`, cu luna, ziua si ora in limite: forma singura
+/// lasa sa treaca `9999-99-99T99:99:99Z`.
 fn data_valida(d: &str) -> bool {
     let b = d.as_bytes();
-    b.len() == 20
+    let forma = b.len() == 20
         && b.iter().enumerate().all(|(i, c)| match i {
             4 | 7 => *c == b'-',
             10 => *c == b'T',
             13 | 16 => *c == b':',
             19 => *c == b'Z',
             _ => c.is_ascii_digit(),
-        })
+        });
+    let nr = |de: usize, la: usize| d[de..la].parse::<u32>().unwrap_or(u32::MAX);
+    forma
+        && (1..=12).contains(&nr(5, 7))
+        && (1..=31).contains(&nr(8, 10))
+        && nr(11, 13) < 24
+        && nr(14, 16) < 60
+        && nr(17, 19) < 60
 }
 
 fn eroare_manifest(detaliu: String) -> Eroare {

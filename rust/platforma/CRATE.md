@@ -1,6 +1,6 @@
 # gmotion-platforma
 
-<!-- api-hash: 139d41dd4103ace2 -->
+<!-- api-hash: 98b1dd855760e5e7 -->
 
 ## Rol
 
@@ -31,8 +31,9 @@ unei unelte sta in crate-ul uneltei.
 | `csv` | `camp(v)` (ghilimele doar la nevoie, formulele Excel neutralizate cu `'`), `BOM`, `SEPARATOR` `;`: comune exporturilor modulelor |
 | `timp` | `acum()` („2026-11-18 14:52"), `acum_compact()` („20261118_1452"), `ceas()` („14:52:07", ora unei linii de jurnal), `iso_lizibil` scrie un marcaj ISO pentru om: 2026-12-06 17:40 (ce nu arata a ISO se intoarce neatins): marcajul de timp, acelasi in `cli` si in fereastra |
 | `jurnal` | `porneste_cu_fisier(director)` (jurnalul sesiunii si intr-un fisier `gmotion-<moment>.log`, `gmotion` la debug; se pastreaza `PASTRATE` = 10), `porneste`, `linii(de_la)` (forma unei linii: `[NIVEL] ora tinta mesaj camp=valoare`; panoul de jurnal din fereastra o taie pe coloane), `adauga_linie`, `goleste` (Sterge log: uita liniile fara sa dea indexul inapoi) |
+| `semnatura` | `verifica` (formatul `ssh-keygen -Y sign`, Ed25519, prin `ed25519-compact`), `CHEIE_PUBLICA` (`cheie-actualizare.pub`), `SPATIU`, `semneaza` (doar pentru probe) |
 | `modul` | `Modul`, `CerinteBaze`, `Ecran`, `Registru`, `Ruta`, `METODE_PLATFORMA` |
-| `actualizare` | `Manifest` (`versiune.json` din release-ul `ultima`, `din_json` valideaza), `versiune_curenta` (`GMOTION_COMMIT` / `GMOTION_DATA` puse la compilare de workflow), `compara` -> `Verdict` (`LaZi`, `Noua`, `MaiNouaDecatPublicata`, `Local`), `Descarcator` + `Curl` (curl-ul sistemului), `url_baza` (`GMOTION_ACTUALIZARE_URL` sau `URL_IMPLICIT`), `citeste_manifest`, `aplica` (descarca si verifica tot, apoi inlocuieste cu revenire), `aplica_cu_pasi` + `PasActualizare` (acelasi drum, dar spune pe unde a ajuns: fereastra arata progresul), `curata` (`*.vechi` / `*.nou` ramase), `amprenta` (SHA-256) |
+| `actualizare` | `Manifest` (`versiune.json` din release-ul `ultima`, `din_json` valideaza), `versiune_curenta` (`GMOTION_COMMIT` / `GMOTION_DATA` / `GMOTION_NUMAR` puse de workflow), `compara` -> `Verdict` (dupa `numar`, nu dupa data) (`LaZi`, `Noua`, `MaiNouaDecatPublicata`, `Local`), `Descarcator` + `Curl` (curl-ul sistemului), `url_baza` (`GMOTION_ACTUALIZARE_URL` sau `URL_IMPLICIT`), `citeste_manifest` (cere `versiune.json.sig` valid; `citeste_manifest_semnat` cu alta cheie, `VAR_CHEIE` doar la depanare), `aplica` (descarca si verifica tot, apoi inlocuieste totul sau nimic), `aplica_cu_pasi` + `PasActualizare` (acelasi drum, dar spune pe unde a ajuns: fereastra arata progresul), `curata` (`*.vechi` / `*.nou` ramase), `amprenta` (SHA-256) |
 
 ### Contractul de modul
 
@@ -85,8 +86,8 @@ publica drept `<nume>/<metoda>`.
    `Configurare::scrie` refuza ce `citeste` n-ar accepta. BOM-ul de la inceputul
    configurarii e acceptat.
 10a. **Actualizarea nu atinge nimic pana nu e totul descarcat si verificat**
-   (marime si SHA-256 din manifest). Inlocuirea muta vechiul in `.vechi` si,
-   daca noul nu-i poate lua locul, il pune inapoi. Un binar compilat local
+   (semnatura manifestului, marime si SHA-256). Inlocuirea e totul sau
+   nimic: un fisier care cade pune inapoi toate cele inlocuite. Un binar compilat local
    (`Verdict::Local`) nu se anunta ca avand actualizare; unul mai nou decat
    ce e publicat nu se „actualizeaza" inapoi.
 10. **Caile din mediu trebuie sa fie absolute** (`GMOTION_DIR_DATE`, `APPDATA`);
@@ -107,7 +108,7 @@ publica drept `<nume>/<metoda>`.
 | `GM-PLAT-011` | configurare stricata sau cu valori absurde | `src/configurare.rs` |
 | `GM-PLAT-012` | actualizarea nu descarca: fara retea, proxy, `curl` lipsa (Windows < 10) | `src/actualizare.rs`, mesajul lui curl e in eroare |
 | `GM-PLAT-013` | `versiune.json` stricat, alt format, sau fara exe-ul care ruleaza | release-ul `ultima` pe GitHub |
-| `GM-PLAT-014` | exe descarcat cu alta marime / amprenta: nu s-a inlocuit nimic | descarcare intrerupta, proxy care rescrie |
+| `GM-PLAT-014` | exe cu alta marime / amprenta, sau `versiune.json` cu semnatura care nu se verifica: nu s-a inlocuit nimic | descarcare intrerupta, proxy; semnatura: secretul `GMOTION_CHEIE_SEMNARE` vs `cheie-actualizare.pub` |
 | `GM-PLAT-015` | exe-ul nu poate fi inlocuit: drepturi pe director, `.vechi` inca in folosinta | directorul aplicatiei |
 | `GM-PLAT-016` | numele dat la verificarea porturilor nu se rezolva (DNS, greseala de tipar) | `src/retea.rs` |
 

@@ -2534,9 +2534,20 @@ fn release_fals(eticheta: &str, continut: &[u8], publicat: &[u8]) -> (PathBuf, P
         "mesaj": "proba",
         "fisiere": { nume.clone(): { "marime": publicat.len(), "sha256": sha } }
     });
-    std::fs::write(publ.join("versiune.json"), manifest.to_string()).unwrap();
+    scrie_manifest_semnat(&publ, &manifest.to_string());
     std::fs::write(app.join(&nume), b"vechi").unwrap();
     (publ, app.join(nume))
+}
+
+/// Cheia de proba cu care se semneaza release-urile locale; binarul de test
+/// (build de depanare) o primeste prin `GMOTION_ACTUALIZARE_CHEIE`.
+const SAMANTA_PROBA: [u8; 32] = [7; 32];
+
+fn scrie_manifest_semnat(publ: &Path, text: &str) {
+    use gmotion_platforma::semnatura::{semneaza, SPATIU};
+    let (_, semn) = semneaza(text.as_bytes(), &SAMANTA_PROBA, SPATIU);
+    std::fs::write(publ.join("versiune.json"), text).unwrap();
+    std::fs::write(publ.join("versiune.json.sig"), semn).unwrap();
 }
 
 fn actualizare(publ: &Path, args: &[&str]) -> Output {
@@ -2546,6 +2557,10 @@ fn actualizare(publ: &Path, args: &[&str]) -> Output {
         .env(
             "GMOTION_ACTUALIZARE_URL",
             format!("file://{}", publ.display()),
+        )
+        .env(
+            "GMOTION_ACTUALIZARE_CHEIE",
+            gmotion_platforma::semnatura::semneaza(b"", &SAMANTA_PROBA, "").0,
         )
         .env("GMOTION_JURNAL", "error")
         .output()
@@ -2595,10 +2610,15 @@ fn actualizare_cu_exe_altul_decat_cel_publicat_nu_atinge_nimic() {
 fn actualizare_cu_manifest_stricat_sau_lipsa_iese_cu_eroare() {
     let (publ, exe) = release_fals("act-manifest", b"nou", b"nou");
     let dir_app = exe.parent().unwrap().to_str().unwrap().to_string();
-    std::fs::write(publ.join("versiune.json"), "<html>nu e json</html>").unwrap();
+    scrie_manifest_semnat(&publ, "<html>nu e json</html>");
     let o = actualizare(&publ, &["--verifica", "--director", &dir_app]);
     assert!(!o.status.success());
     assert!(err(&o).contains("GM-PLAT-013"), "{}", err(&o));
+    // schimbat dupa semnare: nici nu se mai citeste
+    std::fs::write(publ.join("versiune.json"), "{}").unwrap();
+    let o = actualizare(&publ, &["--verifica", "--director", &dir_app]);
+    assert!(!o.status.success());
+    assert!(err(&o).contains("GM-PLAT-014"), "{}", err(&o));
     std::fs::remove_file(publ.join("versiune.json")).unwrap();
     let o = actualizare(&publ, &["--verifica"]);
     assert!(!o.status.success());

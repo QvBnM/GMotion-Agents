@@ -73,9 +73,16 @@ Pasul 4 din planul de trecere la agenti: repo-ul `QvBnM/GMotion-Agents`
 creat, cu tot istoricul; `CLAUDE_CODE_OAUTH_TOKEN` pus; `main-la-zi`
 oprit si sters; repo-ul e public. Actualizarile vin din `GMotion-Agents`;
 o ultima versiune publicata in `GMotion-rust` muta pe ele aplicatiile deja
-instalate. **Asteptat de la Mihai:** ruleset-ul pe `main` in Settings
-(sesiunea n-are voie la el); merge la PR #1, cu merge commit.
-**Urmatorul pas:** pasul 5 (corpusul de caracterizare), cand il da Mihai.
+instalate. Ruleset-ul pe `main` e pus.
+Audit Kamikaze (2026-12-14): 115 gasiri, rapoartele **in afara repo-ului**
+pana se repara actualizarea (Mihai). Branch-ul `claude/actualizare-sigura`
+repara actualizarea: publicare doar de pe `main` dupa teste, semnatura,
+numar in loc de data, inlocuire totul sau nimic (JURNAL, 2026-12-14).
+**Asteptat de la Mihai:** cheia de semnare (secretul
+`GMOTION_CHEIE_SEMNARE` + linia publica in `cheie-actualizare.pub`), apoi
+merge la PR #1 si la PR-ul actualizarii, cu merge commit.
+**Urmatorul pas:** dupa merge, celelalte gasiri ale auditului, pe gravitate
+(2 CRITIC: K-CLI-01, K-LIVRARE-1, rezolvat aici); apoi pasul 5.
 
 ---
 
