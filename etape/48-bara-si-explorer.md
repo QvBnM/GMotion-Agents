@@ -1,6 +1,7 @@
 # Etapa 48 — Bara fara sesiuni offline, butoanele din explorer sub obiect
 
-**Stare:** ACTIVA
+**Stare:** AMANATA
+**Amanata:** asteapta proba lui Mihai in aplicatie si „da"-ul lui; lucrul s-a mutat pe etapa 49 (sacadarea la resize). O reporneste raspunsul lui.
 **Branch:** claude/clever-cerf-hjk2qh
 **Deschisa:** 2026-12-11 · **Incheiata:** —
 

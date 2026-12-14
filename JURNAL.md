@@ -4010,3 +4010,26 @@ un clic** — in explorer sub nume, in lista pe randul ales — cu contur,
 fara umplere. Hover-ul nu mai arata nimic: o lista prin care treci cu
 mouse-ul nu trebuie sa-si schimbe forma. Intoarcerea la ecranul de lipit
 pentru o pereche noua e „+ Nou" in antetul editorului spatiului.
+
+## 2026-12-14 — Resize: tragere ancorata, aplicata o data pe bucla; histerezis la pragul barii
+
+**Context.** Mihai: la resize sacadeaza; jurnalul arata 5 opriri de ~500 ms
+in 3 s pe Conectare si bara schimbandu-si latimea de cateva ori pe secunda.
+Bancul fara ecran (`masura_resize`) da 6-13 ms pe cadru, si la prag: nu
+desenarea Slint costa.
+
+**Alternative.** (a) tragerea pe Win32 direct (`SetWindowPos` o data, cu
+pozitie si marime), cu o dependinta noua (`windows-sys`); (b) lasata pe
+winit, dar ancorata la apasare, calculata absolut si aplicata o data pe
+trecerea buclei; (c) bara schimbata doar la oprirea tragerii.
+
+**Motiv.** (b), fara dependinta noua: elimina delta adunata (cauza
+oscilatiei) si grupeaza evenimentele din coada; pozitia se pune doar cand
+se schimba, deci dreapta / jos fac un singur apel. Pentru bara, histerezis de
+24 px in locul lui (c): bara ramane la regula etapei 44 (sub prag nu incape
+lata) si nu mai sare la fiecare pixel; (c) ar lasa ecranul iesit din
+fereastra cat se trage.
+
+**Consecinte.** Intre prag si prag + 24 px bara ramane cum era. Tragerea de
+stanga / sus face inca doua apeluri (mutare, apoi marime); daca proba pe
+Windows arata salt acolo, (a) e pasul urmator.

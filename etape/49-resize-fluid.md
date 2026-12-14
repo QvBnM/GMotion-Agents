@@ -1,0 +1,55 @@
+# Etapa 49 — Redimensionarea fluida, si pe masini slabe
+
+**Stare:** ACTIVA
+**Branch:** claude/gmotion-ultima-2026-12-14
+**Deschisa:** 2026-12-14 · **Incheiata:** —
+
+## Scop
+
+Mihai (2026-12-14, jurnal): la tragerea ferestrei de margine pe Conectare
+interfata se opreste de 5 ori in 3 s (435-543 ms fiecare) si bara se
+lateste / strange de cateva ori pe secunda. La final, tragerea marginii e
+fluida si bara nu mai sare in jurul pragului, si pe o masina slaba.
+
+## Criterii de terminare
+
+- [x] cauza masurata, nu ghicita: desenarea Slint a unui pas de resize, cu
+      si fara trecerea pragului (`examples/masura_resize.rs`)
+- [x] tragerea marginii e absoluta fata de apasare (fara delte adunate) si
+      se aplica o data pe trecerea buclei; pozitia doar cand se schimba (test)
+- [x] minimul ferestrei la tragere e in pixeli logici, ca in shell (test)
+- [x] bara are histerezis la prag: stransa sub prag, lata abia de la
+      prag + 24 px (test, vazut cazand fara histerezis)
+- [x] lista ascunsa nu mai cere o redesenare a aplicatiei la fiecare pixel
+      de redimensionare; pe lista, cel mult una la 50 ms
+- [ ] proba lui Mihai pe Windows: fereastra trasa de margine (dreapta, apoi
+      stanga) peste pragul barii, pe Conectare si pe Lista; jurnalul fara
+      `sughit` in timpul tragerii
+- [x] poarta verde: `unelte/verifica.sh`
+- [x] `STARE.md` actualizat
+- [x] `JURNAL.md` completat, daca s-a luat vreo decizie
+
+## Pasi
+
+1. Banc fara ecran: cadrul la fiecare pas de latime, la prag, la schimbarea
+   scarii, in repaus.
+2. Tragerea marginii: ancora, geometria absoluta, aplicarea grupata.
+3. Histerezisul barii; redesenarile cerute de lista ascunsa.
+
+## Jurnal de lucru
+
+- **2026-12-14** Bancul (`masura_resize`, randare software, 900-1400 px):
+  6-13 ms pe pas, la fel la trecerea pragului; schimbarea scarii 7-9 ms;
+  un cadru in repaus cu nucleul nou ~3 ms. Deci cele ~500 ms nu sunt
+  desenarea Slint. Ce era pe drum: (1) tragerea citea mouse-ul fata de
+  marginea care se muta odata cu fereastra si aduna delte, cu
+  `set_position` + `set_size` la fiecare eveniment; (2) minimul era 900 px
+  fizici, Slint il tine 900 logici: la 125% tragerea de stanga muta
+  fereastra fara s-o micsoreze; (3) fara histerezis, bara (252 <-> 64 px)
+  sarea la fiecare oscilatie in jurul pragului; (4) `latime-nume` din lista
+  se schimba la fiecare pixel, pe orice ecran, si cerea de fiecare data o
+  redesenare intreaga a aplicatiei. Toate patru reparate; ce costa exact pe
+  Windows un `SetWindowPos` nu se poate masura aici — de aia proba.
+
+## Ce a iesit altfel decat planul
+

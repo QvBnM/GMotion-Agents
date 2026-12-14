@@ -6,7 +6,7 @@
 >
 > Ordinea de pornire e in `CLAUDE.md`, sectiunea 0.
 
-**Actualizat:** 2026-12-11 · etapa 48 ACTIVA (`etape/48-bara-si-explorer.md`), bara fara sesiuni offline si butoanele din explorer; etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 44 AMANATA (asteapta „da"-ul pe foaia de marimi); etapa 41 AMANATA; etapele 42 (redesign-ul A) si 43 (logo-ul D) INCHEIATE · branch `claude/clever-cerf-hjk2qh`
+**Actualizat:** 2026-12-14 · etapa 49 ACTIVA (`etape/49-resize-fluid.md`), sacadarea la resize; etapa 48 AMANATA (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · branch `claude/gmotion-ultima-2026-12-14`
 (acelasi commit ca `claude/friendly-darwin-c20mql`, adus pe varf pe 2026-12-07; etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
 **Poarta:** verde, 1020 teste, wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
 
@@ -38,6 +38,24 @@ cd rust && cargo build --release -p gmotion-cli
 ```
 
 ## Urmatorul pas concret
+
+**2026-12-14 — etapa 49 (resize fluid).** Jurnalul lui Mihai: 5 opriri de
+~500 ms in 3 s la tragerea marginii pe Conectare, bara sarind lata/stransa.
+Masurat (`app/examples/masura_resize.rs`): desenarea Slint e 6-13 ms pe pas,
+si la prag, deci nu ea. Reparat: tragerea marginii ancorata la apasare,
+geometria absoluta, aplicata o data pe trecerea buclei (`TragereMargine`);
+minimul la tragere in pixeli logici (era fizic: la 125% fereastra „mergea");
+histerezis de 24 px la pragul barii; lista ascunsa nu mai cere redesenarea
+aplicatiei la fiecare pixel (pe lista: cel mult una la 50 ms). **Astept de
+la Mihai:** pe Windows, fereastra trasa de margine (dreapta, apoi stanga)
+peste pragul barii, pe Conectare si pe Lista; daca mai sacadeaza, jurnalul
+sesiunii (liniile `gmotion::diagnostic` din timpul tragerii). **Urmatorul
+pas:** daca stanga / sus inca sar, `SetWindowPos` o data cu pozitie si
+marime (dependinta noua, vezi JURNAL 2026-12-14). **Capcane:** `ingusta`
+din shell are memorie (`ingusta-inainte`): intre prag si prag + 24 px
+depinde de unde vii; capturile care calculeaza bara cu `w < prag` nu stiu
+asta, deci nu le pune in banda. `trage-marginea` primeste acum mouse-ul in
+coordonatele ferestrei, nu o delta.
 
 **2026-12-11 — etapa 48 (bara si explorer).** Sesiunile offline nu mai
 au randuri in bara (zona offline poarta doar numarul si ramane aprinsa in
