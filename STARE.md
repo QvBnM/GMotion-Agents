@@ -39,23 +39,25 @@ cd rust && cargo build --release -p gmotion-cli
 
 ## Urmatorul pas concret
 
-**2026-12-14 — etapa 49 (resize fluid).** Jurnalul lui Mihai: 5 opriri de
-~500 ms in 3 s la tragerea marginii pe Conectare, bara sarind lata/stransa.
+**2026-12-14 — etapa 49 (resize fluid).** Jurnalul lui Mihai: opriri de
+~550 ms pe pas la tragerea marginii, si dupa prima runda (tragere ancorata).
 Masurat (`app/examples/masura_resize.rs`): desenarea Slint e 6-13 ms pe pas,
-si la prag, deci nu ea. Reparat: tragerea marginii ancorata la apasare,
-geometria absoluta, aplicata o data pe trecerea buclei (`TragereMargine`);
-minimul la tragere in pixeli logici (era fizic: la 125% fereastra „mergea");
-histerezis de 24 px la pragul barii; lista ascunsa nu mai cere redesenarea
-aplicatiei la fiecare pixel (pe lista: cel mult una la 50 ms). **Astept de
-la Mihai:** pe Windows, fereastra trasa de margine (dreapta, apoi stanga)
-peste pragul barii, pe Conectare si pe Lista; daca mai sacadeaza, jurnalul
-sesiunii (liniile `gmotion::diagnostic` din timpul tragerii). **Urmatorul
-pas:** daca stanga / sus inca sar, `SetWindowPos` o data cu pozitie si
-marime (dependinta noua, vezi JURNAL 2026-12-14). **Capcane:** `ingusta`
-din shell are memorie (`ingusta-inainte`): intre prag si prag + 24 px
-depinde de unde vii; capturile care calculeaza bara cu `w < prag` nu stiu
-asta, deci nu le pune in banda. `trage-marginea` primeste acum mouse-ul in
-coordonatele ferestrei, nu o delta.
+deci costul era drumul nostru (mutare + redimensionare din Rust la fiecare
+miscare de mouse). Acum redimensionarea o face sistemul: `resize-border-width`
+pe fereastra (Slint porneste `drag_resize_window`), marginile noastre si
+`geometrie_trasa` au fost scoase. Raman: histerezis de 24 px la pragul barii;
+lista ascunsa nu mai cere redesenarea aplicatiei la fiecare pixel.
+**Astept de la Mihai:** pe Windows, fereastra trasa de margine (dreapta,
+stanga, un colt) peste pragul barii, pe Conectare si pe Lista; daca mai
+sacadeaza, liniile `gmotion::diagnostic` din timpul tragerii. **Urmatorul
+pas:** dupa raspuns, etapa se inchide; daca si mutarea din bara de titlu
+sacadeaza, acelasi drum cu `drag_window`. **Capcane:** cat sistemul trage
+fereastra, pe Windows bucla noastra sta: diagnosticul o scrie ca
+`Tragere` (debug), nu ca sughit, doar daca filtrul winit a vazut apasarea pe
+margine (`monitor::pe_margine`, grosimea din `margine-redimensionare`).
+`ingusta` din shell are memorie (`ingusta-inainte`): intre prag si
+prag + 24 px depinde de unde vii; capturile care calculeaza bara cu
+`w < prag` nu stiu asta.
 
 **2026-12-11 — etapa 48 (bara si explorer).** Sesiunile offline nu mai
 au randuri in bara (zona offline poarta doar numarul si ramane aprinsa in
@@ -919,9 +921,9 @@ Lucruri care te-ar face sa gresesti chiar acum, daca nu le stii:
   nu se strangea (2026-12-07). Orice memorie a redesenarii se pune in
   `gmotion_app::memorie::Memorie`, nu intr-un `Cell`.
 
-- **Fereastra n-are rama de sistem** (etapa 41). Mutarea, marirea si
-  redimensionarea trec prin Rust (`monitor::geometrie_trasa`,
-  `on_trage_fereastra`). Nimic din ele nu se vede cazand pe Linux fara
+- **Fereastra n-are rama de sistem** (etapa 41). Mutarea si marirea trec
+  prin Rust (`on_trage_fereastra`); redimensionarea o face sistemul, prin
+  `resize-border-width` (2026-12-14). Nimic din ele nu se vede cazand pe Linux fara
   manager de ferestre, deci o schimbare acolo se cere probata pe Windows,
   nu „pare in regula".
 - **Un element care apare doar la hover nu poate avea zona lui de atingere**

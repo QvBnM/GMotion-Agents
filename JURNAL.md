@@ -4033,3 +4033,29 @@ fereastra cat se trage.
 **Consecinte.** Intre prag si prag + 24 px bara ramane cum era. Tragerea de
 stanga / sus face inca doua apeluri (mutare, apoi marime); daca proba pe
 Windows arata salt acolo, (a) e pasul urmator.
+
+## 2026-12-14 — Redimensionarea o face sistemul (anuleaza tragerea de mana)
+
+**Context.** Dupa tragerea ancorata (intrarea de mai sus), proba lui Mihai
+arata aceleasi opriri: ~550 ms pe pas, 4 in 4 s, „cadru: evenimente +
+desenarea Slint". Desenarea e 6-13 ms (`masura_resize`), deci costul e in
+drumul mutare + redimensionare cerut de noi la fiecare miscare de mouse.
+
+**Alternative.** (a) `SetWindowPos` direct, cu `windows-sys`; (b)
+`resize-border-width` pe fereastra: Slint porneste el, la apasare,
+redimensionarea sistemului (`drag_resize_window`), ca la o fereastra cu
+rama, si nu lasa apasarea sa ajunga in interfata.
+
+**Motiv.** (b): fara dependinta, fara cod al nostru pe drum, iar pe Windows
+reasezarea si desenarea merg in bucla sistemului, cum merg la orice
+fereastra cu rama. Anuleaza intrarea „Resize: tragere ancorata..." in partea
+cu tragerea (histerezisul barii ramane) si consecinta din 2026-12-07 ca
+`monitor::geometrie_trasa` tine minimul: il tine sistemul, din `min-width` /
+`min-height` (logici, deci corect la orice scara).
+
+**Consecinte.** `MargineFereastra`, `trage-marginea`, `geometrie_trasa`,
+`TragereMargine` au fost scoase: un singur drum de redimensionare. Cat tine
+tragerea, pe Windows bucla noastra sta; filtrul winit vede apasarea pe
+margine (`monitor::pe_margine`) si spune diagnosticului, care o raporteaza ca
+`Tragere`, nu ca sughit. Mutarea din bara de titlu e inca a noastra
+(`trage-fereastra`); daca si ea sacadeaza, acelasi drum (`drag_window`).

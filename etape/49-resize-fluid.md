@@ -15,9 +15,10 @@ fluida si bara nu mai sare in jurul pragului, si pe o masina slaba.
 
 - [x] cauza masurata, nu ghicita: desenarea Slint a unui pas de resize, cu
       si fara trecerea pragului (`examples/masura_resize.rs`)
-- [x] tragerea marginii e absoluta fata de apasare (fara delte adunate) si
-      se aplica o data pe trecerea buclei; pozitia doar cand se schimba (test)
-- [x] minimul ferestrei la tragere e in pixeli logici, ca in shell (test)
+- [x] redimensionarea o face sistemul (`resize-border-width`), nu Rust pe
+      fiecare miscare de mouse; tragerea de mana scoasa (test pe shell)
+- [x] diagnosticul nu raporteaza tragerea sistemului ca sughit (test, vazut
+      cazand)
 - [x] bara are histerezis la prag: stransa sub prag, lata abia de la
       prag + 24 px (test, vazut cazand fara histerezis)
 - [x] lista ascunsa nu mai cere o redesenare a aplicatiei la fiecare pixel
@@ -50,6 +51,13 @@ fluida si bara nu mai sare in jurul pragului, si pe o masina slaba.
   se schimba la fiecare pixel, pe orice ecran, si cerea de fiecare data o
   redesenare intreaga a aplicatiei. Toate patru reparate; ce costa exact pe
   Windows un `SetWindowPos` nu se poate masura aici — de aia proba.
+
+- **2026-12-14** Proba lui Mihai dupa prima runda: aceleasi opriri
+  (~550 ms pe pas). Tragerea ancorata n-a ajuns: costul e chiar
+  mutarea + redimensionarea ceruta de noi la fiecare miscare. Acum o face
+  sistemul (Slint, `resize-border-width`), ca la o fereastra cu rama;
+  tragerea de mana a fost scoasa. Poarta verifica si compilarea pe
+  `x86_64-pc-windows-msvc` (tinta instalata in sesiunea asta).
 
 ## Ce a iesit altfel decat planul
 
