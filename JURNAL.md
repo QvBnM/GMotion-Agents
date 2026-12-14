@@ -4154,3 +4154,24 @@ singur rand: „`CLAUDE.md` — asta" a devenit „`AGENTS.md` — asta".
 `AGENTS.md`; se editeaza `AGENTS.md`. Referintele la sectiunile mutate
 („CLAUDE.md §6", „§10", „§3" pentru `cli`, „§0" pentru etapa ACTIVA) arata
 acum spre documentul din `docs/agenti/`.
+
+## 2026-12-14 — Bugetul de context, verificat de poarta
+
+**Context.** STARE.md a ajuns la 82 KB desi regula impotriva era scrisa in
+capul lui: o regula fara verificare nu tine.
+
+**Alternative.** Pragurile (a) scrise in `verifica.sh`; (b) intr-un fisier
+propriu, `praguri.toml`, citit de un singur script pe care il cheama ambele
+porti (`verifica.sh`, `verifica.bat`).
+
+**Motiv.** (b): o poarta pe Windows cu alta logica ar fi al doilea motor.
+1 KB = 1024 octeti, ca `AGENTS.md` (6.083 octeti) sa intre sub 6 KB. Un
+tipar care nu prinde niciun fisier cade, altfel un prag gresit scris ar
+trece verde pe multimea goala.
+
+**Consecinte.** La introducere erau peste 12 KB patru `CRATE.md`, nu doar
+`fereastra` (cat se stia cand s-a cerut pasul): `fereastra`, `app`, `core`,
+`diff-obiecte`, umflate si de capcanele mutate din STARE.md. Toate patru sunt
+pe avertisment, dar cu plafon la marimea de azi: un avertisment fara plafon
+e un prag dezactivat. Cand unul intra sub prag, poarta cere scoaterea lui de
+pe lista.

@@ -1,0 +1,67 @@
+# Bugetul de context: cati octeti poate avea un document pe care un agent il
+# citeste la pornire sau inainte de o activitate. Verificat de poarta
+# (`unelte/buget.py`, grupa „bugetul de context"). 1 KB = 1024 octeti.
+#
+# Un prag se schimba doar cu o intrare in JURNAL.md. Fara verificare,
+# documentele se umfla la loc: STARE.md a ajuns la 82 KB desi regula
+# impotriva era scrisa in capul lui.
+#
+# `fisiere` e un tipar glob fata de radacina; `<activa>` e etapa cu
+# **Stare:** ACTIVA. Un tipar care nu prinde niciun fisier face poarta rosie:
+# un prag pe multimea goala nu verifica nimic. `mutare` e ce spune poarta
+# cand pragul e depasit: unde se muta ce prisoseste.
+
+[[prag]]
+fisiere = "AGENTS.md"
+kb = 6
+mutare = "regula ramane o linie aici; explicatia ei se muta in documentul activitatii din docs/agenti/"
+
+[[prag]]
+fisiere = "CLAUDE.md"
+kb = 6
+mutare = "e copie a lui AGENTS.md: se scurteaza AGENTS.md si se copiaza peste el"
+
+[[prag]]
+fisiere = "GEMINI.md"
+kb = 6
+mutare = "e copie a lui AGENTS.md: se scurteaza AGENTS.md si se copiaza peste el"
+
+[[prag]]
+fisiere = "STARE.md"
+kb = 12
+mutare = "intrarile etapelor incheiate sau amanate in jurnalul etapei lor (etape/NN-*.md), capcanele unui crate in Erori tipice din CRATE.md-ul lui; ce nu mai e valabil se sterge"
+
+[[prag]]
+fisiere = "etape/<activa>.md"
+kb = 8
+mutare = "deciziile in JURNAL.md, ce s-a facut ramane in git log; etapa tine scopul, criteriile si ce a iesit altfel"
+
+[[prag]]
+fisiere = "docs/agenti/*.md"
+kb = 8
+mutare = "activitatea se imparte in doua documente, fiecare cu linia lui de declansator in AGENTS.md"
+
+[[prag]]
+fisiere = "rust/*/CRATE.md"
+kb = 12
+mutare = "detaliile de implementare in antetul fisierului lor, istoria in git log; raman contractul, invariantele si erorile tipice"
+
+[[prag]]
+fisiere = "rust/module/*/CRATE.md"
+kb = 12
+mutare = "detaliile de implementare in antetul fisierului lor, istoria in git log; raman contractul, invariantele si erorile tipice"
+
+# Peste prag la introducerea lui (2026-12-14). Doar avertizeaza, dar nu au voie
+# sa creasca peste marimea de atunci: un avertisment fara plafon e un prag
+# dezactivat. Scurtarea fiecaruia e urmatorul pas din STARE.md; cand un fisier
+# intra sub prag, linia lui de aici se sterge.
+[avertisment]
+"rust/fereastra/CRATE.md" = 47555
+"rust/app/CRATE.md" = 33142
+"rust/core/CRATE.md" = 30474
+"rust/module/diff-obiecte/CRATE.md" = 21138
+
+# Copii identice octet cu octet (AGENTS.md, „Instructiunile raman subtiri").
+[identice]
+original = "AGENTS.md"
+copii = ["CLAUDE.md", "GEMINI.md"]

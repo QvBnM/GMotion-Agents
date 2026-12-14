@@ -28,6 +28,12 @@ if errorlevel 1 (echo   sarit: node lipseste) else (call :harness referinta\rezu
 where python >nul 2>&1
 if errorlevel 1 (echo   sarit: python lipseste) else (call :harness referinta\rezultate_python.json python -I referinta\genereaza.py)
 
+REM Bugetul de context: pragurile din praguri.toml si copiile lui AGENTS.md.
+REM Acelasi script ca in verifica.sh, ca cele doua porti sa nu poata diverge.
+echo == bugetul de context
+where python >nul 2>&1
+if errorlevel 1 (echo   sarit: python lipseste) else (python -I unelte\buget.py || set RC=1)
+
 echo.
 if "%RC%"=="0" (echo POARTA VERDE) else (echo POARTA ROSIE)
 exit /b %RC%

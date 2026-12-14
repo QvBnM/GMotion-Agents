@@ -345,6 +345,14 @@ if git rev-parse --git-dir >/dev/null 2>&1 && [ -f STARE.md ]; then
   fi
 fi
 
+# ---------------------------------------------------------------- 8b. buget
+# Cauza de eroare proprie: documentele citite de agenti se umfla pana nu mai
+# sunt citite (STARE.md a ajuns la 82 KB cu regula impotriva scrisa in capul
+# lui), sau o copie a contractului (CLAUDE.md, GEMINI.md) spune altceva decat
+# AGENTS.md. Pragurile stau in praguri.toml, nu aici.
+titlu "bugetul de context"
+if python3 -I unelte/buget.py; then pas "bugetul de context"; else cade "bugetul de context"; fi
+
 # ---------------------------------------------------------------- 9. mostenire
 # ---------------------------------------------------------------------------
 # Fara diacritice nicaieri (Mihai, 2026-11-18): textele vor trece in engleza,

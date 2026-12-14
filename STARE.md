@@ -59,6 +59,15 @@ binar. Cat sistemul trage fereastra, bucla noastra sta: diagnosticul o scrie
 `Tragere`, nu sughit. `ingusta` din shell are memorie (`ingusta-inainte`).
 Un buton nou in bara de titlu mareste `titlu-butoane`.
 
+**2026-12-14 — bugetul de context (`praguri.toml`, `unelte/buget.py`).**
+**Urmatorul pas:** scurtarea `CRATE.md`-urilor peste 12 KB, pe rand:
+`fereastra` (46,4 KB), `app` (32,4), `core` (29,8), `diff-obiecte` (20,6).
+Deocamdata sunt pe avertisment in `praguri.toml`, cu plafon la marimea de
+azi: daca vreunul creste, poarta cade. Cand unul intra sub prag, poarta cere
+stergerea liniei lui din `[avertisment]`. Nu se reformuleaza: ce e detaliu de
+implementare merge in antetul fisierului din cod, ce e istorie ramane in
+`git log`.
+
 ---
 
 ## Ce astept de la Mihai
