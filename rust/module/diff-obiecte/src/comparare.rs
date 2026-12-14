@@ -527,7 +527,7 @@ pub fn compara_cu_oprire(
                 hash_referinta: Some(r.hash.clone()),
                 hash_curent: Some(c.hash.clone()),
                 modificat: c.modificat.clone(),
-                creat: None,
+                creat: c.creat.clone(),
                 exacta_curent: Some(crate::plan::amprenta_exacta(c)),
                 schimbat: Some(masura.schimbat),
             });
@@ -842,6 +842,37 @@ mod teste {
             "din martor"
         );
         assert_eq!(cand("pExtra").as_deref(), Some("2026-04-04 00:00:00"));
+    }
+
+    /// `creat` vine din aceeasi parte ca `modificat`, pe orice categorie:
+    /// filtrul „Creat" din lista ascundea toate obiectele diferite cu scor,
+    /// iar CSV-ul le lasa coloana goala.
+    #[test]
+    fn randul_poarta_data_crearii() {
+        let cu = |nume: &str, def: &str, cand: &str| Obiect {
+            creat: Some(cand.into()),
+            ..ob(nume, def)
+        };
+        let r = pregateste(&[
+            cu("pDif", "SELECT 1", "2026-01-01 00:00:00"),
+            cu("pLipsa", "SELECT 2", "2026-02-02 00:00:00"),
+        ]);
+        let c = pregateste(&[
+            cu("pDif", "SELECT 9", "2026-03-03 00:00:00"),
+            cu("pExtra", "SELECT 3", "2026-04-04 00:00:00"),
+        ]);
+        let rez = compara("R", &r, &[("C".into(), c)], fara_progres());
+        let rand = |n: &str| {
+            rez.randuri
+                .iter()
+                .find(|x| x.obiect == format!("dbo.{n}"))
+                .expect("randul exista")
+        };
+        assert_eq!(rand("pDif").categorie, Categorie::Diferit);
+        assert!(rand("pDif").scor.is_some(), "ramura cu scor");
+        assert_eq!(rand("pDif").creat.as_deref(), Some("2026-03-03 00:00:00"));
+        assert_eq!(rand("pLipsa").creat.as_deref(), Some("2026-02-02 00:00:00"));
+        assert_eq!(rand("pExtra").creat.as_deref(), Some("2026-04-04 00:00:00"));
     }
 
     #[test]
