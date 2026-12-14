@@ -39,27 +39,25 @@ cd rust && cargo build --release -p gmotion-cli
 
 ## Urmatorul pas concret
 
-**2026-12-14 — etapa 49 (resize fluid).** Jurnalul lui Mihai: opriri de
-~550 ms pe pas la tragerea marginii, si dupa prima runda (tragere ancorata).
-Masurat (`app/examples/masura_resize.rs`): desenarea Slint e 6-13 ms pe pas,
-deci costul era drumul nostru (mutare + redimensionare din Rust la fiecare
-miscare de mouse). Acum redimensionarea o face sistemul: `resize-border-width`
-pe fereastra (Slint porneste `drag_resize_window`), marginile noastre si
-`geometrie_trasa` au fost scoase. Raman: histerezis de 24 px la pragul barii;
-lista ascunsa nu mai cere redesenarea aplicatiei la fiecare pixel.
-Mutarea din bara de titlu o face tot sistemul (`drag_window`, din filtrul
-winit), cu dublu-clicul numarat acolo. **Astept de la Mihai:** pe Windows,
-fereastra trasa de margine (dreapta, stanga, un colt) peste pragul barii, pe
-Conectare si pe Lista; mutata din bara de titlu, si marita (trebuie sa se
-dezlipeasca), dublu-clic pe bara; dupa mutare, primul clic intr-un buton
-trebuie sa mearga. Daca mai sacadeaza, liniile `gmotion::diagnostic` din
-timpul tragerii. **Urmatorul pas:** dupa raspuns, etapa se inchide. **Capcane:** cat sistemul trage
-fereastra, pe Windows bucla noastra sta: diagnosticul o scrie ca
-`Tragere` (debug), nu ca sughit, doar daca filtrul winit a vazut apasarea pe
-margine (`monitor::pe_margine`, grosimea din `margine-redimensionare`).
-`ingusta` din shell are memorie (`ingusta-inainte`): intre prag si
-prag + 24 px depinde de unde vii; capturile care calculeaza bara cu
-`w < prag` nu stiu asta.
+**2026-12-14 — etapa 49 (resize fluid).** Cauza sacadarii: aplicatia
+desena pe **OpenGL (femtovg) fara `--gpu`** — cu ambele randari compilate,
+Slint il ia implicit, iar codul alegea doar la `--gpu`. Pe iGPU-ul lui Mihai
+(3 monitoare) fiecare pas de resize tinea ~500 ms si sacada si YouTube-ul.
+Acum randarea se alege mereu explicit (`cadre::randarea`): software, femtovg
+doar la `--gpu`; jurnalul scrie `randarea ferestrei randare=...` la pornire.
+Masurat pe fereastra reala sub Xvfb (`examples/masura_resize_winit.rs`):
+3,5 ms pe cadru software, 31 ms femtovg. Tot in etapa: redimensionarea si
+mutarea le face sistemul (`resize-border-width`, `drag_window` din filtrul
+winit); histerezis de 24 px la pragul barii; lista ascunsa nu mai cere
+redesenari la fiecare pixel. **Astept de la Mihai:** in jurnal
+`randare="software"`; resize de margini si colt, mutare din bara de titlu
+(si marita), dublu-clic pe bara, pe Conectare si Lista, cu YouTube alaturi.
+**Urmatorul pas:** dupa raspuns, etapa se inchide. **Capcane:** orice
+masuratoare de pe Windows dintre etapa 33 si 2026-12-14 a fost pe OpenGL;
+un banc fara ecran (`MinimalSoftwareWindow`) nu vede randarea aleasa de
+binar. Cat sistemul trage fereastra, bucla noastra sta: diagnosticul o scrie
+`Tragere`, nu sughit. `ingusta` din shell are memorie (`ingusta-inainte`).
+Un buton nou in bara de titlu mareste `titlu-butoane`.
 
 **2026-12-11 — etapa 48 (bara si explorer).** Sesiunile offline nu mai
 au randuri in bara (zona offline poarta doar numarul si ramane aprinsa in

@@ -4081,3 +4081,23 @@ scoase. Zona care muta fereastra e data de shell (`titlu-h`,
 `titlu-butoane`); un buton nou in bara de titlu trebuie sa mareasca
 `titlu-butoane`, altfel o apasare pe el muta fereastra. Snap-ul si
 dezlipirea unei ferestre marite le face sistemul.
+
+## 2026-12-14 — Randarea software se alege explicit (aplicatia desena pe OpenGL)
+
+**Context.** Si cu redimensionarea lasata sistemului, Mihai vedea ~500 ms pe
+pas, iar YouTube-ul deschis alaturi sacada o data cu resize-ul. Un profil al
+ferestrei reale (winit, sub Xvfb, `masura_resize_winit`) a aratat randarea
+femtovg: cu `renderer-femtovg` si `renderer-software` compilate, Slint o ia
+singur pe femtovg. `--gpu` alegea femtovg, iar fara el nu se alegea nimic,
+deci implicitul **nu** era software, cum spune intrarea din 2026-11-25.
+
+**Alternative.** (a) se scoate `renderer-femtovg` din build; (b) randarea se
+alege mereu explicit: software, femtovg doar la `--gpu` / `GMOTION_GPU`.
+
+**Motiv.** (b): pastreaza optiunea de placa video si readuce implicitul
+hotarat. Sub Xvfb: software 3,5 ms pe cadru la resize, femtovg 31 ms.
+
+**Consecinte.** Jurnalul sesiunii scrie la pornire `randarea ferestrei
+randare=...`; un raport de performanta se citeste intai cu ea. Masuratorile
+de pe Windows facute intre etapa 33 si acum (cadre, sughituri) au fost pe
+OpenGL, nu pe software.

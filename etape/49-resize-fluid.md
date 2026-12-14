@@ -19,6 +19,8 @@ fluida si bara nu mai sare in jurul pragului, si pe o masina slaba.
       fiecare miscare de mouse; tragerea de mana scoasa (test pe shell)
 - [x] mutarea din bara de titlu o face sistemul (`drag_window`), dublu-clicul
       mareste / readuce (Mihai, 2026-12-14)
+- [x] aplicatia deseneaza software fara `--gpu` (era OpenGL implicit, ales
+      de Slint); jurnalul spune randarea la pornire (test, binarul rulat)
 - [x] diagnosticul nu raporteaza tragerea sistemului ca sughit (test, vazut
       cazand)
 - [x] bara are histerezis la prag: stransa sub prag, lata abia de la
@@ -66,5 +68,16 @@ fluida si bara nu mai sare in jurul pragului, si pe o masina slaba.
   apasarea pe bara de titlu, in afara butoanelor, si cheama `drag_window`;
   apasarea nu mai ajunge la Slint. Dublu-clicul, numarat in filtru.
 
+- **2026-12-14** Proba a treia: tot ~500 ms, si YouTube-ul sacada alaturi.
+  Profilul ferestrei reale (`masura_resize_winit`, Xvfb + callgrind) a
+  aratat femtovg: aplicatia desena pe OpenGL fara `--gpu`, fiindca Slint il
+  ia implicit cand e compilat. Acum randarea se alege explicit (software,
+  femtovg doar la `--gpu`): 3,5 ms pe cadru la resize, fata de 31 ms.
+
 ## Ce a iesit altfel decat planul
+
+Cauza reala n-a fost in drumul tragerii, ci in randare: bancul fara ecran
+(`MinimalSoftwareWindow`) masura software, iar aplicatia rula pe OpenGL. Un
+banc trebuie sa mearga pe acelasi drum ca binarul (fereastra reala, aceeasi
+alegere de randare), altfel masoara altceva.
 
