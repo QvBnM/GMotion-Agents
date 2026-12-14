@@ -103,6 +103,12 @@ impl Editari {
     /// Aplica blocurile `blocuri` (indexuri in diff-ul dintre sursa si textul
     /// curent, ca in editor, cu aceeasi optiune `uneste_cursor`) acolo unde
     /// spune plasarea (`gmotion_core::aplica_blocuri`) si intoarce textul.
+    /// Cu alt `uneste_cursor` decat editorul, indicele blocului arata alt bloc.
+    ///
+    /// Un bloc se scrie doar pe drumul asta: editorul intreaba plasarea prin
+    /// `plasari_aliniere`, pe aceleasi blocuri, iar `compune` pune blocul la
+    /// pozitia din diff, fara plasare. Un al treilea drum face ecranul sa
+    /// promita alt loc decat cel in care se scrie (blocul mutat iesea dublat).
     pub fn aplica_blocuri(
         &mut self,
         r: &Rand,
@@ -220,8 +226,6 @@ impl Editari {
             .collect()
     }
 
-    /// Citeste starea dintr-o sesiune; una lipsa sau de neinteles da o stare
-    /// goala, ca la revizuire.
     /// Ca [`Self::din_sesiune`], dar o stare care exista si nu se poate
     /// citi e eroare, nu stare goala.
     pub fn din_sesiune_verificat(s: &Sesiune) -> crate::Rezultat<Self> {
@@ -248,6 +252,8 @@ impl Editari {
             .collect()
     }
 
+    /// Citeste starea dintr-o sesiune; una lipsa sau de neinteles da o stare
+    /// goala, ca la revizuire.
     pub fn din_sesiune(s: &Sesiune) -> Self {
         s.date
             .get(CHEIE_SESIUNE)

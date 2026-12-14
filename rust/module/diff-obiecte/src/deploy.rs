@@ -36,6 +36,8 @@ pub enum ModImpartire {
 pub struct DeDeployat {
     pub obiect: String,
     pub tip: String,
+    /// Codul care intra in script, lipit **neatins**: capetele lui de linie
+    /// sunt datele utilizatorului si nu trec prin [`crlf`] (F-D2).
     pub cod: String,
     /// Setarile cu care a fost creat obiectul in referinta. `None`: necunoscute
     /// (instantaneu vechi) — se scrie `ON`/`ON`, ca SSMS.
@@ -91,6 +93,7 @@ pub enum Avertisment {
 }
 
 /// Avertismentele pentru codul care se deployeaza: ce nu se inchide.
+/// Ajung in [`Raport::avertismente`], deci le arata si `cli`, si fereastra.
 pub fn avertismente_structura(pe_baza: &BTreeMap<String, Vec<DeDeployat>>) -> Vec<Avertisment> {
     let mut rez = Vec::new();
     for (baza, obiecte) in pe_baza {
@@ -169,6 +172,10 @@ fn tip_nume(t: &str) -> &'static str {
 /// Reduce un nume la ceva folosibil ca nume de fisier, pastrand punctul din
 /// `schema.obiect`. Doua nume diferite pot da acelasi slug (`Baza Mea` /
 /// `Baza_Mea`); `NumeFisiere` le face unice.
+///
+/// Un nume de baza sau obiect nu poate forma o cale: separatorii (`/`, `\`)
+/// devin `_`, iar punctele de la capete se taie, deci `..` nu urca din
+/// director (`numele_de_baza_cu_caractere_dificile_nu_scapa_din_director`).
 fn slug(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
@@ -437,6 +444,8 @@ fn capul(cod: &str) -> Option<(Cap, usize)> {
 struct Cap {
     start: usize,
     tip: &'static str,
+    /// Codul e deja `CREATE OR ALTER`: capul ramane neatins
+    /// (`deja_create_or_alter_nu_se_atinge`).
     deja: bool,
 }
 
@@ -569,6 +578,8 @@ fn verifica_capul(o: &DeDeployat) -> Rezultat<()> {
 /// deploy: gol, fara `CREATE <tip>` la inceput, sau cu o linie `GO`. Aceleasi
 /// reguli ca verificarea dinaintea scrierii scripturilor.
 pub fn verifica_text_final(obiect: &str, tip: &str, text: &str) -> Rezultat<()> {
+    // `GM-MOD-016`: un text gol ar lua locul codului obiectului; la deploy ar
+    // cadea abia ca `GM-MOD-011` (fara cod), care nu spune ca vina e a textului
     if text.trim().is_empty() {
         return Err(Eroare::TextFinalGol {
             obiect: obiect.to_string(),
@@ -600,6 +611,8 @@ pub fn verifica_text_final(obiect: &str, tip: &str, text: &str) -> Rezultat<()> 
 pub fn problema(o: &DeDeployat) -> Option<Eroare> {
     let verifica = || -> Rezultat<()> {
         verifica_nume(&o.obiect)?;
+        // `GM-MOD-011`: un obiect criptat n-are `definition`, deci n-are cod de
+        // adus; scris, ar fi un batch gol numarat in raport ca deployat
         if o.cod.trim().is_empty() {
             return Err(Eroare::ObiectCriptat {
                 obiect: o.obiect.clone(),
@@ -626,6 +639,8 @@ pub fn problema(o: &DeDeployat) -> Option<Eroare> {
                 });
             }
         }
+        // `GM-MOD-009`: `sqlcmd` si SSMS taie batch-ul la o linie `GO`, chiar
+        // si in interiorul unui string, deci restul codului s-ar executa separat
         let linii = gmotion_core::lexer::linii_go(&o.cod);
         if !linii.is_empty() {
             return Err(Eroare::GoInDefinitie {
@@ -738,7 +753,8 @@ const SFARSIT_SCRIPT: &str =
 ///
 /// Idempotenta: un `\r\n` deja acolo nu se dubleaza. **Nu se cheama pe un
 /// text care contine codul unui obiect** — acolo capetele de linie sunt ale
-/// utilizatorului si se pastreaza (vezi C5).
+/// utilizatorului si se pastreaza (vezi C5). F-D2 (liniile GMotion cu `\r\n`)
+/// si C5 (codul neatins) sunt aceeasi regula din doua parti.
 fn crlf(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + text.len() / 16);
     let mut prec_r = false;
@@ -803,6 +819,8 @@ const AVERTISMENT_IMPARTIT: &str = "\
 /// fisierului** — `SET NOEXEC OFF` de la capat o stinge. Se spune in script,
 /// fiindca omul alege ordinea in care le ruleaza (A-7 din auditul
 /// 2026-11-23); altfel un obiect cazut la mijloc lasa restul sa ruleze.
+/// Oprirea insasi e neprobata pe SQL Server ([`opreste_daca_a_cazut`]): pana
+/// la proba, interfata nu promite mai mult decat spune antetul.
 fn antet(baza: &str, referinta: &str, acum: &str, mai_multe_fisiere: bool) -> String {
     let avertisment = if mai_multe_fisiere {
         AVERTISMENT_IMPARTIT
@@ -1081,6 +1099,9 @@ pub fn scrie(
     sarite: usize,
     acum: &str,
 ) -> Rezultat<Raport> {
+    // `GM-MOD-002`: tot ce e marcat e `extra` (fara cod in referinta, numarat
+    // in `sarite`). Eroare, nu un director gol, pe care omul l-ar lua drept
+    // deploy reusit (`nimic_de_deployat_e_eroare_nu_un_director_gol`)
     if pe_baza.is_empty() {
         return Err(Eroare::NimicDeDeployat);
     }
@@ -1154,7 +1175,9 @@ fn in_director_temporar(
 /// scrie (o definitie actuala cu `GO`, un nume nesigur), nu se scrie nici
 /// deploy-ul — un deploy fara cale de intoarcere e exact ce trebuie evitat.
 /// Revenirea sta intr-un subdirector ca sa nu fie rulata din greseala odata
-/// cu `*.sql` din director.
+/// cu `*.sql` din director. De aceea un test sau un script care ia „primul
+/// fisier" sau numara intrarile din director greseste: fisierele sunt in
+/// [`Raport::fisiere`] si [`Raport::revenire`].
 #[allow(clippy::too_many_arguments)]
 pub fn scrie_cu_revenire(
     director: &Path,
@@ -1244,8 +1267,6 @@ fn scrie_totul(
     Ok(raport)
 }
 
-/// `[schema].[nume]` din `schema.nume`. Se taie la primul punct: o schema cu
-/// punct in nume ar iesi gresit, dar `Baza` nu pastreaza partile separat.
 /// Numele din definitie (pe parti, din paranteze) e `obiect` (`schema.nume`)?
 /// O schema cu punct (`[my.s].[x]`, deci `my.s.x`) nu se mai desparte gresit
 /// la primul punct: era rescrisa in `[my].[s.x]`, alt obiect (auditul
@@ -1277,6 +1298,8 @@ fn nume_calificat_din_cod(cod: &str, obiect: &str) -> String {
         )
 }
 
+/// `[schema].[nume]` din `schema.nume`. Se taie la primul punct: o schema cu
+/// punct in nume ar iesi gresit, dar `Baza` nu pastreaza partile separat.
 fn nume_calificat(obiect: &str) -> String {
     match obiect.split_once('.') {
         Some((schema, nume)) => format!("{}.{}", paranteze(schema), paranteze(nume)),
@@ -1424,6 +1447,8 @@ fn fisiere_deploy(
         ModImpartire::Unul => {
             let mut text = String::new();
             for (baza, obiecte) in pe_baza {
+                // fiecare baza isi aduce propriul `USE` si antet, si in acelasi
+                // fisier: altfel al doilea set ar rula pe baza anterioara
                 text.push_str(&antet(baza, referinta, acum, false));
                 for o in obiecte {
                     text.push_str(&bloc(o));

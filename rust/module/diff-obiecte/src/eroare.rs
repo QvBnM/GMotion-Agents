@@ -10,24 +10,32 @@ pub enum Eroare {
     #[error("[GM-MOD-001] nu s-a rulat nicio comparare")]
     NicioComparare,
 
+    /// Tot ce e marcat e `extra` (exista doar in baza comparata; se numara ca
+    /// `sarite`): se intoarce eroarea, nu un director gol.
     #[error("[GM-MOD-002] niciun obiect de deployat. Obiectele marcate exista doar in bazele After, deci nu exista cod de adus din Before")]
     NimicDeDeployat,
 
+    /// Tipic drepturi sau disc plin.
     #[error("[GM-MOD-003] nu pot scrie in {cale}: {detaliu}")]
     ScriereDeploy { cale: String, detaliu: String },
 
     #[error("[GM-MOD-004] obiectul cu id {0} nu exista in rezultate")]
     RandNecunoscut(usize),
 
+    /// Exportul CSV cade la scriere, sau nu e nimic de exportat.
     #[error("[GM-MOD-005] nu pot exporta in {cale}: {detaliu}")]
     Export { cale: String, detaliu: String },
 
+    /// Eroare venita de la platforma; codul ei original ramane in text.
     #[error("[GM-MOD-006] {0}")]
     Platforma(String),
 
+    /// Eroare venita de la date (`gmotion_db`); codul ei original ramane in text.
     #[error("[GM-MOD-007] {0}")]
     Date(String),
 
+    /// Tot aici iese procedura numerotata `dbo.p;1`, pe care `CREATE OR ALTER`
+    /// n-o accepta (F-D10).
     #[error("[GM-MOD-008] numele {nume:?} contine caractere de control (rand nou, tab etc.); intr-un script de deploy ar putea deveni cod executabil, deci nu se scrie")]
     NumeNesigur { nume: String },
 
@@ -37,12 +45,16 @@ pub enum Eroare {
     #[error("[GM-MOD-010] directorul {cale} nu e gol; fisierele dintr-o rulare veche s-ar amesteca cu cele noi. Alege un director nou sau gol")]
     DirectorNegol { cale: String },
 
+    /// Tot aici iese obiectul fara cod (definitie goala).
     #[error("[GM-MOD-011] {obiect} e criptat (WITH ENCRYPTION) intr-una din baze; codul nu se poate citi, deci nu se compara si nu se deployeaza")]
     ObiectCriptat { obiect: String },
 
+    /// Apare doar dintr-un plan scris de mana.
     #[error("[GM-MOD-013] {obiect} apare de doua ori in planul pentru {baza}; ar fi scris de doua ori, iar revenirea ar avea doua DROP-uri pentru el. Scoate pasul repetat din plan")]
     ObiectRepetat { obiect: String, baza: String },
 
+    /// Tipic dupa `sp_rename` sau `ALTER SCHEMA TRANSFER`: `definition` pastreaza
+    /// numele vechi (F-D4).
     #[error("[GM-MOD-014] definitia lui {obiect} creeaza {gasit}, nu {obiect}; scriptul ar face alt obiect decat cel din plan, iar revenirea ar sterge unul pe care deploy-ul nu l-a creat. Scrie numele intreg, `[schema].[nume]`, in textul final")]
     NumeDinDefinitie { obiect: String, gasit: String },
 
@@ -64,9 +76,13 @@ pub enum Eroare {
         modificata: String,
     },
 
+    /// Cazurile: omis apoi schimbat, text final facut pe alta versiune, omis
+    /// dupa plan (`Editari::cazute`).
     #[error("[GM-MOD-018] o decizie salvata nu mai e valabila, deci deploy-ul nu se scrie: {lista}. Obiectul s-a schimbat de cand ai decis (sau l-ai omis dupa plan): revizuieste-l in editor (omite din nou sau scoate omiterea; refa textul final sau Reset) si apoi deploy")]
     DecizieCazuta { lista: String },
 
+    /// Garda vede si tinta, si referinta; `schimbari` numeste fiecare obiect
+    /// aparut, disparut sau modificat.
     #[error("[GM-MOD-012] baza s-a schimbat de la comparare, deci deploy-ul nu se scrie: {schimbari}. Compara din nou si revizuieste ce s-a schimbat")]
     BazaAtinsa { schimbari: String },
 }

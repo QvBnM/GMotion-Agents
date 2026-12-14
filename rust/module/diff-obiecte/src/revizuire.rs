@@ -21,6 +21,9 @@ use crate::comparare::Rand;
 pub const CHEIE_SESIUNE: &str = "revizuire";
 
 /// Amprenta celor doua versiuni in momentul in care s-a pus bifa.
+///
+/// Nu se compara cu `==` de randuri: partea exacta lipseste din sesiunile
+/// vechi, si o bifa valabila ar cadea. Se foloseste [`Amprenta::se_potriveste`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Amprenta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -111,7 +114,8 @@ pub struct Revizuire {
     deployate: BTreeMap<String, BTreeMap<String, Amprenta>>,
     /// Notele scrise de utilizator („a ramas aici"), pe `baza` ->
     /// `schema.nume`. Spre deosebire de bife, se tin pe **nume**: o nota e
-    /// despre obiect, nu despre o versiune a lui, si nu cade cand se schimba.
+    /// despre obiect, nu despre o versiune a lui, si nu cade cand se schimba;
+    /// nici `curata` nu o atinge.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     note: BTreeMap<String, BTreeMap<String, String>>,
 }
@@ -306,7 +310,8 @@ impl Revizuire {
             for (baza, obiecte) in harta.iter_mut() {
                 // o baza care nu e in compararea de acum nu se atinge: n-are
                 // randuri, deci totul ar parea „nu mai corespunde" si s-ar
-                // pierde munca facuta pe ea alta data (C3/C4 din auditul QA)
+                // pierde munca facuta pe ea alta data (C3/C4 din auditul QA);
+                // un „omis" pierdut e un obiect ajuns inapoi in deploy
                 if !baze_comparate.iter().any(|b| b == baza) {
                     continue;
                 }
@@ -344,10 +349,6 @@ impl Revizuire {
             .unwrap_or_default()
     }
 
-    /// Citeste starea dintr-o sesiune. O sesiune fara starea asta, sau cu una
-    /// pe care nu o mai intelegem, da o stare goala: progresul se pierde, dar
-    /// aplicatia porneste. (Invers ar insemna sa nu se mai poata deschide o
-    /// sesiune veche.)
     /// Ca [`Self::din_sesiune`], dar o stare care exista si nu se poate citi
     /// (alta versiune, fisier editat) e eroare, nu stare goala: goala, omisele
     /// ar fi intrat in deploy si apoi ar fi fost sterse de pe disc (auditul
@@ -364,7 +365,8 @@ impl Revizuire {
     }
 
     /// Obiectele omise care s-au schimbat de atunci: omiterea nu mai e
-    /// valabila, dar nici nu trebuie sa intre tacut in deploy (N4).
+    /// valabila, dar nici nu trebuie sa intre tacut in deploy (N4). Raman in
+    /// sesiune pana sunt revizuite (`marcheaza` scoate omiterea).
     pub fn omise_cazute(&self, randuri: &[Rand]) -> Vec<(String, String)> {
         randuri
             .iter()
@@ -378,6 +380,10 @@ impl Revizuire {
             .collect()
     }
 
+    /// Citeste starea dintr-o sesiune. O sesiune fara starea asta, sau cu una
+    /// pe care nu o mai intelegem, da o stare goala: progresul se pierde, dar
+    /// aplicatia porneste. (Invers ar insemna sa nu se mai poata deschide o
+    /// sesiune veche.)
     pub fn din_sesiune(s: &Sesiune) -> Self {
         s.date
             .get(CHEIE_SESIUNE)

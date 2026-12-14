@@ -437,6 +437,9 @@ fn gata_de_comparat(obiecte: &[Obiect]) -> Baza {
 }
 
 /// Ce ar face `script` pe baza `baza`, ale carei obiecte sunt `obiecte`.
+///
+/// Pazita de corpusul din `tests/date/scripturi/`: un caz nou e un `.sql` si
+/// randul lui in `asteptat.json`.
 pub fn analizeaza_script(script: &str, baza: &str, obiecte: &[Obiect]) -> AnalizaScript {
     let analiza = analizeaza(script);
     let index = IndexBaza::nou(obiecte);

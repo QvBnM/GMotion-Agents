@@ -37,6 +37,9 @@ pub struct Stare {
     pub omis: bool,
 }
 
+/// Scrie randurile in `cale`, cu BOM UTF-8, separator `;`, randuri terminate
+/// in `\r\n` (Excel vrea CRLF) si virgula zecimala. Intoarce cate randuri a
+/// scris. O lista goala e `GM-MOD-005`, nu un fisier doar cu capul.
 pub fn scrie_csv(cale: &Path, randuri: &[Rand], stare: impl Fn(usize) -> Stare) -> Rezultat<usize> {
     if randuri.is_empty() {
         return Err(Eroare::Export {

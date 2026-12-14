@@ -176,7 +176,8 @@ pub fn setari_diferite(a: Option<Setari>, b: Option<Setari>) -> Vec<&'static str
 
 /// Ce difera intre doua versiuni fara sa se vada in textul normalizat: setarile
 /// de creare si hinturile de blocare (`hinturi`). Apare in „Difera in" ca o
-/// eticheta proprie, ca setarile.
+/// eticheta proprie, ca setarile. Tot aici intra si amprenta comentariilor
+/// (`comentarii`), din acelasi motiv: normalizarea le sterge.
 pub fn diferente_ascunse(a: &ObiectPregatit, b: &ObiectPregatit) -> Vec<&'static str> {
     let mut v = setari_diferite(a.setari, b.setari);
     if a.hinturi != b.hinturi {
@@ -199,13 +200,15 @@ pub fn pregateste(obiecte: &[Obiect]) -> Baza {
 }
 
 /// Numele sub care intra un text lipit in comparare. Acelasi in fereastra
-/// si in `cli`, ca randul sa arate la fel pe amandoua drumurile.
+/// si in `cli`, ca randul sa arate la fel pe amandoua drumurile. Doar cand
+/// [`obiect_din_cod`] nu gaseste un obiect numit in cod.
 pub const NUME_TEXT_LIPIT: (&str, &str, &str) = ("dbo", "cod_lipit", "P");
 
 /// Obiectul pe care il defineste un text lipit: primul `CREATE` / `ALTER` de
 /// procedura, functie, view, trigger sau tabel, cautat pe rand in texte
 /// (de obicei After, apoi Before). `(schema, nume, tip)`, cu `dbo` cand
-/// schema lipseste. `None` daca niciun text nu defineste un obiect: atunci
+/// schema lipseste; un `DROP` nu defineste obiectul, deci nu conteaza.
+/// `None` daca niciun text nu defineste un obiect: atunci
 /// cine cheama isi alege numele (fereastra: „Sesiune N", `cli`:
 /// [`NUME_TEXT_LIPIT`]). Lexerul e cel din `core`, ca numele sa iasa la fel
 /// ca in compararea scripturilor.
@@ -235,16 +238,6 @@ pub fn obiect_din_cod(texte: &[&str]) -> Option<(String, String, String)> {
     })
 }
 
-/// Compararea a doua texte, fara server si fara instantaneu: fiecare text e
-/// un singur obiect; martorul se numeste `nume_referinta`, baza modificata
-/// `nume_tinta`. Numele intra in rezultat, deci cine cheama le da in limba
-/// lui („Before" / „After" in `cli`).
-///
-/// **Un singur motor.** Fereastra (ecranul de comparare offline) si `cli`
-/// (`gmotion compara-texte`) intra amandoua pe aici; o a doua pregatire a
-/// textelor ar putea da alt rezultat pe un drum decat pe celalalt.
-/// `None` daca vreunul dintre texte e gol: ce raspunde omului tine de cine
-/// cheama, fiindca mesajul e in limba lui.
 /// Ce iese din `compara_texte`: comparatia si cele doua baze pregatite, in
 /// forma pe care o asteapta restul codului (lista, deploy, afisare).
 #[derive(Debug, Clone)]
@@ -257,6 +250,16 @@ pub struct TexteComparate {
     pub tinte: Vec<(String, Baza)>,
 }
 
+/// Compararea a doua texte, fara server si fara instantaneu: fiecare text e
+/// un singur obiect; martorul se numeste `nume_referinta`, baza modificata
+/// `nume_tinta`. Numele intra in rezultat, deci cine cheama le da in limba
+/// lui („Before" / „After" in `cli`).
+///
+/// **Un singur motor.** Fereastra (ecranul de comparare offline) si `cli`
+/// (`gmotion compara-texte`) intra amandoua pe aici; o a doua pregatire a
+/// textelor ar putea da alt rezultat pe un drum decat pe celalalt.
+/// `None` daca vreunul dintre texte e gol: ce raspunde omului tine de cine
+/// cheama, fiindca mesajul e in limba lui.
 pub fn compara_texte(
     sursa: &str,
     tinta: &str,
@@ -346,6 +349,7 @@ fn scor_afisat(scor: f64) -> f64 {
 /// Ordinea de decizie, aceeasi ca in versiunea Python, si conteaza:
 ///
 /// 1. obiectul lipseste din baza -> `Lipsa`;
+///    apoi, definitie goala intr-una din parti -> `Criptat`;
 /// 2. hash-urile formelor normalizate sunt egale -> identic;
 /// 3. altfel -> `Diferit`, cu scor si rezumat.
 ///

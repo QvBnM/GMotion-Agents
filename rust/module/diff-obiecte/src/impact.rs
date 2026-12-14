@@ -87,14 +87,6 @@ pub fn folosit_de(baza: &Baza) -> BTreeMap<String, Vec<String>> {
     dependente(baza).folosit_de
 }
 
-/// Estimeaza impactul deploy-ului randului, stiind cate obiecte din baza
-/// comparata il folosesc.
-///
-/// Puncte: folosit de 1-4 obiecte +1, de 5 sau mai multe +2; schimbare medie
-/// (similar 70-95%) +1, mare (sub 70%) +2; trigger +1 (ruleaza la fiecare
-/// scriere in tabel, fara sa-l cheme cineva). 0 = Scazut, 1-2 = Mediu,
-/// 3+ = Ridicat. Un obiect nou nu inlocuieste nimic, deci schimbarea nu
-/// conteaza; unul care nu se deployeaza (doar in baza, criptat) e Scazut.
 /// Un motiv al impactului estimat.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -111,6 +103,7 @@ pub enum Motiv {
 }
 
 impl Motiv {
+    /// Motivul scris in limba ceruta; datele raman aceleasi in orice limba.
     pub fn text(&self, l: gmotion_core::Limba) -> String {
         match self {
             Motiv::ExtraFaraDeploy => l
@@ -163,6 +156,14 @@ pub fn text_motive(motive: &[Motiv], sep: &str, l: gmotion_core::Limba) -> Strin
         .join(sep)
 }
 
+/// Estimeaza impactul deploy-ului randului, stiind cate obiecte din baza
+/// comparata il folosesc.
+///
+/// Puncte: folosit de 1-4 obiecte +1, de 5 sau mai multe +2; schimbare medie
+/// (similar 70-95%) +1, mare (sub 70%) +2; trigger +1 (ruleaza la fiecare
+/// scriere in tabel, fara sa-l cheme cineva). 0 = Scazut, 1-2 = Mediu,
+/// 3+ = Ridicat. Un obiect nou nu inlocuieste nimic, deci schimbarea nu
+/// conteaza; unul care nu se deployeaza (doar in baza, criptat) e Scazut.
 pub fn estimeaza(r: &Rand, folosit_de: usize) -> Impact {
     let mut motive = Vec::new();
     match r.categorie {
@@ -263,6 +264,8 @@ mod teste {
         }
     }
 
+    /// Comentariile si sirurile nu sunt referinte: un nume pomenit acolo nu
+    /// face obiectul „folosit".
     #[test]
     fn cine_foloseste_vine_din_cod_nu_din_comentarii() {
         let baza = pregateste(&[

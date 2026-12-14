@@ -282,7 +282,6 @@ impl Plan {
         schimbari
     }
 
-    /// Garda ca eroare: `GM-MOD-012` cu fiecare schimbare pe nume.
     /// Pune in plan amprenta textelor finale de acum (cheie: baza, obiect).
     pub fn cu_texte_finale(mut self, texte: &BTreeMap<(String, String), String>) -> Self {
         for p in &mut self.pasi {
@@ -319,6 +318,7 @@ impl Plan {
             .collect()
     }
 
+    /// Garda ca eroare: `GM-MOD-012` cu fiecare schimbare pe nume.
     pub fn verifica_sau_opreste(
         &self,
         referinta: &Baza,
@@ -365,6 +365,10 @@ impl Plan {
     /// la capat — iar la urmatoarea comparare garda il oprea pe un obiect pe
     /// care nu-l atinsese nimeni (A-4 din auditul 2026-11-23). Simetric cu
     /// filtrul de pe referinta, de mai jos.
+    ///
+    /// Decizia ramane in sesiune (`Editari`); doar scriptul n-are ce scrie pe
+    /// obiect. Un test care numara pasii dupa ce a pus texte finale egale cu
+    /// tinta numara deci mai putin.
     pub fn de_deployat_cu_tinte(
         &self,
         referinta: &Baza,

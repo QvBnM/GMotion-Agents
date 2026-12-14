@@ -170,7 +170,7 @@ pub struct Plasare {
 /// aleasa de motor bate o a doua parere, altfel „Aplica" ar scrie in alt loc
 /// decat arata editorul. `gmotion_core::plasare` raspunde doar pentru
 /// blocurile ramase fara pereche — exact intrebarea pe care diff-ul n-o
-/// acopera.
+/// acopera. Se vede din `gmotion diferente`.
 pub fn plasari_obiect(referinta: &str, curent: &str) -> Vec<Plasare> {
     let c = gmotion_core::compara(referinta, curent, false);
     let randuri = c.randuri;
