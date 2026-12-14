@@ -2272,6 +2272,20 @@ fn ruleaza() -> Result<(), String> {
                 c(Comanda::FixeazaPrevizualizarea);
             }
         });
+        // arborele din coloana: clicul pe un obiect doar il alege (in Slint);
+        // al doilea clic pe acelasi obiect il deschide in tab nou
+        let c = comanda.clone();
+        let e = editor_ui.as_weak();
+        let dc = RefCell::new(DubluClic::default());
+        editor_ui.on_clic_explorer(move |i| {
+            actiune("editor", "clic_explorer", &format!("{:?}", (&i,)), false);
+            if dc.borrow_mut().apasat(i, Instant::now()) {
+                if let Some(ui) = e.upgrade() {
+                    ui.set_ales_explorer(-1);
+                }
+                c(Comanda::DeschideInTabNou(indice(i)));
+            }
+        });
         // arborele din coloana (Object Explorer): baza / dosar se deschid si
         // se inchid, ca in lista
         pe_comanda!(editor_ui.on_comuta_nod(|cheie| Comanda::ComutaNod(cheie.to_string())));

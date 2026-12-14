@@ -440,6 +440,9 @@ export component EditorDiferente inherits Rectangle {
     // randul ales cu un clic in Object Explorer (etapa 33): nu se deschide,
     // doar arata „Deschide" / „+ Tab nou"; -1 = niciunul
     in-out property <int> ales-explorer: -1;
+    // clic simplu pe un obiect din arbore; Rust numara dublul clic
+    // (`dublu_clic::DubluClic`) si atunci il deschide in tab nou
+    callback clic-explorer(int);
     callback comuta-nod(string);
     property <RandListaUi> rand-gol;
     in property <string> rezumat-lista;
@@ -478,10 +481,10 @@ export component EditorDiferente inherits Rectangle {
     callback inchide-tab(int);
     callback fixeaza-previzualizarea();
     callback inchide-tab-activ();
-    // dublu clic pe un rand din coloana listei: obiectul se fixeaza in tab.
-    // Dublul clic se numara in Rust (`dublu_clic::DubluClic`) din clicurile
-    // simple: `double-clicked` din Slint nu ajungea pe Windows, iar pus si
-    // aici, pe langa Rust, ar deschide de doua ori.
+    // „+ Tab nou" pe un rand din coloana: obiectul se deschide in tab nou.
+    // Dublul clic pe rand ajunge tot aici, dar prin Rust (`clic-explorer`):
+    // `double-clicked` din Slint nu ajungea pe Windows, iar pus si aici, pe
+    // langa Rust, ar deschide de doua ori.
     callback fixeaza-randul(int);
     property <bool> are-taburi: root.taburi.length > 0;
     // mijlocul butonului „...", pentru capturi si teste (clic ca de mouse)
@@ -1718,18 +1721,14 @@ export component EditorDiferente inherits Rectangle {
                             y: 0;
                             height: 28px;
                             // baza / dosar: se deschide sau se inchide; obiectul
-                            // doar se alege (etapa 33), dublu clic = tab nou
+                            // doar se alege. Dublul clic (tab nou) il numara
+                            // Rust-ul din `clic-explorer` (`dublu_clic`)
                             clicked => {
                                 if (n.fel == 2) {
                                     root.ales-explorer = n.pozitie;
+                                    root.clic-explorer(n.pozitie);
                                 } else {
                                     root.comuta-nod(n.cheie);
-                                }
-                            }
-                            double-clicked => {
-                                if (n.fel == 2) {
-                                    root.ales-explorer = -1;
-                                    root.fixeaza-randul(n.pozitie);
                                 }
                             }
                             // textul de hover pleaca odata cu mouse-ul; pana pe

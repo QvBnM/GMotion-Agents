@@ -3642,6 +3642,28 @@ mod teste {
         assert_eq!(ui.get_diferenta_curenta(), 2, "Ctrl N: inainte");
     }
 
+    /// `double-clicked` din Slint nu ajunge pe Windows: dublul clic se
+    /// numara in Rust (`dublu_clic`), din clicurile simple. Pus intr-un
+    /// `.slint`, merge pe Linux si nu face nimic pe Windows.
+    #[test]
+    fn niciun_slint_nu_foloseste_double_clicked() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui");
+        let mut gasite = Vec::new();
+        for intrare in std::fs::read_dir(&dir).expect("ui/ exista") {
+            let cale = intrare.expect("intrare in ui/").path();
+            if cale.extension().is_some_and(|e| e == "slint") {
+                let text = std::fs::read_to_string(&cale).expect("se citeste");
+                for (i, linie) in text.lines().enumerate() {
+                    let cod = linie.split("//").next().unwrap_or("");
+                    if cod.contains("double-clicked") {
+                        gasite.push(format!("{}:{}", cale.display(), i + 1));
+                    }
+                }
+            }
+        }
+        assert!(gasite.is_empty(), "double-clicked in: {gasite:?}");
+    }
+
     /// Tastele editorului ajung la callback-urile lor: aceleasi pe care le
     /// cheama butoanele. Un buton sau o tasta fara efect e exact ce a trecut
     /// neobservat prin etapele 8-11.
@@ -3689,13 +3711,25 @@ mod teste {
             a.borrow_mut()
                 .push(if i == 1 { "fixeaza-rand1" } else { "f?" })
         });
+        let a = apeluri.clone();
+        ui.on_clic_explorer(move |i| {
+            a.borrow_mut()
+                .push(if i == 4 { "clic-explorer4" } else { "c?" })
+        });
         ui.invoke_activeaza_tab(-1);
         ui.invoke_inchide_tab(2);
         ui.invoke_fixeaza_randul(1);
         ui.invoke_fixeaza_previzualizarea();
+        ui.invoke_clic_explorer(4);
         assert_eq!(
             *apeluri.borrow(),
-            ["tab-prev", "x-tab2", "fixeaza-rand1", "fixeaza-prev"]
+            [
+                "tab-prev",
+                "x-tab2",
+                "fixeaza-rand1",
+                "fixeaza-prev",
+                "clic-explorer4"
+            ]
         );
         apeluri.borrow_mut().clear();
         // butoanele noi din insula de jos: unirea cursorului si tragerea
