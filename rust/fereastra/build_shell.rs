@@ -131,61 +131,6 @@ pub fn declaratii(sursa: &str, componenta: &str) -> Vec<Declaratie> {
     v
 }
 
-/// Marginile de care se trage ca sa se redimensioneze fereastra fara rama:
-/// nume, pozitie si cursor. Grosimea e 5px — sub ea nu se nimeresc.
-const MARGINI: [(&str, &str, &str, &str, &str, &str); 8] = [
-    ("sus", "5px", "0", "root.width - 10px", "5px", "ns-resize"),
-    (
-        "jos",
-        "5px",
-        "root.height - 5px",
-        "root.width - 10px",
-        "5px",
-        "ns-resize",
-    ),
-    (
-        "stanga",
-        "0",
-        "5px",
-        "5px",
-        "root.height - 10px",
-        "ew-resize",
-    ),
-    (
-        "dreapta",
-        "root.width - 5px",
-        "5px",
-        "5px",
-        "root.height - 10px",
-        "ew-resize",
-    ),
-    ("sus-stanga", "0", "0", "5px", "5px", "nwse-resize"),
-    (
-        "sus-dreapta",
-        "root.width - 5px",
-        "0",
-        "5px",
-        "5px",
-        "nesw-resize",
-    ),
-    (
-        "jos-stanga",
-        "0",
-        "root.height - 5px",
-        "5px",
-        "5px",
-        "nesw-resize",
-    ),
-    (
-        "jos-dreapta",
-        "root.width - 5px",
-        "root.height - 5px",
-        "5px",
-        "5px",
-        "nwse-resize",
-    ),
-];
-
 fn proprietate(rest: &str) -> Option<Declaratie> {
     let (acces, dupa) = ["in-out", "in", "out"].iter().find_map(|a| {
         rest.strip_prefix(&format!("{a} property <"))
@@ -337,7 +282,7 @@ pub fn shell_slint(
         importate.push("Tema");
     }
     s.push_str(&format!(
-        "import {{ Sfat, SfatAfisat, Cadre, MonitorCadre, BaraLaterala, ZonaUi, Actualizare, Jurnal, PanouJurnal, BaraTitlu, MargineFereastra, PanouActualizare }} from \"{ui}/comune.slint\";\n"
+        "import {{ Sfat, SfatAfisat, Cadre, MonitorCadre, BaraLaterala, ZonaUi, Actualizare, Jurnal, PanouJurnal, BaraTitlu, PanouActualizare }} from \"{ui}/comune.slint\";\n"
     ));
     // si in Rust: testele il citesc
     s.push_str("export { Sfat, Cadre, ZonaUi, Actualizare, Jurnal }\n");
@@ -358,6 +303,14 @@ pub fn shell_slint(
     // Fereastra n-are rama de sistem: bara de titlu e a noastra (etapa 41).
     // `bara-titlu` ramane ca sa se poata stinge in capturi si in teste.
     s.push_str("    no-frame: true;\n");
+    // Redimensionarea o face sistemul, ca la o fereastra cu rama: Slint
+    // porneste bucla lui (`drag_resize_window`) cand se apasa la mai putin
+    // de atat de margine. Pana pe 2026-12-14 marginile erau ale noastre si
+    // fiecare miscare de mouse muta si redimensiona fereastra din Rust: pe
+    // Windows, ~500 ms pe pas (Mihai, de doua ori). Rust citeste latimea de
+    // aici, ca sa stie ca o apasare a pornit tragerea sistemului.
+    s.push_str("    out property <length> margine-redimensionare: 5px;\n");
+    s.push_str("    resize-border-width: root.bara-titlu ? root.margine-redimensionare : 0px;\n");
     // Implicit **stinsa**: harness-urile de test si capturile masoara ecranele
     // fara chenarul ferestrei, iar binarul o aprinde (`set_bara_titlu(true)`).
     s.push_str("    in property <bool> bara-titlu;\n");
@@ -366,9 +319,6 @@ pub fn shell_slint(
     s.push_str("    callback comuta-marirea();\n");
     s.push_str("    callback inchide-fereastra();\n");
     s.push_str("    callback trage-fereastra(length, length);\n");
-    // marginea apasata / trasa, cu mouse-ul in coordonatele ferestrei
-    s.push_str("    callback apasa-marginea(string, length, length);\n");
-    s.push_str("    callback trage-marginea(string, length, length);\n");
     s.push_str("    in-out property <int> ecran;\n");
     s.push_str("    // cat dureaza trecerea dintre ecrane; 0 la pornire si in capturi\n");
     s.push_str("    in property <duration> durata-tranzitie: 0ms;\n");
@@ -462,12 +412,6 @@ pub fn shell_slint(
     s.push_str("    if Jurnal.deschis: PanouJurnal {\n        x: root.bara-desen; y: root.titlu-h; width: root.jurnal-lat; height: root.height - root.titlu-h;\n    }\n");
     // bara de titlu proprie, deasupra ecranelor
     s.push_str("    if root.bara-titlu: BaraTitlu {\n        x: 0; y: 0; width: root.width; height: root.titlu-h;\n        titlu: root.title;\n        micsoreaza => { root.micsoreaza(); }\n        comuta-marirea => { root.comuta-marirea(); }\n        inchide => { root.inchide-fereastra(); }\n        trage(dx, dy) => { root.trage-fereastra(dx, dy); }\n    }\n");
-    // marginile de redimensionare: fara rama de sistem nu exista altele
-    for (nume, x, y, w, h, cursor) in MARGINI {
-        s.push_str(&format!(
-            "    if root.bara-titlu: MargineFereastra {{\n        x: {x}; y: {y}; width: {w}; height: {h};\n        latura: \"{nume}\";\n        mouse-cursor: {cursor};\n        apasata(l, mx, my) => {{ root.apasa-marginea(l, mx, my); }}\n        trasa(l, mx, my) => {{ root.trage-marginea(l, mx, my); }}\n    }}\n"
-        ));
-    }
     // sfatul la hover, unul pentru toata fereastra, deasupra ecranelor
     // panoul de instalare a versiunii noi: peste tot, inclusiv peste bara de
     // titlu — cat se inlocuieste exe-ul nu se mai umbla la nimic

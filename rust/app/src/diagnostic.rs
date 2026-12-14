@@ -130,6 +130,11 @@ pub enum Raport {
     Somn {
         ms: u64,
     },
+    /// Bucla a stat cat sistemul a tras fereastra (bucla lui modala, pe
+    /// Windows): asteptat, nu sughit.
+    Tragere {
+        ms: u64,
+    },
     Rezumat(Rezumat),
 }
 
@@ -198,7 +203,13 @@ pub struct Diagnostic {
     cauza: Option<(Duration, Duration, String)>,
     rezumat: Rezumat,
     ultim_rezumat: Duration,
+    /// Cand a dat aplicatia o tragere sistemului (`tragere_nativa`).
+    tragere: Option<Duration>,
 }
+
+/// Cat dupa `tragere_nativa` se mai asteapta oprirea ei. Sistemul porneste
+/// bucla lui dupa ce se goleste coada, deci nu chiar pe loc.
+pub const ASTEPTARE_TRAGERE: Duration = Duration::from_secs(1);
 
 impl Diagnostic {
     pub fn nou(interval: Duration) -> Self {
@@ -209,7 +220,15 @@ impl Diagnostic {
             cauza: None,
             rezumat: Rezumat::default(),
             ultim_rezumat: Duration::ZERO,
+            tragere: None,
         }
+    }
+
+    /// Aplicatia a dat la `acum` redimensionarea sau mutarea ferestrei
+    /// sistemului. Pe Windows bucla noastra sta cat tine mouse-ul apasat;
+    /// prima oprire care incepe dupa asta e a tragerii, nu un sughit.
+    pub fn tragere_nativa(&mut self, acum: Duration) {
+        self.tragere = Some(acum);
     }
 
     /// Un lucru lent cunoscut (redesenare, comanda) s-a terminat la `acum`
@@ -250,7 +269,18 @@ impl Diagnostic {
         if let Some(inainte) = self.ultima_bataie.replace(acum) {
             let pas = acum.saturating_sub(inainte);
             let intarziere = pas.saturating_sub(self.interval);
-            if pas >= PRAG_SOMN {
+            let tragere = self.tragere.take();
+            let a_tras = tragere.is_some_and(|t| {
+                intarziere >= PRAG_SUGHIT && acum.saturating_sub(intarziere) + self.interval >= t
+            });
+            if !a_tras && tragere.is_some_and(|t| acum.saturating_sub(t) < ASTEPTARE_TRAGERE) {
+                self.tragere = tragere;
+            }
+            if a_tras {
+                rapoarte.push(Raport::Tragere {
+                    ms: intarziere.as_millis() as u64,
+                });
+            } else if pas >= PRAG_SOMN {
                 // un somn rupe si episodul in curs: ce era, s-a terminat
                 if let Some(s) = self.inchide_episodul() {
                     rapoarte.push(Raport::Sughit(s));
@@ -442,6 +472,41 @@ mod teste {
         assert_eq!(r, vec![Raport::Somn { ms: 3_600_000 }]);
         let r = bate_normal(&mut d, &c, 3_601_320, 3_603_000);
         assert!(sughituri(&r).is_empty());
+    }
+
+    #[test]
+    fn tragerea_data_sistemului_nu_e_sughit() {
+        let mut d = Diagnostic::nou(I);
+        let c = Contoare::noi();
+        bate_normal(&mut d, &c, 0, 1200);
+        // apasare pe margine la 1250; bucla sistemului tine 3 s
+        d.tragere_nativa(ms(1250));
+        let r = d.bataie(ms(1200 + 120 + 3000), &c, &String::new);
+        assert_eq!(r, vec![Raport::Tragere { ms: 3000 }]);
+        let r = bate_normal(&mut d, &c, 4440, 8000);
+        assert!(sughituri(&r).is_empty(), "{r:?}");
+        // o oprire de mai tarziu e iar sughit: tragerea s-a consumat
+        let mut r = d.bataie(ms(7920 + 120 + 400), &c, &String::new);
+        r.extend(bate_normal(&mut d, &c, 8560, 10000));
+        assert_eq!(sughituri(&r).len(), 1);
+    }
+
+    #[test]
+    fn o_tragere_fara_oprire_expira() {
+        let mut d = Diagnostic::nou(I);
+        let c = Contoare::noi();
+        bate_normal(&mut d, &c, 0, 1200);
+        // sistemul a refuzat sau bucla n-a oprit nimic: dupa o secunda,
+        // o oprire nu mai e a tragerii
+        d.tragere_nativa(ms(1250));
+        bate_normal(&mut d, &c, 1320, 2880);
+        let mut r = d.bataie(ms(2880 + 120 + 400), &c, &String::new);
+        assert!(
+            r.iter().any(|x| matches!(x, Raport::Oprire { ms: 400 })),
+            "{r:?}"
+        );
+        r.extend(bate_normal(&mut d, &c, 3520, 6000));
+        assert_eq!(sughituri(&r).len(), 1);
     }
 
     #[test]

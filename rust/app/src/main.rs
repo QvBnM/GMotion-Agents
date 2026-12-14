@@ -333,6 +333,9 @@ fn scrie_raportul(r: gmotion_app::diagnostic::Raport) {
         Raport::Sughit(s) => {
             tracing::warn!(target: "gmotion::diagnostic", sughit = %s.text(), "sughit: interfata s-a oprit si si-a revenit");
         }
+        Raport::Tragere { ms } => {
+            tracing::debug!(target: "gmotion::diagnostic", ms, "bucla a stat cat sistemul a tras fereastra; nu e sughit");
+        }
         Raport::Somn { ms } => {
             tracing::info!(target: "gmotion::diagnostic", ms, "bucla a stat (somn sau ecran blocat); nu e sughit");
         }
@@ -698,64 +701,6 @@ fn ruleaza() -> Result<(), String> {
                 p.x + (dx * s).round() as i32,
                 p.y + (dy * s).round() as i32,
             ));
-        });
-        // Redimensionarea de margini (2026-12-14, „cand faceam resize a
-        // inceput sa sacadeze"): ancora la apasare, geometria absoluta la
-        // fiecare miscare (`TragereMargine`), si **o singura aplicare pe
-        // trecerea buclei**: miscarile adunate in coada se strang in ultima,
-        // in loc ca fiecare sa mute si sa redimensioneze fereastra (pe
-        // Windows, fiecare `SetWindowPos` inseamna o reasezare si o desenare
-        // pe loc). Pozitia se pune doar cand s-a schimbat: trasa de dreapta
-        // sau de jos, fereastra nu se mai muta deloc.
-        let tragere: Rc<RefCell<Option<gmotion_app::TragereMargine>>> = Rc::new(RefCell::new(None));
-        let de_pus: Rc<std::cell::Cell<Option<[i32; 4]>>> = Rc::new(std::cell::Cell::new(None));
-        let a = aplicatie.as_weak();
-        let t = tragere.clone();
-        aplicatie.on_apasa_marginea(move |latura, x, y| {
-            let Some(a) = a.upgrade() else { return };
-            let w = a.window();
-            let (p, m, s) = (w.position(), w.size(), w.scale_factor());
-            let mouse = gmotion_app::pe_desktop((p.x, p.y), (x, y), s);
-            *t.borrow_mut() = Some(gmotion_app::TragereMargine::noua(
-                &latura,
-                mouse,
-                [p.x, p.y, m.width as i32, m.height as i32],
-            ));
-        });
-        let a = aplicatie.as_weak();
-        aplicatie.on_trage_marginea(move |_latura, x, y| {
-            let Some(a) = a.upgrade() else { return };
-            let w = a.window();
-            if w.is_maximized() {
-                return;
-            }
-            let s = w.scale_factor();
-            let p = w.position();
-            let Some(g) = tragere
-                .borrow()
-                .as_ref()
-                .map(|t| t.geometria(gmotion_app::pe_desktop((p.x, p.y), (x, y), s), s))
-            else {
-                return;
-            };
-            // o aplicare era deja ceruta: ia geometria noua, atat
-            if de_pus.replace(Some(g)).is_some() {
-                return;
-            }
-            let (a, de_pus) = (a.as_weak(), de_pus.clone());
-            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
-                let (Some(a), Some(g)) = (a.upgrade(), de_pus.take()) else {
-                    return;
-                };
-                let w = a.window();
-                let (p, m) = (w.position(), w.size());
-                if (p.x, p.y) != (g[0], g[1]) {
-                    w.set_position(slint::PhysicalPosition::new(g[0], g[1]));
-                }
-                if (m.width as i32, m.height as i32) != (g[2], g[3]) {
-                    w.set_size(slint::PhysicalSize::new(g[2] as u32, g[3] as u32));
-                }
-            });
         });
     }
     // la inchidere se tine minte unde a ramas fereastra
@@ -1814,13 +1759,44 @@ fn ruleaza() -> Result<(), String> {
             let s = stare.clone();
             let oi = obiecte_offline.clone();
             let cadre = monitor_cadre.1.clone();
-            // ultima pozitie a cursorului: `DroppedFile` n-o poarta cu el
+            // ultima pozitie a cursorului: `DroppedFile` n-o poarta cu el, si
+            // nici apasarea
             let x = std::cell::Cell::new(0.0_f32);
-            aplicatie.window().on_winit_window_event(move |_, ev| {
+            let cursor = std::cell::Cell::new((0.0_f64, 0.0_f64));
+            let ap = aplicatie.as_weak();
+            aplicatie.window().on_winit_window_event(move |w, ev| {
                 cadre(ev);
                 match ev {
                     winit::event::WindowEvent::CursorMoved { position, .. } => {
                         x.set(position.x as f32);
+                        cursor.set((position.x, position.y));
+                    }
+                    // Apasare pe marginea ferestrei: Slint da redimensionarea
+                    // sistemului (`resize-border-width`), iar pe Windows bucla
+                    // noastra sta cat tine tragerea. Diagnosticul afla ca nu e
+                    // sughit; jurnalul, ca s-a tras.
+                    winit::event::WindowEvent::MouseInput {
+                        state: winit::event::ElementState::Pressed,
+                        button: winit::event::MouseButton::Left,
+                        ..
+                    } => {
+                        let Some(a) = ap.upgrade() else {
+                            return EventResult::Propagate;
+                        };
+                        let s = w.scale_factor() as f64;
+                        let m = w.size();
+                        let margine = f64::from(a.get_margine_redimensionare()) * s;
+                        let pe = a.get_bara_titlu()
+                            && !w.is_maximized()
+                            && gmotion_app::pe_margine(cursor.get(), (m.width, m.height), margine);
+                        if pe {
+                            actiune("aplicatie", "trage_marginea", "", false);
+                            let _ = DIAG.try_with(|g| {
+                                if let Ok(mut g) = g.try_borrow_mut() {
+                                    g.tragere_nativa(de_la_pornire());
+                                }
+                            });
+                        }
                     }
                     winit::event::WindowEvent::DroppedFile(cale) => {
                         let (Some(ui), Some(off)) = (c_ui.upgrade(), o_ui.upgrade()) else {
