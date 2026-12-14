@@ -15,7 +15,13 @@
 //! sunt simpli si comentariile sunt delimitate de `lexer`. Pana la auditul din
 //! 2026-11-17 regulile mergeau pe tot textul (ca in v3.4 si in motorul JS), si
 //! `'--- x'` sau `'/*'` stergeau cod real, iar `'Activ'` = `'ACTIV'`. Vezi
-//! `JURNAL.md`, „Normalizarea nu mai atinge string-urile".
+//! `JURNAL.md`, „Normalizarea nu mai atinge string-urile". Divergenta fata de
+//! JS e listata in `DIVERGENTE_DELIBERATE` (`tests/conformitate.rs`), nu
+//! ascunsa prin regenerarea fixture-ului.
+//!
+//! Granitele cod / string / comentariu se decid intr-un singur loc, `lexer`. O
+//! regula noua pe text (aici sau in deploy) care nu trece prin el reintroduce
+//! clasa asta de bug-uri.
 
 use crate::lexer::Fel;
 use once_cell::sync::Lazy;
@@ -87,6 +93,9 @@ const MARCAJ_SFARSIT: char = '\u{E001}';
 /// Identificatorii in paranteze: `[simplu]` devine `simplu` ca inainte, iar
 /// `[cu spatiu]` isi pastreaza parantezele (doar literele mici), fiindca
 /// `[a b]` (o coloana) nu e `a b` (coloana cu alias).
+///
+/// Idempotenta, si pe SQL rupt: `norm(norm(s)) == norm(s)` (invarianta 3,
+/// `tests/invariante.rs`).
 pub fn norm(s: &str) -> String {
     if s.is_empty() {
         return String::new();
@@ -198,6 +207,9 @@ pub fn hinturi(s: &str) -> String {
 /// Spatiile din interiorul comentariului se strang (reindentarea nu e o
 /// schimbare de comentariu), dar majusculele ramane: comentariul e text pentru
 /// om. Gol cand nu exista niciun comentariu cu text.
+///
+/// Modulul o compara separat si o arata in „Difera in" ca diferenta ascunsa,
+/// langa setarile de sesiune; verdictul pe cod ramane „identic".
 pub fn amprenta_comentarii(cod: &str) -> String {
     use crate::lexer::Fel;
     let mut bucati: Vec<String> = Vec::new();
@@ -247,7 +259,14 @@ pub fn unifica_linii(cod: &str) -> String {
 /// interiorul unui sir face parte din datele produse de procedura (SQL
 /// dinamic, iesiri cu latime fixa, comparatii cu `CHAR(13)`), deci se
 /// pastreaza octet cu octet. Granitele vin din `lexer::segmente`, ca orice
-/// regula pe text.
+/// regula pe text. O regula noua pe text aici schimba datele produse de
+/// proceduri in PROD (C5).
+///
+/// Pe intrare **malformata** (un `[` sau un `'` care nu se inchide) nu e
+/// idempotenta, deliberat: acolo nu exista un raspuns corect (`SELECT [a]];`
+/// chiar *este* un `[` neinchis in T-SQL), iar o regula care sa ghiceasca ar
+/// strica textul bine format. Zero aparitii pe cele 109 obiecte reale din
+/// `referinta/instantanee/`.
 pub fn pregateste_afisare(cod: &str) -> String {
     if cod.is_empty() {
         return String::new();
@@ -397,6 +416,9 @@ pub fn scor_pe_tokeni(a: &[String], b: &[String]) -> f64 {
 }
 
 /// Procentul de similaritate intre doua texte, rotunjit la doua zecimale.
+///
+/// `scor_similaritate(x, x) == 100.0` pentru orice `x` (invarianta 2,
+/// `tests/invariante.rs`).
 pub fn scor_similaritate(referinta: &str, curent: &str) -> f64 {
     scor_pe_tokeni(&tokeni_scor(referinta), &tokeni_scor(curent))
 }

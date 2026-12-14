@@ -14,6 +14,13 @@
 //!
 //! Deterministe: acelasi seed da acelasi text. Un esec se reproduce cu
 //! `cargo test --test invariante -- --nocapture` si seed-ul din mesaj.
+//!
+//! Un fuzz care trece nu e un fuzz care functioneaza: cand adaugi un test
+//! aici, strica deliberat codul si uita-te daca il prinde. Prima versiune a
+//! generatorului trecea si cu urmarirea literalelor scoasa complet. Pus la
+//! proba cu trei bug-uri introduse in `segmentare.rs` (starea de literal
+//! ignorata la split, adancimea parantezelor ignorata, ultimul bloc aruncat),
+//! le prinde pe toate trei; prima versiune nu le prindea pe primele doua.
 
 use gmotion_core::{
     aliniaza, compune, diff_aliniat, norm, normalizeaza, scor_similaritate, split_statements,
@@ -49,6 +56,8 @@ impl Rng {
 
 /// Fragmente bine formate: literale inchise, comentarii inchise, paranteze si
 /// `BEGIN`/`END` echilibrate. Pentru astea se cer toate invariantele.
+/// Cand apare o forma de T-SQL pe care nu o acopera, fragmentul nou se adauga
+/// aici.
 const FRAGMENTE_CORECTE: &[&str] = &[
     "SELECT a, b FROM Clienti WITH (NOLOCK) WHERE id = @id",
     "SELECT 'INSERT INTO fals SELECT 1' AS capcana",
@@ -393,6 +402,9 @@ fn compunerea_pastreaza_dreapta_si_aplica_tot() {
 /// aplicat, oricare, liniile lui din stanga ajung toate in rezultat, iar
 /// rezultatul nu pierde linii din dreapta in afara celor inlocuite (nu e mai
 /// scurt decat dreapta minus blocul cel mai mare din ea).
+///
+/// Nu se cere ca, cu toate aplicate, forma normalizata sa fie a stangii (ca la
+/// `compune`): un bloc fara pereche poate inlocui un bloc din dreapta.
 #[test]
 fn aplicarea_prin_plasare_aduce_blocul_si_nu_strica_restul() {
     for seed in 0..SEED_URI {

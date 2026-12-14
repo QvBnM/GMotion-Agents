@@ -9,6 +9,8 @@ fn main() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../referinta/corpus_bench.json"
     );
+    // `corpus_bench.json` nu e in git: daca lipseste, se genereaza cu
+    // `python3 -I referinta/genereaza_corpus.py`.
     let text = std::fs::read_to_string(cale).expect("corpus_bench.json lipseste");
     let perechi: Vec<serde_json::Value> = serde_json::from_str(&text).unwrap();
 

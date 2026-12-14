@@ -218,6 +218,16 @@ fn perechi_pe_scor(st: &[&str], dr: &[&str]) -> Vec<(usize, usize)> {
 /// Cum se aseaza liniile unui bloc fata de ale perechii lui:
 /// `(indice in stanga, indice in dreapta)`, in ordinea de afisare.
 ///
+/// Cheia e forma normalizata a liniei (`norm`); in segmentele `replace`
+/// imperecherea e pe scor ([`PRAG_LINIE`]). Liniile goale si cele numai
+/// comentariu nu intra in imperechere ([`linii_ignorate`]) si se reaseaza dupa,
+/// la locul lor.
+///
+/// Schimba doar cum se aseaza liniile fata in fata, nu ce linii are blocul:
+/// fiecare linie a blocului apare exact o data, pe partea ei. De aia `compune`
+/// ramane corect (exact dreapta cu nimic aplicat) fara sa stie nimic despre
+/// imperecherea liniilor.
+///
 /// **Se strica astfel:** panourile arata doua linii fara legatura una langa
 /// alta (`AS` langa `@UserId INT,`), sau o linie dispare din afisare.
 fn perechi_linii(bloc_st: &str, bloc_dr: &str) -> Vec<(Option<usize>, Option<usize>, bool)> {
@@ -340,12 +350,17 @@ fn perechi_linii(bloc_st: &str, bloc_dr: &str) -> Vec<(Option<usize>, Option<usi
 
 /// Aliniaza doua texte deja pregatite pentru afisare
 /// ([`crate::pregateste_afisare`]).
+///
+/// **Se strica astfel:** blocul e desenat la alta linie decat cea reala, iar
+/// „Aplica" schimba alte linii (vinovatul e aici sau in liniile blocurilor din
+/// `segmentare`).
 pub fn aliniaza(text_stanga: &str, text_dreapta: &str) -> Aliniere {
     aliniaza_cu(text_stanga, text_dreapta, false)
 }
 
 /// Ca [`aliniaza`], dar cu „uneste ciclul cursorului" pornit: blocurile se
-/// taie altfel, deci si alinierea. Optiunea trebuie sa ajunga **si** la diff,
+/// taie altfel (ciclul de cursor e un singur bloc, de la `DECLARE ... CURSOR`
+/// pana la `DEALLOCATE`), deci si alinierea. Optiunea trebuie sa ajunga **si** la diff,
 /// **si** la inceputurile de blocuri — altfel cele doua n-ar mai vorbi despre
 /// aceleasi blocuri.
 pub fn aliniaza_cu(text_stanga: &str, text_dreapta: &str, uneste_cursor: bool) -> Aliniere {
@@ -538,6 +553,12 @@ pub fn plasari_aliniere_cu_raport(
 ///
 /// E singura cale prin care editorul, modul ghidat, tragerea si `cli` scriu
 /// un bloc.
+///
+/// Ca la [`compune`], cu nimic aplicat iese exact `text_dreapta`. Nu se cere
+/// insa ca, cu toate aplicate, forma normalizata sa fie a stangii: un bloc fara
+/// pereche poate inlocui un bloc din dreapta. Se cere in schimb (fuzz in
+/// `tests/invariante.rs`) ca blocul aplicat sa ajunga intreg, iar din dreapta
+/// sa nu se piarda mai mult decat blocul inlocuit.
 pub fn aplica_blocuri(
     text_stanga: &str,
     text_dreapta: &str,
@@ -564,7 +585,7 @@ pub enum Loc {
 /// Ce inseamna „aici" pentru linia `linie` (de la 0) din dreapta: daca e
 /// intr-un bloc din dreapta, il inlocuieste; altfel (linie goala, comentariu
 /// intre blocuri, dupa ultima linie) se insereaza inaintea ei. Asa traduce
-/// `cli` o linie data de om.
+/// `cli` o linie data de om (`gmotion editare --la`).
 pub fn loc_la_linie(a: &Aliniere, linie: usize) -> Loc {
     a.randuri
         .iter()
@@ -661,6 +682,9 @@ pub fn aplica_blocuri_la(
 /// stanga. Textul blocurilor din motor nu se foloseste: nu e garantat subsir
 /// al originalului (blocurile unite se lipesc cu un singur `\n`), deci ar
 /// pierde sau ar inventa linii.
+///
+/// Cu toate diferentele aplicate, forma normalizata a rezultatului e a
+/// stangii. Ambele capete sunt verificate de fuzz in `tests/invariante.rs`.
 pub fn compune(
     a: &Aliniere,
     text_stanga: &str,

@@ -28,6 +28,14 @@ use crate::normalizare::norm;
 /// celelalte de pe ultimele randuri au intrat pe 2026-11-21: pana atunci se
 /// lipeau de instructiunea vecina, iar „Aplica" pe acel bloc muta sau pierdea
 /// un `BEGIN`/`END` (vezi `JURNAL.md`, 2026-11-21).
+///
+/// Un test sau o asteptare care lipeste `BEGIN` de antet sau `END` de ultima
+/// instructiune e scris pe segmentarea veche. Exceptia: `BEGIN`-ul care e corpul
+/// unui `IF` / `WHILE` / `ELSE` ramane cu acesta ([`asteapta_corp`]). Pazit de
+/// `aplicarea_unui_bloc_nu_strica_structura` (`tests/invariante.rs`). Divergenta
+/// fata de v3.4 e listata in trei locuri: `DIVERGENTE_DELIBERATE`
+/// (`tests/conformitate.rs`), `SEGMENTARE_DIFERITA` (`tests/plasare.rs`) si
+/// `referinta/instantanee/testsimilitudine.asteptari.json`.
 static RE_INCEPUT_INSTRUCTIUNE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(concat!(
         r"(?i)^\s*(?:",
@@ -134,7 +142,8 @@ static RE_DECLARE_CURSOR: Lazy<Regex> =
 /// `[...]`, `"..."` si `@`: `SELECT [Case]` deschidea un `CASE` care nu se
 /// mai inchidea, si tot obiectul devenea un singur bloc (16 s pe 5.000 de
 /// linii, si un diff fara nicio valoare). Un apostrof intr-un `[O'Brien]`
-/// pornea un literal peste jumatate de obiect.
+/// pornea un literal peste jumatate de obiect. Divergenta fata de v3.4 si de JS
+/// e deliberata: acolo bug-ul exista.
 fn text_curatat(cod: &str) -> String {
     use crate::lexer::{segmente, Fel};
     let mut out = cod.as_bytes().to_vec();
@@ -403,7 +412,8 @@ const MAX_BLOCURI_COMPUSE: usize = 6;
 /// linia blocului **precedent** cand nu-l gasea — si blocurile unite (`UNION`,
 /// ciclu de cursor) nu sunt subsir al originalului, deci nu era gasit niciodata
 /// (B-1 din `cercetare/audit-qa-2026-11-23-clever-cerf.md`, CRITIC: „Aplica"
-/// scria peste alte linii).
+/// scria peste alte linii). Pazit de fuzz: `blocul_e_exact_liniile_lui`
+/// (`tests/invariante.rs`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bloc {
     pub text: String,
@@ -559,6 +569,13 @@ pub fn split_statements(cod: &str, uneste_cursor: bool) -> Vec<String> {
 ///
 /// `uneste_cursor` corespunde comutatorului din interfata ("Uneste ciclul
 /// cursor"); implicit e oprit.
+///
+/// Pe intrare **malformata** — un `[` sau un `'` care nu se inchide —
+/// `norm(blocuri.join("\n")) == norm(cod)` (`segmentarea_nu_pierde_cod`) nu mai
+/// e garantat, deliberat: acolo nu exista un raspuns corect (`SELECT [a]];`
+/// chiar *este* un `[` neinchis in T-SQL), iar o regula care sa ghiceasca ar
+/// strica textul bine format. Zero aparitii pe cele 109 obiecte reale din
+/// `referinta/instantanee/`.
 pub fn segmenteaza(cod: &str, uneste_cursor: bool) -> Segmentare {
     if cod.is_empty() {
         return Segmentare::default();
@@ -623,7 +640,10 @@ pub fn segmenteaza(cod: &str, uneste_cursor: bool) -> Segmentare {
         let in_text_deschis = deschis_la(poz_linie);
         poz_linie += linie.len() + 1;
 
-        // starea se evalueaza INAINTE de scanarea liniei curente
+        // starea se evalueaza INAINTE de scanarea liniei curente. Un bloc nu se
+        // taie niciodata in interiorul unui sir, al unui comentariu bloc, al
+        // unei paranteze sau al unui `CASE`: blocul urmator ar porni cu starea
+        // gresita (`niciun_bloc_nu_se_taie_in_mijlocul_unui_construct`)
         let in_case = stiva_case.iter().any(|x| x == "case");
         let in_construct = adancime_paranteze > 0 || in_text_deschis || in_case;
 

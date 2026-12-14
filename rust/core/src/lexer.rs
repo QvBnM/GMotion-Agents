@@ -7,6 +7,10 @@
 //! „identic"), iar un `CREATE` dintr-un comentariu era rescris in locul celui
 //! adevarat.
 //!
+//! E **singurul** loc unde se decide granita cod / string / comentariu. O regula
+//! noua pe text (in motor sau in `script`) care nu trece pe aici reintroduce
+//! clasa asta de bug-uri.
+//!
 //! Nu e un parser: recunoaste doar granitele. Pozitiile sunt offset-uri in
 //! octeti in textul original, mereu pe granita de caracter.
 
@@ -127,8 +131,8 @@ fn pana_la_inchidere(b: &[u8], mut j: usize, inchidere: u8) -> usize {
     b.len()
 }
 
-/// Liniile care contin doar separatorul de batch `GO` (optional cu un numar),
-/// in afara comentariilor bloc — exact ce taie `sqlcmd` si SSMS. Atentie:
+/// Liniile care contin doar separatorul de batch `GO` (optional cu un numar si
+/// un comentariu: `GO -- gata`), in afara comentariilor bloc — exact ce taie `sqlcmd` si SSMS. Atentie:
 /// `sqlcmd` taie pe `GO` **si in interiorul unui string** care se intinde pe
 /// mai multe linii, deci aici se raporteaza orice linie `GO`, indiferent de
 /// context, cu exceptia comentariilor bloc. Numerele de linie sunt 1-based.

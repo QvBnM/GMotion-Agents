@@ -99,7 +99,7 @@ fn plasarile_pe_un_obiect_mare_nu_sunt_patratice() {
 /// Plafonul de cost al lui `plasari` **se atinge** si se raporteaza: fara
 /// proba asta, plafonul ar fi cod pe care nu l-a vazut nimeni lucrand (B-5 din
 /// auditul 2026-11-23-clever-cerf cerea plafonul; un plafon netestat nu apara
-/// nimic).
+/// nimic). Vazut cazand cu plafonul ridicat la `usize::MAX`.
 #[test]
 fn plafonul_de_cost_al_plasarilor_se_vede_lucrand() {
     let (a, b) = fara_nicio_pereche(250);
@@ -122,7 +122,8 @@ fn plafonul_de_cost_al_plasarilor_se_vede_lucrand() {
 /// `SET`, `MERGE` fara `;`) ramane **liniara**. Pana pe 2026-11-24 starea se
 /// recalcula renormalizand instructiunea intreaga la fiecare linie: 94 ms la
 /// 500 de linii, 7.020 ms la 4.000. Masura e numarul de normalizari
-/// (`Segmentare::normalizari`), nu timpul.
+/// (`Segmentare::normalizari`), nu timpul. Vazut cazand cu starea incrementala
+/// si plafonul scoase: 125.751 -> 501.501 normalizari la dublarea liniilor.
 #[test]
 fn instructiunea_neterminata_nu_e_patratica() {
     for prefix in [

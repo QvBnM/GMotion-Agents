@@ -93,6 +93,9 @@ impl core::fmt::Display for Problema {
 
 /// Problemele de structura ale textului, in ordinea liniilor. Gol = nimic
 /// gasit (ceea ce nu inseamna ca serverul il accepta).
+///
+/// Fara fals pozitiv pe obiectele reale din
+/// `referinta/instantanee/testsimilitudine.json`: pazit de `tests/structura.rs`.
 pub fn verifica(text: &str) -> Vec<Problema> {
     let linie_la = |poz: usize| text[..poz.min(text.len())].matches('\n').count() + 1;
     let mut probleme = Vec::new();

@@ -5,6 +5,12 @@
 //! (`unelte/regenereaza-fixture-plasare.sh`). Daca testul cade, presupunerea
 //! implicita e ca portul Rust e gresit — nu se regenereaza fixture-ul ca sa
 //! treaca.
+//!
+//! Plasarea nu se poate extrage mecanic din `ui.py`, ca motorul de diff:
+//! tine de starea paginii, deci fixture-ul se scoate rulandu-o. Scriptul cere
+//! `node` si `playwright`; regenerarea e numai de acolo, explicit, cu motivul in
+//! `JURNAL.md` — poarta n-are niciun pas de plasare, iar testul doar citeste
+//! fixture-ul.
 
 use std::path::PathBuf;
 
@@ -48,7 +54,8 @@ fn citeste<T: serde::de::DeserializeOwned>(fisier: &str) -> T {
 
 /// Cazurile in care segmentarea v4 diverge deliberat de v3.4 (`BEGIN` si
 /// `END` au blocuri proprii, JURNAL 2026-11-21; aceleasi cazuri ca in
-/// `DIVERGENTE_DELIBERATE` din `conformitate.rs`). Plasarea lucreaza pe
+/// `DIVERGENTE_DELIBERATE` din `conformitate.rs` si in
+/// `referinta/instantanee/testsimilitudine.asteptari.json`). Plasarea lucreaza pe
 /// blocuri, deci pe alte blocuri nu mai are cu ce sa se compare; pentru ele se
 /// cere doar sa diverga in continuare, ca lista sa nu ramana veche.
 const SEGMENTARE_DIFERITA: &[&str] = &[

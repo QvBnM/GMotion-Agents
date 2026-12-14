@@ -386,11 +386,6 @@ fn marcheaza_mutarile(plan: &mut [RandPlan], kv: &[String], kn: &[String]) {
     }
 }
 
-/// Imperecherea blocurilor, fara sa se uite in interiorul lor.
-///
-/// Decizia „egal" se ia pe cheile de bloc, nu renormalizand textul: cheie
-/// egala inseamna text normalizat egal (invarianta 1b din `CRATE.md`), iar
-/// cheile sunt deja calculate.
 /// Perechile de blocuri cu **aceeasi** cheie dintre doua liste de blocuri
 /// libere, lacom: fiecare bloc din stanga ia primul bloc nefolosit cu cheia lui.
 ///
@@ -525,6 +520,8 @@ fn e_antet(cheie: &str) -> bool {
 
 /// Blocul e doar cuvinte de structura (`END`, `BEGIN`, `AS`, `END TRY`,
 /// `COMMIT TRAN`...), fara majuscule si fara `;`: nu poate fi ancora.
+/// Perechea lui o cauta `plan_blocuri` doar in golurile dintre ancore, de la
+/// capatul golului.
 pub fn e_bloc_banal(bloc: &str) -> bool {
     let n = crate::normalizare::norm(bloc).to_lowercase();
     let cuvinte: Vec<&str> = n
@@ -536,6 +533,11 @@ pub fn e_bloc_banal(bloc: &str) -> bool {
 
 /// Imperecherea blocurilor, fara sa se uite in interiorul lor.
 ///
+/// Decizia „egal" se ia pe cheile de bloc, nu renormalizand textul: cheie
+/// egala inseamna text normalizat egal (invarianta 1b din `CRATE.md`), iar
+/// cheile sunt deja calculate. Nici pe scor: e rotunjit, deci 100 nu
+/// inseamna text identic.
+///
 /// Trei straturi, in ordinea increderii:
 /// 1. **ancorele lui `SequenceMatcher`** — rulurile de blocuri identice ramase
 ///    in ordine; ele taie obiectul in goluri.
@@ -545,6 +547,10 @@ pub fn e_bloc_banal(bloc: &str) -> bool {
 ///    asta e mai tare decat scorul si se aplica inaintea lui: un bloc identic
 ///    nu are ce cauta intr-o pereche „modificat".
 /// 3. **scorul**, pe ce a ramas liber in fiecare gol (`perechi_replace`).
+///
+/// Blocurile banale care nu ancoreaza si antetul imperecheat cu antetul sunt
+/// abateri deliberate fata de v3.4; obiectele reale care le-au aratat sunt in
+/// `tests/aliniere_reala.rs`.
 fn plan_blocuri(
     sv: &[String],
     sn: &[String],
@@ -854,7 +860,8 @@ struct Parti<'a> {
 /// obiectul: o instructiune schimbata din patruzeci da ~98, orice ar fi
 /// schimbat in ea. Numarul asta spune altceva — **cat** din obiect e atins,
 /// ponderat pe marimea blocurilor — si e descompus pe feluri, ca sa nu
-/// trebuiasca crezut pe cuvant.
+/// trebuiasca crezut pe cuvant. Sta langa scor, nu in locul lui: aceeasi
+/// instructiune schimbata din patruzeci da `schimbat` ~2,5.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Masura {
     pub egale: usize,

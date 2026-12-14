@@ -15,6 +15,9 @@
 //! **Se strica astfel:** rata scade dupa o schimbare de prag sau de
 //! segmentare, si nimeni nu observa pana cand cineva se uita la un diff si nu
 //! recunoaste ce a facut.
+//!
+//! Se ruleaza cu `cd rust && cargo test -p gmotion-core --test calitate --
+//! --nocapture`; ratele pe fiecare mutatie se tiparesc si cand testul trece.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -250,6 +253,8 @@ fn motorul_recupereaza_mutatiile_cunoscute() {
         // „sters" sau „adaugat". Pot fi raportate 1 sau 2 mutari, dupa care
         // bloc ramane ancorat de `SequenceMatcher` — amandoua descriu corect ce
         // s-a intamplat, deci nu se cere un numar anume.
+        // Primul lucru pe care l-a prins testul: doua blocuri inversate
+        // ieseau „2 modificate" pe 23 din 25 de obiecte.
         if cand.len() >= 2 {
             let (a, b) = (cand[0], cand[cand.len() - 1]);
             if a != b {

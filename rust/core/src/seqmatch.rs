@@ -84,7 +84,9 @@ impl<'a, T: Eq + Hash> SequenceMatcher<'a, T> {
     /// timp liniar, fiindca „cea mai lunga potrivire" e, fara `isjunk` si cu
     /// `autojunk` oprit, exact cel mai lung subsir comun: difflib alege dintre
     /// ele pe cel cu `i` minim, apoi `j` minim, iar automatul tine minte cea
-    /// mai mica pozitie de final a fiecarei stari.
+    /// mai mica pozitie de final a fiecarei stari. Pe 16.000 de linii: 38 s ->
+    /// 0,53 s. Identitatea cu bucla, element cu element, o pazeste
+    /// `teste_automat`.
     // indexarea explicita e necesara: `i` nu e doar accesul la element, intra
     // in pozitia returnata (`besti = i + 1 - potrivit`). Lintul a aparut in
     // clippy 1.100, deci nu se vede pe toolchain-ul mai vechi din containerul

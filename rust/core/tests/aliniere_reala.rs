@@ -4,6 +4,11 @@
 //! obiectul in doua: in stanga doar Before, in dreapta doar After, cu goluri
 //! in fata, chiar si pe instructiuni identice (BO_Reconcile, Mihai
 //! 2026-11-25). Textele sunt cele din proba, in `tests/date/`.
+//!
+//! Pazeste doua abateri deliberate fata de v3.4 (`JURNAL.md`, 2026-11-25):
+//! alinierea nu se ancoreaza pe blocuri banale (`END`, `BEGIN`, `AS`...), iar
+//! antetul obiectului (primul `CREATE` / `ALTER` din fiecare text) e perechea
+//! antetului, oricat de diferite ar fi.
 
 use gmotion_core::{diff_aliniat, pregateste_afisare, TipDiferenta};
 

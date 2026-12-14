@@ -6,6 +6,16 @@
 //!
 //! De regenerat fixture-ul cand se schimba `ui.py`:
 //!     node referinta/genereaza.mjs
+//!
+//! Pazeste toate cazurile din `referinta/cazuri.json`, pe cele opt campuri din
+//! `Asteptat`. Se ruleaza cu `cd rust && cargo test -p gmotion-core --test
+//! conformitate`.
+//!
+//! **Daca testul cade, intai presupui ca portul Rust e gresit.** Fixture-ul nu
+//! se regenereaza ca sa treaca testul: asa au divergat cele doua motoare din
+//! v3.4. Un caz nou se adauga in `referinta/cazuri.json`, se regenereaza
+//! fixture-ul prin `unelte/regenereaza-fixture.sh` (cere `node`), si abia apoi
+//! se repara codul. Unde difera de `motor.py`: `python3 -I referinta/compara.py`.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -55,9 +65,6 @@ fn citeste<T: serde::de::DeserializeOwned>(fisier: &str) -> Vec<T> {
         .unwrap_or_else(|e| panic!("JSON invalid in {}: {e}", cale.display()))
 }
 
-/// Un singur test care acopera toate cazurile si raporteaza TOATE nepotrivirile
-/// odata. Un test per caz ar fi mai granular, dar la o regresie de segmentare
-/// ar esua zeci de teste simultan si raportul ar fi ilizibil.
 /// Locurile in care portul se abate **deliberat** de la motorul JS (si de la
 /// v3.4): (caz, camp, motiv). Fixture-ul JS nu se regenereaza pentru ele — JS
 /// are bug-ul. Fiecare intrare trebuie sa si diverga efectiv: o intrare care nu
@@ -118,6 +125,12 @@ const DIVERGENTE_DELIBERATE: &[(&str, &str, &str)] = &[
         // fixture. Vezi F-M4 din auditul din 2026-11-18 si etapa 20, pachetul A.
         "rezumatul listei foloseste aceeasi imperechere ca editorul; JS insusi diverge",
     ),
+    // BEGIN / END: aceeasi divergenta fata de v3.4 e listata si in
+    // `SEGMENTARE_DIFERITA` (`tests/plasare.rs`) si in
+    // `referinta/instantanee/testsimilitudine.asteptari.json`. O schimbare de
+    // segmentare se trece in toate trei. Un test sau o asteptare care lipeste
+    // `BEGIN` de antet sau `END` de ultima instructiune e scris pe segmentarea
+    // veche.
     (
         "header_simplu",
         "blocuri_ref",
@@ -195,6 +208,9 @@ const DIVERGENTE_DELIBERATE: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// Un singur test care acopera toate cazurile si raporteaza TOATE nepotrivirile
+/// odata. Un test per caz ar fi mai granular, dar la o regresie de segmentare
+/// ar esua zeci de teste simultan si raportul ar fi ilizibil.
 #[test]
 fn portul_rust_e_identic_cu_motorul_js() {
     let cazuri: Vec<Caz> = citeste("cazuri.json");

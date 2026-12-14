@@ -8,6 +8,15 @@
 //! divergat deja - vezi `referinta/README.md`.
 //!
 //! Semantica portata e cea a motorului JS, care e varianta corecta si mai noua.
+//! Diferentele fata de `mostenire/motor.py` sunt corecturi de bug: nu se
+//! „repara" portul ca sa semene cu `motor.py`. Si fata de JS paritatea nu e
+//! totala, deliberat: abaterile stau in `DIVERGENTE_DELIBERATE`
+//! (`tests/conformitate.rs`), cele fata de v3.4 in `*.asteptari.json`, fiecare
+//! cu motivul ei, niciodata „ca sa treaca poarta" si niciodata ascunse prin
+//! regenerarea fixture-ului.
+//!
+//! Functiile publice sunt totale pe intrari UTF-8 valide: nu intorc `Result`,
+//! nu dau panica.
 //!
 //! Fiecare modul are antetul lui, cu categoria de bug care ii apartine:
 //! `normalizare` (fals „modificat"), `segmentare` (blocuri taiate prost),
