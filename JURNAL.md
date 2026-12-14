@@ -4175,3 +4175,20 @@ trece verde pe multimea goala.
 pe avertisment, dar cu plafon la marimea de azi: un avertisment fara plafon
 e un prag dezactivat. Cand unul intra sub prag, poarta cere scoaterea lui de
 pe lista.
+
+## 2026-12-14 — CRATE.md tine contractul; detaliul unui element sta langa el, in cod
+
+**Context.** `rust/fereastra/CRATE.md` avea 47,5 KB, peste pragul de 12 KB:
+tabelul API avea randuri de proza, iar capcanele mutate din STARE.md adaugau
+12,7 KB.
+
+**Alternative.** (a) detaliul trece in cod, ca comentariu pe elementul lui;
+(b) un fisier de referinta separat, in afara bugetului; (c) taiere.
+
+**Motiv.** (a), ales de Mihai: comentariul de langa cod se vede cand codul se
+schimba; un fisier separat se umfla din nou si ramane in urma. In cod a
+intrat doar ce nu spunea deja; istoria (cine, cand, ce etapa) a ramas in
+`git log`. Erorile tipice raman in CRATE.md ca „simptom | unde caut", iar
+explicatia sta in comentariul din locul aratat.
+
+**Consecinte.** Acelasi drum pentru `app`, `core`, `diff-obiecte`.

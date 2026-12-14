@@ -56,7 +56,6 @@ mutare = "detaliile de implementare in antetul fisierului lor, istoria in git lo
 # dezactivat. Scurtarea fiecaruia e urmatorul pas din STARE.md; cand un fisier
 # intra sub prag, linia lui de aici se sterge.
 [avertisment]
-"rust/fereastra/CRATE.md" = 47555
 "rust/app/CRATE.md" = 33142
 "rust/core/CRATE.md" = 30474
 "rust/module/diff-obiecte/CRATE.md" = 21138

@@ -61,12 +61,19 @@ Un buton nou in bara de titlu mareste `titlu-butoane`.
 
 **2026-12-14 — bugetul de context (`praguri.toml`, `unelte/buget.py`).**
 **Urmatorul pas:** scurtarea `CRATE.md`-urilor peste 12 KB, pe rand:
-`fereastra` (46,4 KB), `app` (32,4), `core` (29,8), `diff-obiecte` (20,6).
-Deocamdata sunt pe avertisment in `praguri.toml`, cu plafon la marimea de
+`app` (32,4 KB), `core` (29,8), `diff-obiecte` (20,6); `fereastra` e facut
+(47,5 -> 10,6 KB). Deocamdata sunt pe avertisment in `praguri.toml`, cu plafon la marimea de
 azi: daca vreunul creste, poarta cade. Cand unul intra sub prag, poarta cere
-stergerea liniei lui din `[avertisment]`. Nu se reformuleaza: ce e detaliu de
-implementare merge in antetul fisierului din cod, ce e istorie ramane in
-`git log`.
+stergerea liniei lui din `[avertisment]`. Cum s-a facut la `fereastra`, ales de Mihai:
+CRATE.md tine doar contractul (randuri scurte, erori tipice ca „simptom |
+unde"); detaliul fiecarui element trece in comentariul lui din cod (`///`,
+sau `//` deasupra componentei Slint), doar ce nu spunea deja codul; istoria
+(cine, cand, ce etapa) ramane in `git log`.
+**Ramase din `fereastra`, nerezolvate:** comentarii care contrazic codul sau
+CRATE.md-ul vechi: `cer::sfera_asamblare` (pe cadru sau coapta?), harta pe
+`h` sau Ctrl+H, `double-clicked` folosit in arborele din `editor.slint`;
+comentarii invechite in `comune.slint` (`ButonFereastra`, `Marca`, eticheta
+ratacita deasupra `Cadre`) si in `lista.slint` (antetul care „curge").
 
 ---
 
