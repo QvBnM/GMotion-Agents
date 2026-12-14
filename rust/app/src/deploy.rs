@@ -129,10 +129,13 @@ impl StareDeploy {
     }
 
     /// Ce s-ar scrie acum, pe baze: din obiectele recitite dupa garda (exact
-    /// ce scrie [`StareDeploy::scrie`]), altfel din cele de la comparare.
+    /// ce scrie [`StareDeploy::scrie`]), altfel din cele de la comparare
+    /// (`sursa`, `tinte`). Si inainte de garda trece prin filtrul „pastreaza
+    /// tinta": altfel ecranul arata un pas pe care scrierea nu-l face.
     pub fn de_scris(
         &self,
         sursa: &Baza,
+        tinte: &[(String, Baza)],
         texte_finale: &std::collections::BTreeMap<(String, String), String>,
     ) -> modul::Rezultat<std::collections::BTreeMap<String, Vec<modul::DeDeployat>>> {
         match &self.recitite {
@@ -140,7 +143,7 @@ impl StareDeploy {
                 self.plan
                     .de_deployat_cu_tinte(referinta, altele, texte_finale)
             }
-            None => self.plan.de_deployat_cu(sursa, texte_finale),
+            None => self.plan.de_deployat_cu_tinte(sursa, tinte, texte_finale),
         }
     }
 
@@ -363,7 +366,7 @@ pub fn ecran(
     use gmotion_fereastra::model_deploy::{
         EcranDeploy, GardaDeploy, PasDeploy, RezultatDeploy, StarePas,
     };
-    let de_scris = st.de_scris(sursa, texte_finale);
+    let de_scris = st.de_scris(sursa, tinte, texte_finale);
     let revenire = st.revenirea();
     let mut pasi: Vec<PasDeploy> = Vec::new();
     match &de_scris {
@@ -742,6 +745,43 @@ mod teste {
         for i in 0..4 {
             assert_eq!(pozitia_impartirii(impartire_din(i, 10)), i);
         }
+    }
+
+    /// Un text final egal cu afisarea tintei e decizia „pastreaza tinta": nu
+    /// intra in script, deci nici ecranul nu-l arata ca pas, nici inainte de
+    /// garda.
+    #[test]
+    fn pastreaza_tinta_nu_e_pas_nici_inainte_de_garda() {
+        let (s, t) = date();
+        let tinte = [("Prod".to_string(), t.clone())];
+        let mut st = StareDeploy::nou(plan_din(&s, &t, &["dbo.pVechi"]));
+        let mut texte = std::collections::BTreeMap::new();
+        let din_tinta = &t.get("dbo.pVechi").expect("pVechi e in tinta").definitie;
+        texte.insert(
+            ("Prod".to_string(), "dbo.pVechi".to_string()),
+            gmotion_core::pregateste_afisare(din_tinta),
+        );
+        let e = ecran(
+            &st,
+            &s,
+            &tinte,
+            &texte,
+            "C:\\deploy",
+            10,
+            gmotion_core::Limba::Romana,
+        );
+        assert!(e.pasi.is_empty(), "inainte de garda: {:?}", e.pasi.len());
+        st.aplica_verificarea(s.clone(), tinte.to_vec(), "14:05");
+        let e = ecran(
+            &st,
+            &s,
+            &tinte,
+            &texte,
+            "C:\\deploy",
+            10,
+            gmotion_core::Limba::Romana,
+        );
+        assert!(e.pasi.is_empty(), "dupa garda: {:?}", e.pasi.len());
     }
 
     #[test]
