@@ -1,6 +1,6 @@
 # gmotion-fereastra
 
-<!-- api-hash: 0eb4ffe8cafec0e2 -->
+<!-- api-hash: fcf54b2b2e32ca56 -->
 
 ## Rol
 
@@ -44,7 +44,7 @@ metodele unei componente Slint, `din(&aplicatie)`, `new()` si `ECRAN`.
 | `incarca_editarea`, `leaga_editarea`, `linii_editare_ui` | editarea de mana, cu sintaxa cat scrii |
 | `incarca_kit`, `KitAfisat`, `incarca_banda_script` | Kit SQL: cardul After si banda de deasupra listei |
 | `incarca_jurnal`, `linie_jurnal`, `linie_jurnal_vizibila`, `text_jurnal`, `LINII_JURNAL` | panoul de jurnal din bara |
-| `Sfat`, `BaraDerulare`, `Rotitor`, `EticRol`, `Marca`, `Antet`, `Zona`, `Interior`, `Sapat`, `CampText` (in `comune.slint`) | componentele comune |
+| `Sfat`, `BaraDerulare`, `Rotitor`, `EticRol`, `Antet`, `Zona`, `Interior`, `Sapat`, `CampText` (in `comune.slint`) | componentele comune |
 | globalul `Actualizare`, `PanouActualizare`, `StareActualizare`, `text_actualizare` | actualizarea: butonul din bara, panoul de instalare |
 
 **Modele, fara fereastra.**

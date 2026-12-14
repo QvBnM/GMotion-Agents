@@ -1306,150 +1306,6 @@ component RandZona inherits Rectangle {
     }
 }
 
-// Bara de stare laterala, permanenta, cu zonele aplicatiei. Inlocuieste
-// meniul de pe tot ecranul (Mihai, 2026-12-05): odata intrat, nu mai exista
-// un ecran din care sa „iesi" — zonele sunt mereu la stanga.
-//
-// Trei stari: lata (252 px, cu etichete), stransa (64 px, doar pictograme) si
-// stransa-dar-deschisa (peste continut, cu o umbra). Cu bara stransa,
-// **o apasare oriunde pe ea o deschide** — nu comuta, deschide: altfel o
-// apasare pe o pictograma alegea o zona fara ca omul sa vada ce alege
-// (gasit in macheta, 2026-12-05).
-//
-// Se strica astfel: zonele ajung sa fie o a doua lista, scrisa aici, si
-// difera de cea din `Registru`. Vin pe acelasi drum, din Rust.
-// Marca: `<g(sfera)Motion/>`. Sfera e litera „o" si vine ca imagine gata
-// facuta: desenata din elemente, s-ar plati la fiecare cadru.
-//
-// Niciun ecran n-o mai pune: capul barii laterale si intrarea deseneaza
-// marca D din Rust (`marca.rs`, `intro.rs`).
-export component Marca inherits Rectangle {
-    in property <image> sfera;
-    in property <length> marime: 64px;
-    // cat de mare e sfera fata de `marime`: 0,72 = cat o minuscula, cum e in
-    // intrare. Stransa in bara, sfera e singura si umple capul.
-    in property <float> bila: 0.72;
-    // numai sfera, fara `<`, `g`, `Motion`, `/>`: bara stransa
-    in property <bool> doar-sfera;
-    // lipita de marginea din stanga (capul barii late), nu centrata
-    in property <bool> la-stanga;
-    // marca sta pe cer (ecranul de intrare): acolo fundalul e imaginea
-    // intunecata, deci culorile vin din `Spatiu`, care nu depinde de tema.
-    // In capul barii laterale fundalul e al aplicatiei, deci `Tema` — pe
-    // paleta luminoasa „Motion" scris cu `Spatiu.text` (#eef1ff) era alb pe
-    // alb, adica lipsea (2026-12-07).
-    in property <bool> pe-cer: true;
-    property <color> c-text: root.pe-cer ? Spatiu.text : Tema.text;
-    property <color> c-tert: root.pe-cer ? Spatiu.text-tert : Tema.text-tert;
-    property <color> c-accent: root.pe-cer ? Spatiu.accent : Tema.accent;
-    // 0..1, respiratia haloului. 0 = fara halou, deci fara animatie.
-    in property <float> puls;
-    // 0..1, cat s-a asamblat marca in jurul sferei: parantezele se aprind
-    // intai, apoi „g" vine din dreapta, apoi „Motion" se ridica. Sfera nu se
-    // asambleaza aici: `sfera` e o imagine gata facuta.
-    in property <float> aparitie: 1.0;
-    property <float> p-paranteze: min(1.0, max(0.0, (root.aparitie - 0.05) / 0.35));
-    property <float> p-glifa: min(1.0, max(0.0, (root.aparitie - 0.30) / 0.45));
-    property <float> p-cuvant: min(1.0, max(0.0, (root.aparitie - 0.45) / 0.50));
-    // Marca e un dreptunghi cu un rand inauntru, nu un rand: un `if` nu se
-    // vede intr-o componenta care **mosteneste** `HorizontalLayout` (partile
-    // `<`, `g`, `Motion`, `/>` lipseau cu totul din capul barii, 2026-12-05),
-    // dar se vede intr-un `HorizontalLayout` pus ca element.
-    HorizontalLayout {
-        spacing: root.doar-sfera ? 0 : root.marime * 0.09;
-        alignment: root.la-stanga ? LayoutAlignment.start : LayoutAlignment.center;
-        if !root.doar-sfera: VerticalLayout {
-            alignment: center;
-            Text {
-                text: "<"; // text-permis: marca
-                font-family: Tema.font-mono;
-                font-size: root.marime * 0.5;
-                color: root.c-tert;
-                opacity: root.p-paranteze;
-            }
-        }
-        if !root.doar-sfera: VerticalLayout {
-            alignment: center;
-            // vine din dreapta, spre locul ei. Mutarea se face din marginea
-            // coloanei: intr-un layout, `x` si `y` sunt ale layout-ului.
-            padding-left: (1.0 - root.p-glifa) * root.marime * 0.30;
-            Text {
-                text: "g"; // text-permis: marca
-                font-family: Tema.font-mono;
-                font-size: root.marime;
-                font-weight: 800;
-                color: root.c-accent;
-                opacity: root.p-glifa;
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            // locul literei „o" e cat inaltimea unei minuscule; imaginea e mai
-            // mare decat el, fiindca sfera ocupa doar mijlocul ei (restul e
-            // transparent, pentru halou) — exact ca in macheta
-            Rectangle {
-                width: root.marime * root.bila;
-                height: self.width;
-                // Sfera e desenata prin adunare de lumina pe transparent:
-                // facuta pentru cer. Pe paleta luminoasa, aceleasi culori
-                // peste alb se spala si raman niste pete (2026-12-07). Deci
-                // acolo sfera primeste cerul ei: un disc din `Spatiu.rand`,
-                // exact sub ea. Pe cer si pe paleta intunecata fundalul e
-                // deja asa, si discul n-are ce cauta.
-                if !root.pe-cer && !Tema.intunecat: Rectangle {
-                    width: root.marime * root.bila * 1.22;
-                    height: self.width;
-                    border-radius: self.width / 2;
-                    background: Spatiu.rand;
-                    border-width: 1px;
-                    border-color: Spatiu.linie;
-                }
-                // halou care respira: aceeasi sfera, mai mare si abia
-                // vizibila, dedesubt. `puls` vine de pe ceasul animatiilor;
-                // cand e 0 (nu e pe ecran) stratul nu exista si nu costa nimic.
-                if root.puls > 0: Image {
-                    source: root.sfera;
-                    width: root.marime * root.bila * (1.972 + 0.42 * root.puls);
-                    height: self.width;
-                    image-fit: contain;
-                    opacity: 0.10 + 0.26 * root.puls;
-                }
-                Image {
-                    source: root.sfera;
-                    width: root.marime * root.bila * 1.972;
-                    height: self.width;
-                    image-fit: contain;
-                    animate width { duration: 180ms; easing: ease-out; }
-                }
-            }
-        }
-        if !root.doar-sfera: VerticalLayout {
-            alignment: center;
-            // se ridica la locul ei, din aceeasi pricina prin padding
-            padding-top: (1.0 - root.p-cuvant) * root.marime * 0.16;
-            Text {
-                text: "Motion"; // text-permis: marca
-                font-family: Tema.font-ui;
-                font-size: root.marime;
-                font-weight: 700;
-                letter-spacing: -1.6px;
-                color: root.c-text;
-                opacity: root.p-cuvant;
-            }
-        }
-        if !root.doar-sfera: VerticalLayout {
-            alignment: center;
-            Text {
-                text: "/>"; // text-permis: marca
-                font-family: Tema.font-mono;
-                font-size: root.marime * 0.5;
-                color: root.c-tert;
-                opacity: root.p-paranteze;
-            }
-        }
-    }
-}
-
 // ---- Actualizarea (etapa 35): starea vine din Rust (`gmotion_app`, care
 // verifica pe alt fir la pornire). Butonul din bara apare doar cand exista o
 // versiune noua; in „Despre" se vede mereu starea si se poate cauta de mana.
@@ -1690,6 +1546,18 @@ component PastilaNivel inherits Rectangle {
     z := TouchArea { mouse-cursor: pointer; clicked => { root.apasat(); } }
 }
 
+// Bara de stare laterala, permanenta, cu zonele aplicatiei. Inlocuieste
+// meniul de pe tot ecranul (Mihai, 2026-12-05): odata intrat, nu mai exista
+// un ecran din care sa „iesi" — zonele sunt mereu la stanga.
+//
+// Trei stari: lata (252 px, cu etichete), stransa (64 px, doar pictograme) si
+// stransa-dar-deschisa (peste continut, cu o umbra). Cu bara stransa,
+// **o apasare oriunde pe ea o deschide** — nu comuta, deschide: altfel o
+// apasare pe o pictograma alegea o zona fara ca omul sa vada ce alege
+// (gasit in macheta, 2026-12-05).
+//
+// Se strica astfel: zonele ajung sa fie o a doua lista, scrisa aici, si
+// difera de cea din `Registru`. Vin pe acelasi drum, din Rust.
 export component BaraLaterala inherits Rectangle {
     in property <[ZonaUi]> zone;
     // randurile de jos (configurare, ajutor), sub o linie
