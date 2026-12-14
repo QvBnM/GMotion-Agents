@@ -190,6 +190,30 @@ se scot.
 - **2026-12-09** „Da"-ul lui Mihai pe toate perechile (conectare, editor,
   deploy), cu abaterile anuntate. Incheiata.
 
+*Mutat din `STARE.md` pe 2026-12-14, ca atare:*
+
+**2026-12-08 — butonul „Compara" pus la loc pe conectare.** Lipsea din
+3d12861 (scos odata cu tabul Sesiuni, impreuna cu „ce lipseste", eroarea
+compararii si nota instantei); ramasese doar Ctrl+Enter. Il pazeste
+`butonul_compara_exista_si_porneste_compararea`, vazut cazand fara buton.
+Capcana: cand stergi un bloc conditionat de un tab, uita-te ce mai era in
+acelasi `if`. Redesign-ul ecranelor (lista, apoi conectarea) se face separat,
+in machete in afara repo-ului, pana spune Mihai altfel.
+
+**2026-12-08 — redesign-ul A, lista facuta.** Antetul listei are doua
+randuri ca in macheta A (file pentru stari, progres, Deploy; cautare, tipuri,
+„Filtre" cu panou, Harta, Recompara, „..."), iar bara laterala se strange
+singura in lista sub 1200 px. **Urmatorul pas:** „da"-ul lui Mihai pe
+perechile macheta / aplicatie, apoi conectarea (macheta A, fara „Deschide un
+instantaneu"), editorul (A, Ctrl P), deploy-ul (A, cu lista lunga si butonul
+Cauta). Machetele sunt artefacte in afara repo-ului; ce s-a ales e scris in
+etapa 42. Capcane: panoul „Filtre" e un strat peste ecran, nu `PopupWindow`
+(meniurile din el sunt ele insele popup-uri); ce adaugi pe randul 2 trebuie
+sa incapa la 1024 — `antetul_listei_incape_si_filtrele_se_deschid_cu_mouse_ul`
+cade altfel. Diferente ramase fata de macheta: panoul de detalii are latimea
+de dinainte (macheta: 400 px la 1366, 340 la 1024), deci la 1366 coloana
+Similar se ascunde.
+
 ## Ce a iesit altfel decat planul
 
 - **Ecranele nu se puteau desena doar dupa macheta.** Fiecare a cerut

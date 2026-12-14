@@ -201,6 +201,42 @@ pentru blocurile ramase fara pereche. Se vede din `gmotion diferente`.
 din v3.4, cu lista si editorul pe motoare diferite. Aici ambele cheama
 `gmotion_core`, deci cauza nu mai poate fi aia: cauta in `core/src/segmentare.rs`.
 
+### Capcane (mutate din `STARE.md` pe 2026-12-14, ca atare)
+
+- **Amprenta unei bife poarta si forma exacta a obiectului.** `Amprenta` are
+  acum `exacta`, comparata doar cand o au amandoua partile: sesiunile de
+  dinainte de 2026-11-24 n-au, si raman valabile. Nu compara amprente cu
+  `==`; foloseste `se_potriveste`.
+- **Un text final egal cu afisarea tintei nu intra in script.** E decizia
+  „pastreaza tinta": obiectul se pastreaza in sesiune, dar deploy-ul n-are ce
+  scrie pe el (`de_deployat_cu_tinte`). Un test care numara pasi dupa ce a pus
+  texte finale egale cu tinta va numara mai putin.
+- **Oprirea deploy-ului intre obiecte nu trece de marginea fisierului.**
+  Scripturile impartite o spun in antet si cer `sqlcmd -b`. Pana la proba lui
+  Mihai, nu promite altceva in interfata.
+- **Un bloc se scrie doar prin `gmotion_core::aplica_blocuri`.** Editorul
+  intreaba plasarea prin `plasari_aliniere`, pe aceleasi blocuri; `compune`
+  pune blocul la pozitia din diff, fara plasare. Un al treilea drum ar face
+  ecranul sa promita alt loc decat cel in care scrie (bug-ul din etapa 21:
+  blocul mutat iesea dublat). Si `uneste_cursor` trebuie dat la fel peste tot.
+- **Plasarea are doua surse, cu precedenta clara.** Cand diff-ul a imperecheat
+  deja blocul (rand `modificat`), aia e plasarea; `core::plasare` raspunde doar
+  pentru blocurile fara pereche. Vezi `modul::plasari_obiect`. Daca inversezi
+  precedenta, „Aplica" scrie in alt loc decat arata ecranul.
+- **Un text final egal cu textul bazei NU e lipsa de editare**, e decizia
+  „pastreaza tinta" (modul ghidat, „din tinta" la tot). De-aia `Editari::pune`
+  nu-l mai sterge; doar „Reset" sterge decizia. Daca il stergi iar, deploy-ul
+  scrie toata sursa peste ce a ales omul sa pastreze (F-A5).
+- **Liniile scrise de GMotion in scripturi au `\r\n`, codul obiectului nu se
+  atinge.** `crlf()` nu se cheama niciodata pe un text care contine `o.cod`
+  (F-D2 si C5 sunt aceeasi regula din doua parti).
+- **Directorul de deploy are acum si subdirectorul `revenire/`.** Un test sau
+  un script care ia „primul fisier" sau numara intrarile din director
+  greseste. Revenirea sta separat tocmai ca `*.sql` din director sa nu o
+  includa.
+- **Garda de deploy primeste obiecte recitite.** Data cu cele de la comparare,
+  compara un lucru cu el insusi si trece mereu.
+
 ## Testare
 
 ```

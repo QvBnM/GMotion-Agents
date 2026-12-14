@@ -111,6 +111,65 @@ Fereastra (Mihai, 2026-12-06: „da", pe pasii din
 - **2026-12-06** Inchisa la cererea lui Mihai, cu „da"-ul pe capturi inca
   de dat, ca sa inceapa modulul `upgrade` (etapa 37).
 
+*Mutat din `STARE.md` pe 2026-12-14, ca atare:*
+
+**2026-12-06, etapa 36 — analiza scriptului de deploy, criterii bifate, asteapta revenirea lui Mihai.** `cli` e
+facut: `gmotion analizeaza-script --script X.sql --baza B` (server sau
+`--sursa instantaneu.json`, `--json`). Pentru fiecare obiect atins de
+script: comenzile (`DROP + CREATE`), linia, starea (nou / identic /
+modificat cu scor / de sters / stergere fara efect / necomparat) si
+comenzile care ar cadea.
+
+Acoperirea: corpus de 26 de scripturi in formele din practica, toate trec
+(`rust/module/diff-obiecte/tests/date/scripturi/`, un `.sql` + un rand in
+`asteptat.json` pe caz), plus 26 de cazuri facute sa-l pacaleasca
+(`scripturi-grele/`). Stres: fuzz 1M fara panica, 5k proceduri contra 30k
+obiecte in 1,5 s. `ALTER TABLE` e citit si verificat pe coloanele din baza. Neacoperit
+inca: continutul fisierelor `:r`, structura completa a tabelelor.
+
+**Capcana:** un caz nou in `scripturi*/` cere randul lui in `asteptat.json`
+(testul cade altfel) si octetii neatinsi (`.gitattributes` `-text`).
+
+**Ce astept de la tine (Mihai):** pe un server real, cu scriptul tau:
+
+```
+gmotion analizeaza-script --server SRV --utilizator U --script uspD406_ComputeData_AssetData.sql --baza BAZA
+```
+
+Imi trebuie iesirea. Daca scrie „modificat" la o procedura despre care stii
+ca e identica, trimite si `gmotion instantaneu --baze BAZA -o b.json`: asa
+devine test.
+
+**Fereastra Kit SQL e facuta** (zona „Kit SQL pe baza", in Lucru): Before =
+o baza de pe conexiunea de la Conexiuni, After = scriptul (tras, „Alege
+fisier .sql" sau „Lipeste textul"), amprenta pe loc, „Compara N obiecte" pe
+acelasi fir ca o comparare obisnuita, lista cu banda „Din script" deasupra
+(comenzi care ar cadea, tabele, date, drepturi), deploy oprit. Bara
+laterala apare acum si in capturile editorului, deploy-ului si detaliilor.
+
+**Etapa 36 are toate criteriile bifate, „da"-ul pe captura delegat**
+(Mihai, 2026-12-06: revine ulterior). Ramane ACTIVA pana atunci (poarta cere
+exact o etapa activa). La revenire: „da" sau ce nu seamana
+pe perechile `cercetare/machete/etapa-36/pas2-kit-gol.png` /
+`capturi/kit-gol.png` si `pas5-script-incarcat.png` /
+`capturi/kit-script-incarcat.png` (lista: `capturi/kit-lista-cu-banda.png`).
+Diferente stiute: cardurile au inaltimea celor de pe Conexiuni, zona Kit e
+in „Lucru". Apoi o proba reala: `unelte\porneste.bat`, zona Kit SQL, o baza
+si scriptul tau, Compara; imi trebuie captura listei si ce scrie in banda.
+
+**Urmatorul pas concret:** la revenirea lui Mihai, incheierea etapei 36
+(daca perechile seamana) sau reparatiile cerute; apoi o etapa noua. Ramas pe dinafara (etapa noua, de cerut): citirea din baza doar a
+obiectelor din amprenta (acum se citeste toata baza si se compara doar ce e
+in script; pe 12.000 de obiecte dureaza cat o comparare obisnuita).
+
+**Capcana:** sesiunea Kit are cheia `server = "<identitate> · <script>"`,
+ca sa nu suprascrie revizuirea compararii obisnuite pe aceeasi baza.
+
+**Ramase din etapa 35 (inchisa fara proba):** clicul real pe butonul de
+actualizare din bara, descarcarea si repornirea pe Windows; „da"-ul pe
+`cercetare/machete/zone/aplicatie/bara-lata-actualizare-1440x900.png`
+(si `-stransa-`, `-luminos`). Detaliile, mai jos.
+
 ## Ce a iesit altfel decat planul
 
 - Planul era `cli` si atat; etapa a crescut cu fereastra, fiindca Mihai a

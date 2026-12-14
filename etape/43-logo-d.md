@@ -85,6 +85,56 @@ barii. Machetele: `cercetare/machete/logo-d/` (README-ul are masurile).
   in bara). Incheiata. Ramane de vazut intro-ul viu pe Windows (curgerea la
   ~26 ms/cadru); nu era criteriu, e in `STARE.md`.
 
+*Mutat din `STARE.md` pe 2026-12-14, ca atare:*
+
+**2026-12-08 — logo-ul D (etapa 43).** Mihai a ales logo-ul D dupa o zi de
+machete: `cercetare/machete/logo-d/` (intro-ul si capul barii, cu masurile in
+README). Ordinea: (1) capul barii — dala bleumarin cu nucleul viu si
+`g◉Motion`, doar nucleul cand bara e stransa, aceeasi dala in ambele teme,
+nucleul se misca **doar la hover**; (2) intro-ul D, terminat cu implozia si
+iesirea logo-ului in cadranul barii, ecranul aplicatiei fara tranzitie.
+Desenul nucleului si al sferei noi: `fereastra::marca`, un singur motor
+pentru bara si intro. Nucleul tine si indicatorul de conexiune (jumatatea
+neconectata isi pierde culoarea), ca sfera veche.
+**Facut: pasul 1 (capul barii).** Urmeaza „da"-ul lui Mihai pe perechea
+macheta / aplicatie (`unelte` nu le pune automat: `captura_intrare` scrie
+`bara-lata.png` si `bara-stransa.png`), apoi pasul 2, intro-ul. Capcana:
+cu bara stransa, zona care o deschide acopera dala, deci hover-ul se citeste
+prin ea (`peste` in `BaraLaterala`); o zona noua pusa deasupra il rupe.
+
+**2026-12-10 — etapa 43 (logo-ul D) INCHEIATA**, cu „da"-ul lui Mihai pe
+toate perechile. Etapa 41 (lista din review) e din nou ACTIVA, de unde
+ramasese. **Astept de la Mihai:** proba pe Windows din etapa 41 (prima
+apasare pe Compara, bara de titlu, masuratoarea) si, in aceeasi pornire, o
+privire pe intro-ul viu (`unelte\porneste.bat`): curge, se sare cu o tasta,
+logo-ul intra in bara fara salt? **Urmatorul pas:** criteriile ramase din
+etapa 41, dupa raspuns.
+**Release-ul „nu se poate deschide" (Mihai, 2026-12-10), rezolvat:**
+fereastra de eroare noua a aratat `RefCell already borrowed`: o fereastra
+repusa sub 1200 px declansa `ingustare-schimbata` din `show`, cat
+`deseneaza` tinea starea. Pe Linux/X11 latimea vine dupa `show`, deci aici
+nu se vede. **Capcana:** un callback chemat dintr-un `changed width` /
+`changed height` nu ia starea pe loc (`pe_stare!`), ci pe bataia urmatoare
+(`Timer::single_shot(ZERO)`), ca `latime-nume-schimbata`.
+Capcane intro: capturile lui se fac cu `captura_intrare ... --t 1.0,13.4`
+(timpi de la pornire, cu `DL` inclus); macheta se randeaza in Chromium
+setand `#tl` in `cercetare/machete/logo-d/intro.html`. Costul e ~26
+ms/cadru la 1920x1080 software: daca pe Windows sacadeaza, de acolo se
+incepe (fondul se face o data, restul pe fiecare cadru).
+`cer::{sfera, panglici, stea, sfera_asamblare}` au ramas fara folosire in
+aplicatie (erau intro-ul vechi); se pot scoate intr-un commit separat.
+Capcanele redesign-ului, valabile mai departe:
+Deploy: scriptul si numele fisierelor de pe ecran vin din acelasi cod ca
+scrierea (`diff-obiecte::deploy::{text_pas, nume_fisiere, problema}`); o
+problema pe un pas stinge butonul. Capturile deploy-ului: `captura_deploy
+... --cate N --ales K --filtru F --deschis`, BAZA poate fi `A,B`; pentru
+planul lung trebuie un instantaneu cu >= 12 obiecte deployabile (cel de
+previzualizare are prea putine).
+Capcane: in conectare bara de jos are inaltime explicita (fara ea listele
+lungi o impingeau afara din ecran); in editor Ctrl P cauta obiectul, iar
+diferenta anterioara e pe Ctrl Shift N; perechile conectarii se fac cu
+`captura_conectare --scara K` la latimea ecranului fara bara laterala.
+
 ## Ce a iesit altfel decat planul
 
 - **Intro-ul nu s-a facut in Slint, ci in Rust, cadru cu cadru.** Planul

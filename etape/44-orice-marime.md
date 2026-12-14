@@ -55,4 +55,18 @@ nu se mareste nimic, nu e design nou.
   cedeaza butonului. La 1440x900 capturile sunt identice pixel cu pixel cu
   cele de la 72d14af (lista, detalii, editor, deploy, kit, bara, in curand).
 
+*Mutat din `STARE.md` pe 2026-12-14, ca atare:*
+
+**2026-12-10 — etapa 44 (orice marime de fereastra).** Toate ecranele se
+aseaza de la 900x560 la 2560x1440; foaia e in `cercetare/machete/marimi/`
+si se reface cu `unelte/capturi-marimi.sh <director>`. **Astept de la
+Mihai:** „da" pe foaie si o proba pe Windows: fereastra trasa de la minim la
+ecran plin, pe Conexiuni, Lista cu detalii si Deploy. **Urmatorul pas:**
+dupa „da", etapa 44 se inchide si se reia 41.
+**Capcane:** pragul barii e `EcranAplicatie::prag_bara_lata()` (Rust) dat
+ferestrei in `prag-ingust`; un ecran nou isi spune `latime_buna()`. Nu se
+foloseste `min-width` raportat de Slint (Lista spunea 760, iesea la 836).
+Capturile care arata bara trebuie sa aplice aceeasi regula
+(`bara_stransa(w < prag_bara_lata())`), altfel foaia minte.
+
 ## Ce a iesit altfel decat planul

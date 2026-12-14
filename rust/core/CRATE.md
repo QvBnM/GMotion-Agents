@@ -308,6 +308,54 @@ texte in romana sau engleza, dupa comutatorul din fereastra.
 | Segmentarea unui obiect mare dureaza secunde | o instructiune care nu se termina niciodata: `StareInstructiune`, plafonul `MAX_LINII_INSTRUCTIUNE` | `src/segmentare.rs` |
 | „Difera in" spune „comentarii" pe un obiect cu hash identic | `amprenta_comentarii`; e intentionat, vezi invarianta 1d | `src/normalizare.rs` |
 
+### Capcane (mutate din `STARE.md` pe 2026-12-14, ca atare)
+
+- **`BEGIN` si `END` au blocuri proprii (din 2026-11-21).** Un test sau o
+  asteptare care lipeste `BEGIN` de antet sau `END` de ultima instructiune e
+  scris pe segmentarea veche. Exceptia: `BEGIN`-ul care e corpul unui `IF` /
+  `WHILE` / `ELSE` ramane cu acesta (`asteapta_corp`). Divergenta fata de
+  v3.4 e listata in trei locuri: `DIVERGENTE_DELIBERATE`
+  (`conformitate.rs`), `SEGMENTARE_DIFERITA` (`plasare.rs`) si
+  `testsimilitudine.asteptari.json`.
+- **Imperecherea blocurilor se decide intr-un singur loc:** `plan_blocuri` din
+  `core/src/diff.rs`. Si `diff_aliniat`, si `rezumat_rapid` citesc de acolo.
+  Daca numeri diferentele altundeva, lista si editorul redevin doua pareri
+  (F-M4).
+- **`RandAliniat` are cate o pozitie in bloc pe fiecare parte.** Liniile nu mai
+  sunt imperecheate pe index, deci un singur `linie_in_bloc` ar fi gresit pe
+  una din parti.
+- **Fixture-ul de plasare se regenereaza ruland pagina v3.4**, nu extragand
+  cod: `unelte/regenereaza-fixture-plasare.sh` (cere `node` si `playwright`;
+  regenerarea e numai de acolo, explicit, cu motivul in `JURNAL.md`: poarta
+  n-are niciun pas de plasare, si fixture-ul nu se atinge la rulare).
+- **Garda de cost (`core/tests/cost.rs`) e pe numarul de pasi, nu pe timp.**
+  Daca o schimbi in masuratoare de timp, devine instabila pe o masina
+  incarcata, si prima oara cand cade nimeni n-o sa o creada.
+- **Nu mai exista al doilea lexer in `segmentare`.** Linia curatata vine din
+  `lexer::segmente`. Daca scrii acolo inca o scanare de caractere, intorci
+  P3: `[Case]` inghite tot obiectul.
+- **Textul de afisare e si textul care pleaca in baza.** `pregateste_afisare`
+  da si ce vede editorul, si ce trimite „Aplica toate". De-aia nu mai atinge
+  interiorul sirurilor (C5): granitele vin din `lexer::segmente`. O regula
+  noua pe text acolo schimba datele produse de proceduri in PROD.
+- **Paritatea cu v3.4 nu mai e totala, deliberat.** Normalizarea nu mai atinge
+  string-urile, „identic" nu mai foloseste scorul, criptatele au categorie
+  proprie, iar de la auditul QA acelasi cod cu alt `QUOTED_IDENTIFIER` nu mai
+  e „identic" (C6). Orice diferenta noua fata de v3.4 intra in `*.asteptari.json` cu
+  motivul ei — niciodata „ca sa treaca poarta". Divergentele fata de JS stau
+  in `DIVERGENTE_DELIBERATE` din `core/tests/conformitate.rs`.
+- **Granitele cod / string / comentariu se decid intr-un singur loc:**
+  `core/src/lexer.rs`. O regula noua pe text (in motor sau in deploy) care nu
+  trece prin el reintroduce clasa de bug-uri reparata la etapa 7.
+- **Versiunea Rust NU e identica cu `mostenire/motor.py`, si asta e corect.**
+  Diferentele sunt corecturi de bug — portul urmeaza semantica motorului JS.
+  Nu „repara" Rust-ul ca sa semene cu `motor.py`.
+- **`referinta/corpus_bench.json` nu e in git.** Daca `cargo run --example bench`
+  se plange, ruleaza `python3 -I referinta/genereaza_corpus.py`.
+- **Un fuzz care trece nu e un fuzz care functioneaza.** Cand adaugi un test de
+  invariante, strica deliberat codul si uita-te daca il prinde. Prima versiune a
+  fuzz-ului de segmentare trecea si cu urmarirea literalelor scoasa complet.
+
 ## Testare
 
 ```

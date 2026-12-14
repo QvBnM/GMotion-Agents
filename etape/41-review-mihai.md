@@ -155,6 +155,63 @@ Grupate ca in plan: bug-uri blocante, UX, diagnostic, vizual, performanta.
   perechile; „editabil" in movul GitHub. Asteapta „da"-ul lui Mihai pe
   capturile din aplicatie.
 
+*Mutat din `STARE.md` pe 2026-12-14, ca atare:*
+
+**2026-12-07, dupa review** — trei lucruri cerute de Mihai pe langa
+scoaterea Upgrade CORE: zona „Comparare obiecte" fara conexiune arata acum
+ce se face intai (si butonul spre Conexiuni), in editor clicul in afara
+chenarelor iese din „alege unde merge blocul" iar indiciul s-a mutat sus, si
+panoul de jurnal prinde tot ce ruleaza in fundal (fiecare lucru pe fir cu
+durata lui, fiecare interogare catre server). **De aici incolo, un bug
+raportat vine cu jurnalul copiat din panou.**
+
+**2026-12-07, etapa 41 — review-ul lui Mihai.** Facut si impins: paleta
+luminoasa proprie, marca lizibila pe fond deschis, intrarea care sta cel
+putin 1,1 s, jurnalul ca sertar in bara (cu filtru, copiere si export),
+compararea offline ca ecran al ei, sesiunile stivuite in bara (clic = reia
+sesiunea, creion = redenumeste, cruce = uita), bara laterala care se strange
+singura in Editor si Deploy, bara de titlu proprie si culorile din `.slint`
+mutate in paleta (cu verificare in poarta).
+
+Seara, dupa ce Mihai a vazut sesiunile in bara, s-au mutat inca o data:
+**zona de sesiuni** e acum o sub-categorie a conexiunilor, cu ecranul ei
+(toate sesiunile, cu reluare / redenumire / uitare); in bara raman stivuite
+doar compararile offline, sub zona lor; compararea de obiecte nu mai arata
+sesiuni, randul ei duce la compararea pornita acum. Tot atunci:
+**actualizarea arata ce face** — un panou peste tot, cu fisierul de acum si
+bara de progres, cat se descarca si se inlocuiesc exe-urile.
+
+Tarziu, din jurnalul copiat din aplicatie: **butonul de latime al barii nu
+strangea bara**. Nu `Meniu` era de vina, ci desenul — memoria redesenarii era
+un `Cell` captat in inchidere, iar `deseneaza` se cloneaza la fiecare legare de
+callback, deci se copia: fiecare redesenare parea o schimbare de ecran si
+regula lateste bara inapoi. Acum toate memoriile desenului trec prin
+`gmotion_app::memorie::Memorie`, al carui `Clone` imparte celula (test:
+`clona_imparte_aceeasi_memorie`). Probat si pe binarul real, condus pe X.
+
+**Ce astept de la Mihai, ca sa se poata inchide etapa:**
+
+1. **Bara de titlu, pe Windows.** Tragerea de bara, dublu-clicul care
+   mareste, dezlipirea cand tragi o fereastra marita, snap-ul la margini si
+   redimensionarea din cele opt margini. Nimic din astea nu se poate proba
+   pe Linux fara manager de ferestre; daca ceva nu merge, scrie care din ele.
+2. **Primul clic pe „Compara".** Nu s-a reprodus aici. Daca mai apare, uita-te
+   in panoul de jurnal: o divergenta intre ecranul cerut si cel aratat se
+   repara singura in 120 ms si lasa o linie de atentie cu ora. Linia aia imi
+   spune unde sa caut.
+3. **Cadrele, pe baza reala** (`unelte\porneste.bat --fps`, apoi iar cu
+   `--gpu`): `peste_16_7` la derularea listei si la clicul din editor. Aici,
+   pe 12.000 de obiecte, derularea sta sub 16 ms, dar desenarea **software** a
+   ecranului plin la 1920x1080 tine singura 17-25 ms, deci clicul din editor
+   trece de prag. Cifra ta decide daca mai e de lucru sau doar de pornit pe
+   placa video.
+
+**2026-12-07, noaptea — tema GitHub.** `INTUNECAT` si `LUMINOS` sunt acum
+GitHub Dark / Light, cu abaterile notate in `JURNAL.md`. Asteapta „da"-ul lui
+Mihai pe capturi. Capcana: accentul e albastru, dar sfera din marca si
+`SPATIU` (meniul pe cer) au ramas chihlimbar / turcoaz — daca se vrea si ele
+in GitHub, e o decizie separata.
+
 ## Ce a iesit altfel decat planul
 
 - **Primul clic pe "Compara" nu s-a reprodus.** Nici din teste, nici

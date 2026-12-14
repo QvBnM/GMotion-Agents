@@ -318,6 +318,491 @@ Decizia si limitele: `JURNAL.md`, 2026-11-28. Machetele:
      `deschide_id` o refuza ca pe ajutor. Macheta o deseneaza ca ecran
      propriu — diferenta de cerut lui Mihai inainte de bifa.
 
+*Mutat din `STARE.md` pe 2026-12-14, ca atare:*
+
+**Etapa 34 (inchisa 2026-12-05), ce era aici inainte** — intrebarile 2-3 de
+mai jos raman deschise pentru Mihai:
+
+
+**„Da"-ul lui Mihai pe perechile captura-macheta.** E singurul lucru care mai
+tine etapa 34 deschisa. Capturile din aplicatie sunt in
+`cercetare/machete/zone/aplicatie/`, la 1440x900, cu tabelul perechilor si
+cele trei diferente fata de macheta in README-ul de acolo.
+
+Meniul de pe tot ecranul nu mai exista. Navigarea e o bara laterala
+permanenta cu zone (lata 252 px / stransa 64 px / deschisa peste continut),
+pusa o singura data in shell (`rust/fereastra/build_shell.rs`); marca si
+sfera-indicator de conexiune stau in capul ei, tema si limba in josul ei.
+Ecranele de lucru n-au antet propriu.
+
+**Ce astept de la tine:**
+
+1. perechile captura-macheta, una cate una: „da" sau ce difera;
+2. **compararea offline** — macheta o deseneaza ca ecran al ei, in aplicatie
+   e un panou peste conectare. Ramane asa, sau o facem ecran?
+3. intrarea in trei timpi: e ce voiai? (pe 2026-12-04 spuneai ca „nu face ce
+   trebuie", dar nu stiam ce anume).
+
+**Pasul 5 e intreg:** text lipit, fisier `.sql` (si UTF-16 cu BOM, cum
+salveaza SSMS) si instantaneu `.json`, din fereastra si din `cli`
+(`gmotion compara-texte --before A.sql --after B.sql`, cu `--detalii` si
+`--json`). Citirea fisierului sta in `platforma::fisiere`, ca amandoua
+drumurile sa citeasca la fel. Fiecare parte are
+doua surse langa eticheta ei: „Fisier .sql" si „Instantaneu .json" (din
+instantaneu se alege un obiect dintr-o lista). In `cli`:
+`--before fisier.json --before-obiect BAZA:schema.nume`.
+
+**De probat pe Windows** (nu se poate aici, container fara ecran):
+tragerea unui fisier peste fereastra. Comanda:
+
+```
+unelte\porneste.bat
+```
+
+Deschide „Comparare offline" din bara, trage un `.sql` peste jumatatea
+stanga, apoi un `.json` peste jumatatea dreapta. Astept: primul intra ca
+text in Before, al doilea deschide lista de obiecte si cel ales intra in
+After. Daca nu se intampla nimic la tragere, spune-mi — atunci winit nu
+trimite evenimentul si se scoate butonul din planuri.
+
+**Capcana activa (platita azi):** in Slint, **un `if` nu se vede intr-o
+componenta care mosteneste un layout** (`inherits HorizontalLayout`). Nicio
+eroare, nicio avertizare: copiii conditionati pur si simplu lipsesc. `Marca`
+desena doar sfera din acest motiv. Componenta se face `Rectangle` cu layout
+inauntru.
+
+**A doua capcana:** ce arata bine in macheta cade peste alt fundal in
+aplicatie. Panglicile, calculate cu aceleasi formule, erau aproape invizibile
+peste cerul cu stele (macheta le deseneaza pe fond curat). Te uiti la
+captura, nu la cod.
+
+### Meniul de pe tot ecranul (anulat 2026-12-05)
+
+**2026-12-04, seara, etapa 34 — meniul s-a facut mic, iar categoriile au
+ramas la indemana.** Macheta cu previzualizare (`cercetare/machete/
+meniu-previzualizare/`) **e abandonata**; decizia noua e in `JURNAL.md`.
+
+Meniul e acum o singura coloana ingusta pe mijloc (330-430 px): marca sus cu
+animatia ei, tagline mono dedesubt, apoi categoriile. Aspectul e de unealta,
+nu de pagina (Mihai: „sa aduca mai mult a zona de IT, ERP, SQL"): colturi de
+3 px, dunga de accent in stanga randului ales ca in jgheabul unui editor,
+titluri si insigne in mono, descrierea scrisa ca un comentariu `--`, antet de
+panou `MODULE ──── [4]`. Clicul pe rand **alege**; deschide doar butonul
+„Deschide" sau Enter pe randul ales — trecerea cu mouse-ul nu mai porneste
+nimic. Previzualizarea, PNG-ul randat si `unelte/previzualizare-meniu.sh` au
+fost sterse.
+
+Pe ecranele de lucru e o **bara laterala** ingusta cu aceleasi categorii (ca
+in Opera), cu marca sus care duce inapoi in meniu. E pusa **o singura data, in
+shell** (`rust/fereastra/build_shell.rs`), care si ingusteaza ecranele cu
+`bara-lat` si o ascunde pe meniu si pe „in curand"
+(`ULTIMUL_ECRAN_DE_LUCRU`). `BaraLaterala` e in `comune.slint`, langa
+`CategorieMeniuUi`, mutata acolo fiindca o folosesc si meniul si bara.
+
+**Animatiile ambientale sunt in meniu** (cerute de Mihai pe 2026-12-04):
+praful care deriva (un tur in 150 s), haloul sferei care respira (5,2 s),
+steaua cazatoare (o traversare la 17 s, prin banda marcii), si randurile
+listei care se aprind pe rand cand se iese din intrare. **Toate exista numai
+cat meniul e pe ecran**: ecranul are `in property <bool> activ`, legat de
+generatorul shell-ului, fiindca o legatura la `animation-tick()` cere cadre
+continuu, pe orice ecran. Regula, pentru orice animatie continua de aici
+inainte: sub `activ`, altfel aplicatia deseneaza non-stop si pe RDP.
+
+Se probeaza cu `cargo run --release -p gmotion-app --example captura_meniu --
+<dir> --film 10`: cate un cadru la 500 ms. O captura singura nu spune nimic
+despre o animatie. Steaua are perioada ca proprietate (`stea-la`), fiindca
+filmul scurt o rateaza la 17 s.
+
+**Urmatorul pas concret:** „da"-ul lui Mihai pe meniul mic si pe bara
+laterala (capturi noi, la 1440x900 si 1024x768). Apoi: marca unica si in
+antetul ecranelor de lucru (acolo e inca `g.motion`), cu culorile din tema.
+
+**Ce astept de la tine:** parerea pe meniul mic si pe bara laterala, si pe
+intrare: Mihai spune ca „nu face ce trebuie" si ca nu-i prea place, dar nu
+stiu inca ce anume sa schimb la ea.
+
+**Capcana, platita o data azi:** sesiunea a pornit pe `claude/clever-cerf-hjk2qh`,
+cu trei commit-uri in urma, si am lucrat o vreme dupa o macheta veche a
+ecranului de comparare. Pasul 0 din `CLAUDE.md` (`unelte/ultima-versiune.sh`)
+exista exact pentru asta.
+
+---
+
+
+**2026-11-28, etapa 34 — tema spatiala. Codul e gata; ramane „da"-ul tau.**
+Etapa 33 s-a inchis (cele doua probe de Windows raman mai jos, nebifate), si
+34 e acum ACTIVA. Mihai a
+aprobat: pornirea si meniul pe tema spatiala (cer cu praf stelar, sfera
+hexagonala taiata in diagonala pe post de litera „o"), iar de la conectare
+incolo materialul sculptat de azi. Machetele si prototipul rulabil sunt in
+`cercetare/machete/tema-spatiala/`; decizia, cu alternativele cantarite, in
+`JURNAL.md` la 2026-11-28; criteriile, in `etape/34-tema-spatiala.md`.
+
+**Primul pas al etapei e o masuratoare, nu cod de desen:** `masura_ui` da
+costul pe cadru al cerului in trei variante (imagine coapta statica, imagine
+coapta cu deriva, desenat integral), si cifra decide varianta. Al doilea
+lucru nedecis e sfera: cadre pregenerate (ieftin, fara mouse) sau
+rasterizare in Rust intr-un `SharedPixelBuffer` (cu mouse, dependinta noua).
+
+**Ce exista acum in aplicatie** (`cargo run -p gmotion-app`, sau
+`unelte/porneste.sh`):
+
+- aplicatia porneste cu **intrarea**: marca mare in mijloc, bara cu pasii
+  adevarati de pornire si durata fiecaruia (masurati, nu inventati). Orice
+  tasta sau clic sare peste. La final, aceeasi marca se muta spre dreapta si
+  apare **meniul**: patru directii stanga, marca pe cer dreapta. `1`-`4` si sagetile aleg, Enter deschide, Esc inchide.
+- „Comparare obiecte" duce in conectare, ca pana acum. Celelalte trei isi
+  deschid **ecranul lor** „in curand", cu explicatia a ce vor face; Esc sau
+  butonul „Meniu" intorc.
+- `gmotion-ui --fara-meniu` porneste direct in conectare.
+- cerul si sfera se deseneaza in pixeli in `fereastra::cer`, o data per
+  marime de fereastra. Capturile: `cargo run --release -p gmotion-app
+  --example captura_meniu -- <director>`.
+- meniul **nu asculta de comutatorul de tema** (ar fi alb pe alb pe cer);
+  de la conectare incolo, comutatorul face ce facea.
+
+**Masurat** (`--example masura_cer`, 1920x1080, randare software): cerul ca
+imagine costa +2,7 ms pe cadru fata de un fond plin, si doar cand se schimba
+ceva pe ecran. Cifrele intregi sunt in `JURNAL.md`.
+
+**Urmatorul pas concret: „da"-ul lui Mihai pe capturi.** E singurul criteriu
+nebifat al etapei 34. Capturile aplicatiei sunt in
+`cercetare/machete/tema-spatiala/aplicatie-*.png` (intrare, meniu, „in
+curand", si meniul cu tema pe luminos), la 1440x900, langa machetele HTML la
+aceeasi rezolutie. Daca ceva nu seamana cu macheta, se spune inainte, nu se
+explica dupa.
+
+Dupa bifa, ce urmeaza din foaia de idei (`schite-sfera.html`): sfera din
+antetul ecranelor de lucru, cu fisura legata de cate obiecte difera.
+
+**2026-11-27, aspectul, in continuare valabil pe ecranele de lucru.** Fara
+fundal decorativ acolo. Stilul e „sculptat": tot ecranul e un singur
+material, iar zonele de continut sunt sapate in el, cu umbra interioara egala
+pe toate laturile (`Zona` / `Card` in `comune.slint`). De la Mihai: „da" pe
+capturi in aplicatia lui. Materialul vechi cu unde ramane in
+`cercetare/fundal-unde/`; ecranul de pornire se face acum din macheta
+spatiala, nu din el.
+
+**2026-11-25, etapa 33 — de probat de Mihai pe Windows**
+(`unelte\porneste.bat --fps`, baza reala de ~12.000):
+
+1. Deschide un obiect. In Object Explorer (stanga) da un clic pe alt obiect:
+   randul se alege, nu se deschide; apar „Deschide" si „+ Tab nou". „+ Tab
+   nou" il deschide in tab nou, iar tabul de dinainte ramane. Dublu clic =
+   tab nou. Acelasi obiect inca o data: se activeaza tabul lui, nu apare al
+   doilea.
+2. In lista: „+" langa „Deschide" pe fiecare rand (pe ecrane inguste doar
+   „+ Tab nou" din panou). Inchide aplicatia si reporneste: taburile, ordinea
+   lor si tabul activ revin.
+3. Side-by-side: deruleaza la mijloc, transpune un bloc (sageata), Aplica,
+   Ctrl+Z, trage un bloc: vederea nu mai sare in capul paginii.
+4. Lasa aplicatia 30 s fara sa atingi nimic (fara focus in vreun camp de
+   text): in jurnal nu trebuie sa apara nicio linie `gmotion::cadre`. Cand
+   lucrezi, linia spune `cadre`, `p99_ms`, `peste_16_7`, `cel_mai_lung_ms`.
+   Trimite-mi jurnalul: cifrele `peste_16_7` la clic in Object Explorer, pe
+   taburi si la Ctrl+W decid daca mai e nevoie de lucru pe desenarea
+   editorului.
+5. „Cauta servere": 15 servere intr-o lista de 5 randuri, cu derulare;
+   scrie in camp si lista se filtreaza.
+6. Compara de doua ori la rand: daca a doua citire revine la ~9 / ~6 s,
+   incetinirea era cache-ul serverului (codul de citire n-a mai fost atins).
+7. A2: mutarea intre monitoare, fara inghetare.
+8. Cadrele, cu placa video: acelasi flux (deschidere, clicuri in Object
+   Explorer, taburi, inchiderea ultimului tab) o data cu
+   `unelte\porneste.bat --fps` si o data cu `unelte\porneste.bat --fps --gpu`.
+   In jurnal: `desenez pe placa video` (sau `placa video nu porneste`), si
+   `peste_16_7` pe fiecare. Trimite-mi ambele jurnale: ele decid daca `--gpu`
+   devine implicit.
+
+
+**2026-11-25, etapa 32 — de probat de Mihai pe Windows** (`unelte\porneste.bat`,
+pe baza reala de ~12.000 de obiecte; cu monitorul de cadre:
+`unelte\porneste.bat --fps`):
+
+1. Conectare: panourile se cheama **Before** / **After**; hover pe titlu
+   spune care e starea de dinainte si care cea de dupa. La fel pe eticheta
+   din antet (lista, editor, deploy) si pe capetele panourilor din editor.
+2. Compara → lista: Modificate, Similar crescator; **panoul de detalii e
+   deschis** pe primul obiect si ramane deschis (clic pe alt rand il muta).
+   Clic pe bifa „Revizuit" sau pe cercul „Deploy" din lista: doar selecteaza
+   randul. „Reset filter" (dupa ce schimbi filtre) readuce Modificate /
+   Similar crescator, cu numarul actualizat.
+3. Impactul: cerc verde / triunghi chihlimbar / octogon rosu; hover pe capul
+   coloanelor Impact, Revizuit, Deploy = legenda. Meniul „Any operation" are
+   toate optiunile in cadru.
+4. Panoul: codul are restul inaltimii; „Used by" / „Uses" sunt file, lista
+   aleasa intreaga (cinci randuri, bara de derulare, nume rupte, nu taiate).
+5. Editor: „Wrap lines ✓" de la inceput; „editable" → textul e la fel de
+   clar ca la vizualizare (fara dublura); „Actions → Check on the server" pe
+   un text gresit: eroarea, linia si mesajul intr-o banda **sub** cod, care
+   nu acopera nimic; jurnalul scrie `cod_valid=false` cu eroarea.
+6. Trage un bloc din Before intr-un loc ales de tine: banda chihlimbar spune
+   ca e pus altundeva si ca Ctrl+Z il ia inapoi. Bara groasa din stanga =
+   diferenta curenta (hover), nu mai e rosie pe liniile identice.
+7. × (mesaje, taburi, planul de deploy): hover = fundal, apasat = mai inchis.
+8. Derulare rapida pe lista si in editor cu `--fps`: cifra din monitor
+   (cadre/s, cel mai lung cadru). In jurnal, cautam `redesenare lenta` si
+   `comanda lenta`: nu trebuie sa apara. Bifa „Revizuit" de 20 de ori
+   repede: o singura linie `sesiune salvata`, dupa ~1 s. Trimite-mi
+   fisierul de jurnal (Ajutor → Despre arata calea).
+9. A2 din etapa 31, neschimbat: mutarea intre monitoare, fara inghetare.
+
+**2026-11-25, etapa 31 — de probat de Mihai pe Windows** (`unelte\porneste.bat`):
+
+1. Porneste: fereastra apare pe monitorul cu cursorul, centrata, intreaga.
+   Inchide-o pe al doilea monitor si reporneste: trebuie sa revina acolo.
+2. Muta fereastra intre monitoare (cu mariri diferite) de 10 ori, si pe
+   conectare, si pe lista, si in editor: nu ingheata. Daca ingheata, in
+   jurnal trebuie sa apara `interfata nu raspunde ... dupa=...`: trimite-mi
+   fisierul.
+3. Conectare: lupa (fara suprapunere, puncte care pulseaza cat cauta),
+   „Adu bazele de date" pe ambele parti, bara de derulare vizibila, eticheta
+   cu baza aleasa langa Martor / Modificata, o singura sesiune + „Toate
+   sesiunile".
+4. Compara: totul acoperit, cu etapele si durata lor; la final lista apare in
+   aceeasi fereastra, fara inchis / redeschis.
+5. Lista: Modificate, Similar crescator; „Deschide" pe rand (dublu clic nu mai
+   deschide); nume fara `dbo.`, taiat pe mijloc, intreg la hover; Tip scurt;
+   data fara ora; Impact / Deploy ca semne, cu explicatia la hover.
+6. Panoul de detalii: Linii (+ − ~ ⇅, cu hover), Foloseste / Folosit de ca
+   text de copiat (clic nu mai sare nicaieri), jos doar diferentele.
+7. Jurnalul de pe conectare: fara server / baza / utilizator, fara fiecare
+   clic, certificatul o singura data.
+
+
+**2026-11-25, dupa prima rulare a portii pe masina lui Mihai.** Instalarea
+locala (clona noua, `rustup component add rustfmt clippy`) a scos trei lucruri
+pe care containerul nu le putea vedea, toate reparate in aceeasi zi: poarta de
+pe Windows isi rescria fixture-ul in loc sa-l compare, doua teste de `cli`
+citeau sesiunea criptata ca text, si doua lint-uri de clippy 1.100. Vezi
+„Capcane active". **Probat:** pe masina lui Mihai poarta iese acum POARTA VERDE, cu
+amandoua fixture-urile „neschimbat". Verificarea noua s-a vazut cazand pe date
+adevarate, nu pe o stricare artificiala: a dat ROSIE intai pe fixture-ul JS
+(autocrlf), apoi pe cel Python (modul text din Python), si a trecut pe verde
+abia dupa ce cauza a fost reparata — de fiecare data cu mesajul „regenerarea ar
+schimba ...".
+
+Cine mai are o clona facuta inainte de `.gitattributes` o renormalizeaza o
+data, altfel fixture-urile ii rama cu CRLF pe disc:
+
+```
+git rm -r --cached .
+git reset --hard
+```
+
+**2026-11-25, de la tine (Mihai), pe etapa 30 (motorul):**
+
+1. **Vorba din pastila blocului mutat**: „MUTAT, din Martor" /
+   „MUTAT, in Modificata". Daca vrei altceva, sau vrei si o culoare proprie
+   (atunci e macheta noua), spune.
+2. **Comentariile in deploy.** Un obiect care difera doar intr-un comentariu
+   intra acum in plan. E ce vrei, sau il filtram la plan?
+3. **Coloana „Schimbat" in lista** din fereastra: o vrei? Daca da, e macheta
+   noua, pe care o desenez si o pui langa captura.
+4. De probat, cand ajungi la o baza reala: un obiect cu instructiuni
+   reordonate trebuie sa arate „N mutate" in lista, iar in editor blocul mutat
+   pe amandoua partile. Pe Linux am probat-o doar pe instantanee.
+
+**Tot ce urmeaza mai jos a ramas de la etapa 29 si inainte, neschimbat.**
+
+**2026-11-24, de la tine (Mihai), ca sa se poata incheia etapa 29:**
+
+1. **Capturile noi**, pereche cu macheta: `cercetare/capturi/lista-*.png`,
+   `editor-*.png` (refacute azi) si cele la 1024x768. Intrebarea concreta:
+   la 1024, lista ascunde pe rand coloanele secundare („Ultima modificare",
+   „Impact", „Folosit de"...) ca sa incapa numele obiectului. E bine asa, sau
+   preferi sa ramana toate coloanele si lista sa se deruleze pe orizontala?
+2. **Proba de SQL pentru F-D7** (mai jos, neschimbata). Pana la ea,
+   scripturile impartite in mai multe fisiere spun in antet ca oprirea dupa
+   un obiect cazut tine doar pana la capatul fisierului, si cer `sqlcmd -b`.
+3. **Proba noua, D-17 din audit**: „Verifica pe server" promite ca nu are
+   efecte, dar un text final care contine `SET NOEXEC OFF;` ar putea anula
+   garda. Pe o baza de test:
+
+```sql
+SET NOEXEC ON;
+GO
+CREATE TABLE dbo.gmotion_proba_noexec (x INT);
+SET NOEXEC OFF;
+CREATE TABLE dbo.gmotion_proba_noexec2 (x INT);
+GO
+SET NOEXEC OFF;
+SELECT name FROM sys.tables WHERE name LIKE 'gmotion_proba_noexec%';
+```
+
+Daca apare `gmotion_proba_noexec2`, `verifica_cod` trebuie sa refuze textele
+care contin `NOEXEC` / `PARSEONLY` inainte de a le trimite.
+
+**Ramase, cu motiv** (din auditul 2026-11-23, dupa remediere): configurarea
+si stergerea jurnalului de sesiune se pot face doar din fereastra, nu si din
+`cli` (CLAUDE.md §3 le-ar vrea in amandoua — e o decizie, nu o scapare);
+paleta de comenzi Ctrl+K si banda de mediu DEV/TEST/PROD din
+`cercetare/design-aprobat.md` nu exista inca; bula hartii acopera patratele
+de langa ea.
+
+
+**2026-11-22, etapele 27-28, de probat de Mihai pe un server:** compararea
+cu tabele (interogarea pe `sys.tables` / `sys.columns` e noua): tabelele apar
+in lista, filtrul „Tabele", in editor coloanele diferite. Si filtrele pe data
+(`create_date` e citita acum). **De decis:** coloana „Linii" numara pe
+instructiune (un tabel cu o coloana lipsa arata `+6 −5`); vrei numarare pe
+linii, pentru toate obiectele?
+
+**2026-11-22, etapa 26, de probat de Mihai pe un SQL Server (baza de test):**
+in editor, pe un obiect, „Actiuni -> Verifica pe server". (1) Fara nicio
+schimbare: trebuie verde, „serverul accepta textul final". (2) Cu un text
+stricat (Ctrl+E, sterge un `END`, Salveaza): trebuie rosu, cu linia. (3) Cu o
+coloana inexistenta dintr-o tabela care exista (`SELECT coloana_care_nu_exista
+FROM dbo.TabelaReala`): imi trebuie daca iese rosu (NOEXEC compileaza corpul)
+sau verde. Din linie de comanda, acelasi lucru: `gmotion editare --server ...
+--referinta ... --baza ... --obiect ... --pe-server`. Nimic nu se creeaza pe
+server; daca totusi obiectul apare modificat, opreste si spune-mi.
+
+**2026-11-22:** locul de inserare e acum o banda rosie mica pe primul rand
+al golului (ales de Mihai, capturile in `cercetare/machete/inserare-propunere/`).
+
+**2026-11-22, etapa 25, de vazut si probat de Mihai:**
+
+1. Capturile din `cercetare/machete/etapa-25/` (lista in recomparare cu
+   coloana „Ultima modificare", „Despre", editarea colorata): „da" sau ce
+   schimb.
+2. Pe Windows: „Deschide un instantaneu" -> „Alege fisierul…"; la deploy,
+   „Alege folderul…" si „Deschide folderul" dupa scriere. Dialogul nativ nu
+   se poate proba pe Linux.
+3. Pe un server real: coloana „Ultima modificare" vine din
+   `sys.objects.modify_date` (interogarea e noua, neprobata pe SQL Server).
+4. In editare (`e`): scrisul, selectia si cursorul raman normale, iar
+   culorile urmeaza textul fara intarziere.
+
+**2026-11-22, de probat de Mihai pe Windows** (etapa 24, nimic din asta nu se
+poate vedea pe Linux):
+
+1. **Proba de SQL pentru F-D7** (mai jos, neschimbata). Garda e deja in
+   scripturi; proba spune daca chiar opreste. Apoi, pe o baza de test, un
+   deploy cu un obiect stricat la mijloc: scriptul trebuie sa se opreasca cu
+   „GMotion: <obiect> a cazut; restul scriptului nu se mai executa."
+2. In `gmotion-ui`: un obiect doar in Martor se deschide cu Enter (tot codul
+   verde); „Anuleaza" in timpul unei comparari lungi elibereaza procesorul;
+   o recomparare pe o baza oprita spune pe lista ca a esuat si lasa lista.
+
+Candidatii pentru etapa urmatoare (alege Mihai): evidentierea de sintaxa in
+timp ce scrii; deciziile vechi (selectorul de fisiere, `DROP` la deploy,
+„Ruleaza" din aplicatie); proba pe Windows vechi.
+
+**Capcana noua:** `target` creste repede peste discul sesiunii (35 GB). Pe
+Linux, poarta se ruleaza cu `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+CARGO_PROFILE_TEST_DEBUG=0`; un „Bus error" la linker inseamna disc plin.
+
+**2026-11-23, audit independent: `cercetare/audit-qa-2026-11-23.md` (nota
+6/10 la pornire), remediat in aceeasi zi** — vezi „Verdicte" la final.
+**Urmatorul pas:** un audit nou, independent, pe codul de acum, ca sa existe
+o nota masurata; apoi probele pe SQL Server de mai jos si deciziile lui Mihai.
+
+**2026-11-22/23, audit nou: `cercetare/audit-qa-2026-11-22.md` (nota 6/10
+la pornire).** Mihai: varianta 2 la C2, apoi „rezolva toate problemele".
+Facute: toate criticele si marile (A1-A3, B1-B4), toate mediile (C1-C12) si
+aproape tot din D si din itemii vechi — vezi „Verdicte" si „Ramase, cu
+motiv" la finalul auditului. **Urmatorul pas:** raspunsurile lui Mihai la
+deciziile de mai jos, apoi „da"-ul pe capturile etapei 23.
+
+**Decizii de la Mihai** (blocheaza doar punctele lor): PageUp/PageDown in
+editor (obiect sau derulare); `a=1` / `a = 1` sa fie identice (divergenta
+noua fata de v3.4); schimbarile de aspect din V5/V11/V14/V17 si F-A9
+(obiect dintr-o singura parte in editor), care cer macheta.
+
+**De probat de Mihai pe SQL Server real** (C11, F-B2, F-B3, F-B6, scrise
+fara server): cu un utilizator fara `VIEW DEFINITION` pe o baza si fara
+`VIEW SERVER STATE`:
+
+```
+gmotion testeaza --server SRV --utilizator u_limitat --parola-stdin
+gmotion baze --server SRV --utilizator u_limitat --parola-stdin
+gmotion compara --server SRV --utilizator u_limitat --parola-stdin --referinta Martor
+```
+
+Astept: `testeaza` merge (fara eroare pe `dm_os_sys_info`); `baze` nu
+listeaza bazele fara acces; `compara` se opreste cu `GM-DB-012` si numele
+primelor obiecte, nu le arata „criptate". Imi trebuie iesirea celor trei.
+
+**2026-11-21, de probat de Mihai:** segmentarea nu mai lipeste `BEGIN` /
+`END` de vecini (vezi `JURNAL.md`). In `gmotion-ui`, pe
+`uspMnfg_WizOnJobLevelBeforeSave` (`CharismaERP_CEAAS` -> `CharismaERP_GetsBet_Copy`):
+antetul trebuie sa fie acum „egal", iar `BEGIN`-ul si corpul diferente
+separate; „Aplica" pe oricare nu mai strica obiectul. Si pe cateva proceduri
+reale cu `IF ... BEGIN ... END`: o instructiune adaugata la capatul unui
+`BEGIN` trebuie sa fie o diferenta singura, fara `END`-ul.
+
+
+**Proba pe Windows vechi (cerut de Mihai, 2026-11-20), in asteptare.** Din
+Rust 1.78 executabilul obisnuit cere Windows 10 / Server 2016+; `JURNAL.md`
+(„tinta e si un Server 2012 curat") e deci depasit pana la proba. Varianta
+`x86_64-win7-windows-*` (nightly, `-Z build-std`) compileaza tot workspace-ul
+fara schimbari. Importurile, verificate pe build-ul GNU facut aici:
+`gmotion.exe` n-are nimic peste Windows 7; `gmotion-ui.exe` cere
+`combase.dll` si `api-ms-win-core-winrt-error` (Windows 8+, din `windows-core`,
+adus de `fontique` / Slint), deci fereastra nu porneste pe 2008 R2. Mihai
+construieste cu `unelte\construieste-win7.bat` si ruleaza pe server
+`gmotion.exe --help`, `gmotion.exe compara ...`, `gmotion-ui.exe
+--previzualizare`; imi trebuie versiunea de Windows si ce se intampla la
+fiecare. Dupa proba: etapa cu scriptul in poarta si verificarea importurilor.
+
+De cerut pe Windows, cand are timp: cat dureaza deschiderea listei dupa
+comparare pe baza lui (dependentele se calculeaza acum acolo); tragerea unui
+bloc se simte natural; previzualizarea la hover apare fara intarziere.
+
+**Tot pe „da"-ul lui Mihai, mai vechi:** capturile hartii
+(`cercetare/capturi/harta-*.png`) si perechile conectarii
+(`cercetare/machete/conectare-noua/capturi/pereche-*.png`).
+
+Fara etapa inca: evidentierea de sintaxa **in timp ce scrii** in editare
+(`cercetare/lipsuri-portare.md`). De probat intai daca se poate in Slint
+(`TextInput` nu are culori pe bucati).
+
+La pornire: `python3 -I unelte/harta-cod.py`, apoi cauti in `HARTA-COD.md`
+si citesti doar intervalul (CLAUDE.md §0).
+
+- **Platforma cu module:** deocamdata ramane un singur modul, „comparare
+  obiecte" (`diff-obiecte`).
+
+**Rulare pe Windows, de cerut lui Mihai cand are timp** (ce n-am putut proba
+pe Linux):
+
+```
+gmotion-ui --previzualizare
+gmotion-ui --tema luminos --previzualizare
+```
+
+si, pe un server real, o comparare cu **doua-trei baze bifate**. Ce vreau sa
+stiu: (1) daca umbrele insulelor din editor se misca greu prin RDP (daca da,
+se scot umbrele, nu insulele); (2) cat tine bara de progres pe bazele lui si
+daca „Anuleaza" raspunde pe loc; (3) daca tragerea unui bloc peste panoul din
+dreapta se simte natural sau e prea sensibila.
+
+**Si o proba de SQL, pentru F-D7** (oprirea deploy-ului intre obiecte). Nu pot
+afla pe Linux ce vede `@@ERROR` **dupa un `GO`**, iar fara asta n-am ce scrie
+in script. Pe o baza de test, in SSMS sau `sqlcmd`:
+
+```
+CREATE OR ALTER PROCEDURE dbo.pTestEroare AS SELECT * FROM dbo.TabelaCareNuExista;
+GO
+IF @@ERROR <> 0 PRINT 'eroarea se vede dupa GO'; ELSE PRINT 'nu se vede';
+GO
+```
+
+Imi trebuie exact ce tipareste al doilea batch. Daca iese „nu se vede",
+oprirea intre obiecte se face altfel (`sqlcmd -b`, sau o variabila de
+sesiune scrisa de fiecare batch), si atunci e o decizie, nu o reparatie.
+
+Ramase deschise, documentate: performanta patratica pe obiecte uriase (se
+vede si in editor: ~3,1 s pentru un obiect de 20.000 de linii, o singura data,
+la deschidere), nume case-insensitive intre baze, divergentele Unicode fata de
+JS (in afara de BOM), serverul in cheia sesiunii, nume rezervate Windows ca
+nume de modul, dependentele prin SQL dinamic sau sinonime.
+
+**Si o privire pe meniul nou** (`cargo run -p gmotion-app`, sau
+`unelte\porneste.bat`): arata ca macheta? Capturile din container sunt in
+`cercetare/machete/tema-spatiala/aplicatie-*.png`.
+
 ## Ce a iesit altfel decat planul
 
 - **Meniul de pe tot ecranul a disparut.** Etapa s-a deschis pentru un meniu

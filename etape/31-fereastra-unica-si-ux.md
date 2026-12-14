@@ -86,6 +86,29 @@ cerere rezolvate sau lasate cu motiv in `cercetare/lipsuri-portare.md`.
   Reproduse cu `masura_ui` pe 12.000 sintetice: detaliile O(n²) (7,6 s) si
   dependentele pe firul ferestrei (0,7 s). Reparate; vezi `JURNAL.md`.
 
+*Mutat din `STARE.md` pe 2026-12-14, ca atare:*
+
+**Ce s-a schimbat la etapa 31**, ca sa stii unde sa te uiti:
+
+- **O singura fereastra.** Ecranele (conectare, lista, editor, deploy) sunt
+  in `Aplicatie`, generata de `rust/fereastra/build.rs` din declaratiile lor
+  (`build_shell.rs`). Un ecran nu mai e o fereastra: `FereastraLista` & co
+  sunt tipuri Rust generate cu aceleasi metode. Un `title` / `default-font`
+  pe un ecran nu mai compileaza — sunt ale shell-ului.
+- **Fara scara proprie** peste marirea sistemului (cauza probabila a
+  inghetarii la mutarea intre monitoare). Pozitia la pornire: `app/src/monitor.rs`.
+- **Ceas de garda**: daca firul interfetei nu bate 2 s, jurnalul scrie
+  `interfata nu raspunde ms=… dupa=<ultima actiune>`. O inghetare noua lasa
+  acum urma.
+- Lista, panoul de detalii, conectarea, jurnalul: vezi jurnalul etapei.
+
+```
+unelte\porneste.bat                  # Windows: compileaza, ecranul de conectare
+unelte/porneste.sh                   # Linux / WSL (cere ecran)
+unelte\porneste.bat --tema luminos
+unelte\porneste.bat --previzualizare # instantaneul sintetic, fara server
+```
+
 ## Ce a iesit altfel decat planul
 
 - **Blocajul nu s-a putut reproduce aici.** Pe Linux, sub Xvfb, aceeasi

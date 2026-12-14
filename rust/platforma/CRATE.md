@@ -111,6 +111,34 @@ publica drept `<nume>/<metoda>`.
 | `GM-PLAT-015` | exe-ul nu poate fi inlocuit: drepturi pe director, `.vechi` inca in folosinta | directorul aplicatiei |
 | `GM-PLAT-016` | numele dat la verificarea porturilor nu se rezolva (DNS, greseala de tipar) | `src/retea.rs` |
 
+### Capcane (mutate din `STARE.md` pe 2026-12-14, ca atare)
+
+- **Un fisier temporar de test cu nume previzibil pica poarta aleator.**
+  `platforma/tests/actualizare.rs` numea fisierul dupa lungimea octetilor, iar
+  doua teste paralele cu date de aceeasi marime isi suprascriau datele; poarta
+  cadea o rulare din cateva zeci, niciodata cand rulai testul singur. Reparat
+  cu un contor atomic in nume (2026-12-05). Daca mai vezi un esec „imposibil"
+  care nu se reproduce izolat, caut-o aici intai.
+- **Un test care citeste un fisier de sesiune nu-l citeste ca text.** Pe
+  Windows e criptat cu DPAPI, deci `read_to_string` cade cu „stream did not
+  contain valid UTF-8" — in test, pe o cale care in produs merge. Se trece
+  prin `protejare::deprotejeaza`, ca aplicatia (`cauta_sesiunea` din
+  `cli/tests/cli.rs`).
+- **`curata` nu atinge bazele din afara compararii de acum.** Fara filtrul pe
+  baze, bifele, omisiunile si textele finale ale unei baze comparate alta data
+  se sterg toate (C3/C4). `Sesiune::adauga_baze` adauga, nu inlocuieste.
+- **Cheia unei sesiuni e (sursa, referinta)**, iar identitatea sursei vine din
+  `SursaObiecte::identitate`, nu din `descriere()` (care se schimba cand se
+  schimba autentificarea) si nu din calea instantaneului.
+- **Un test care umbla la variabile de mediu trebuie serializat cu un lacat.**
+  `cargo test` ruleaza in paralel in acelasi proces. Vezi
+  `rust/platforma/tests/sesiuni.rs`.
+- **Nu doar mediul e stare globala intre teste.** Tamponul de jurnal din
+  `platforma` si abonatul `tracing` (instalat de primul test care cheama
+  `porneste`) sunt partajate de tot procesul. Un test care presupune ca nu
+  scrie nimeni altcineva acolo cade ~1 data din 100. Logica se testeaza pe o
+  instanta locala.
+
 ## Testare
 
 ```

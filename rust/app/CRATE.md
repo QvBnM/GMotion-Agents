@@ -129,6 +129,98 @@ Binarul (`main.rs`) doar deseneaza si trimite comenzi.
 | Progresul nu se salveaza | sesiunile din `gmotion-platforma`, `GMOTION_DIR_DATE` |
 | „A sughitat si si-a revenit" | jurnalul sesiunii: `gmotion::diagnostic` (`sughit`, `rezumat`), apoi `redesenare lenta` / `comanda lenta` din jurul momentului; calculul in `diagnostic.rs` |
 
+### Capcane (mutate din `STARE.md` pe 2026-12-14, ca atare)
+
+- **Un `Cell` captat in `deseneaza` se copiaza, nu se imparte.** `deseneaza`
+  se cloneaza la fiecare legare de callback (`pe_stare!`), si un
+  `Cell<T: Copy>` captat pleaca in clona ca **copie**: fiecare buton deseneaza
+  cu memoria lui, pornita de la zero. Simptomul a fost o bara laterala care
+  nu se strangea (2026-12-07). Orice memorie a redesenarii se pune in
+  `gmotion_app::memorie::Memorie`, nu intr-un `Cell`.
+- **Fereastra n-are rama de sistem** (etapa 41). Mutarea si redimensionarea
+  le face sistemul (2026-12-14): `resize-border-width` si `drag_window` din
+  filtrul winit, pe zona `titlu-h` x (latime - `titlu-butoane`). Un buton nou
+  in bara de titlu mareste `titlu-butoane`, altfel apasarea pe el muta
+  fereastra. Nimic din ele nu se vede cazand pe Linux fara
+  manager de ferestre, deci o schimbare acolo se cere probata pe Windows,
+  nu „pare in regula".
+- **Monitorul de cadre sta pe filtrul de evenimente winit** al ferestrei
+  (`on_winit_window_event`, functia `unstable-winit-030`, deci `slint` e
+  fixat `~1.19` in `app`). Filtrul e unul singur pe fereastra: un al doilea
+  `on_winit_window_event` il inlocuieste pe al monitorului.
+- **Pe ecranul editorului, redesenarea nu reface ecranul listei** (randuri,
+  previzualizare, panou). Orice drum care schimba ecranul trebuie sa treaca
+  printr-o comanda (deci printr-o redesenare), altfel lista ramane in urma.
+- **Salvarea amanata ruleaza pe alt fir.** Una explicita (`salveaza`) o
+  asteapta pe cea in curs; la iesire `termina_salvarea`. Doua scrieri
+  simultane pe acelasi fisier nu au voie sa existe.
+- **Desenarea editorului e partea care ramane** (~12 ms o pictare completa,
+  ~22 ms la schimbarea obiectului, 1920x1080, in container). `masura_ui` o
+  masoara separat de Rust.
+- **`set_rendering_notifier` nu merge** cu software-renderer pe winit
+  (`Unsupported`). Monitorul de cadre (`--fps`) masoara intervalul dintre
+  cadre intr-o desenare continua; cu el aprins, CPU-ul nu mai sta in repaus —
+  e unealta de proba, nu se lasa pornit.
+- **„Folosit de" si „Foloseste" nu vin din aceeasi baza.** Primul din
+  Modificata (unde loveste deploy-ul), al doilea din Martor (codul care s-ar
+  deploia), in afara de Extra. Un test care le asteapta din aceeasi baza e
+  gresit, nu codul. Panoul le ia din `dependente_obiect`, nu din impact:
+  obiectele identice n-au impact, dar pot fi folosite.
+- **Jurnalul de sesiune** e in `%APPDATA%\GMotion\jurnale\` (ultimele 10).
+  Fiecare actiune are o linie; ce ruleaza pe alt fir (test, baze, comparare)
+  isi scrie si rezultatul. Un buton fara linie in jurnal nu e legat.
+- **Obiectul din tabul activ e mereu selectia listei** (`Lista::selecteaza_cheie`).
+  O comanda noua pe „obiectul curent" lucreaza pe selectie, ca toate celelalte;
+  nu tine un al doilea „curent" in taburi.
+- **Un obiect care „difera doar in hinturi" n-are blocuri in editor**:
+  normalizarea uneste hinturile, deci editorul arata 0 diferente, desi lista
+  il da modificat. E deliberat (F-M3): se pune in plan, iar deploy-ul duce
+  textul exact. Nu e un bug de aliniere.
+- **Modelul editorului se tine minte pe o cheie** (obiect + amprenta textului
+  final + unirea cursorului), si `model_editor()` da un `Ref`, nu o copie. Daca
+  adaugi o stare noua de care depinde modelul si n-o pui in `CheieModel`,
+  editorul arata ceva vechi. `refaceri_model()` spune de cate ori s-a
+  construit: asa se probeaza ca desenarea nu-l reface.
+- **Un `Ref` tinut peste o chemare `&mut self` da panica.** De-aia desenarea
+  din `main.rs` ia `salvat` inainte si face `drop(model)` dupa `incarca_editor`.
+- **Lucrurile lungi nu se mai fac pe firul ferestrei.** `fir::Lucru<T>` plus un
+  slot in `Stare` si o bucata in ceas. Un apel nou care atinge serverul (sau o
+  baza mare) merge la fel, altfel fereastra ingheata iar.
+- **Ce se vede pe ecran nu e ce a rulat.** Compararea merge pe alt fir, iar
+  formularul primeste tastatura cat ruleaza. De-aia `Comparata::referinta` si
+  `Stare::referinta` exista, si de-aia `Stare::parte` intoarce `Option`
+  (`None` cat ruleaza): compilatorul cere tratat cazul la fiecare camp (F-A3).
+- **Planul de deploy nu se refoloseste pe o cheie incompleta.**
+  `deploy::Cheie` = ce e in plan + amprenta textelor finale +
+  `Aplicatie::id_comparare`. Daca adaugi o stare noua de care depinde planul
+  si n-o pui in cheie, se intoarce C1/C2: scriere cu text vechi sau cu garda
+  mostenita de la alta comparare.
+- **Impactul lexeaza toata baza comparata la prima deschidere a panoului**
+  (`OnceCell` in `Aplicatie`). Pe baze mari, primul clic poate dura; nu
+  muta calculul in `deseneaza` fara panou deschis.
+- **Nicio fereastra nu se probeaza pe Linux-ul meu.** Capturile randeaza
+  ecranul direct, fara bucla de evenimente, deci nu spun nimic despre
+  pornire, inchidere sau trecerea intre ecrane. Un bug de ciclu de viata se
+  vede doar rulat pe Windows.
+- **Cheia unui rand e `(baza, schema.nume)`, nu `schema.nume`.** De cand o
+  referinta se compara cu mai multe baze, acelasi obiect apare o data pentru
+  fiecare baza. Orice cautare dupa nume singur loveste randul gresit:
+  `Lista::{pune_deploy, scoate_din_plan, in_plan}` si `Aplicatie::rand` cer
+  amandoua partile.
+- **Obiectele identice sunt puse in lista de `Aplicatie`, nu de comparare.**
+  Randurile lor nu exista in `Comparare::randuri`. Cine construieste o lista
+  pe langa `Aplicatie` pierde categoria „Identice" — si asta a fost exact
+  bug-ul din captura.
+- **O captura nu dovedeste ca un buton merge.** Uneltele de captura pornesc
+  ecranul direct in starea ceruta; un comutator nelegat arata perfect in
+  captura. Asa s-au declarat „gata" etapele 8-11 cu 7 butoane moarte. Un
+  buton se probeaza prin handler-ul lui (`on_*` in `app/src/main.rs`) si
+  printr-un test care il apasa.
+- **Doua teste care folosesc acelasi director temporar se strica unul pe
+  altul.** `cargo test` ruleaza in paralel; un test care sterge directorul la
+  final il sterge de sub celalalt. Numele directorului primeste si o eticheta
+  a testului, nu doar PID-ul. Pacalit o data la `app/tests/flux.rs`.
+
 ## Testare
 
 ```

@@ -96,6 +96,14 @@ ferestrei.
   toate ecranele, si zonele de continut delimitate (`Zona`). Ecranul de
   pornire animat e doar proba, pastrat in `cercetare/fundal-unde/`.
 
+*Mutat din `STARE.md` pe 2026-12-14, ca atare:*
+
+**Etapa activa (istoric):** `etape/33-taburi-pozitie-cadre.md` — rularea lui Mihai
+din 2026-11-25 15:32-15:39: tab nou din Object Explorer fara sa se piarda cel
+deschis, pozitia pastrata la transpunere, monitorul de cadre care nu mai
+deseneaza el insusi, salvarea pe alt fir, serverele filtrabile. Etapa 32 s-a
+inchis; A2 (doua monitoare) si proba fluxului au trecut in 33.
+
 ## Ce a iesit altfel decat planul
 
 - **Nu aplicatia desena continuu, ci monitorul.** Cu `--fps`, `animation-tick()`

@@ -79,4 +79,13 @@ din fereastra. Merge-ul ramane editorul existent (un singur editor).
   UPGRADE se tine in `RezultatUpgrade`, verificarile se fac la afisare, ca
   schimbarea limbii sa le traduca. Capturile refacute.
 
+*Mutat din `STARE.md` pe 2026-12-14, ca atare:*
+
+**2026-12-07 — Upgrade CORE scos** (Mihai: „nu o sa fie asa, se va face
+diferit"). Au iesit din cod: crate-ul `rust/module/upgrade`, comenzile
+`gmotion upgrade *`, zona si ecranul din fereastra, textele lor. Raman, ca
+date brute pentru abordarea viitoare, citirile din `db`: `evenimente_ddl` si
+`stare_upgrade`, scrise mai departe de `gmotion instantaneu`. Ce a fost e in
+istoria git si in `etape/37..40`.
+
 ## Ce a iesit altfel decat planul

@@ -100,6 +100,12 @@ autoritati de certificare.
 | `--json` da iesire neparsabila | ceva scrie la iesirea standard in afara de JSON | `src/afisare.rs`, `platforma/src/jurnal.rs` |
 | `GM-MOD-002` | tot ce e marcat exista doar in baza comparata | `gmotion-modul-diff-obiecte` |
 
+### Capcane (mutate din `STARE.md` pe 2026-12-14, ca atare)
+
+- **`paritate.py` ruleaza binarul pe care i-l dai, nu sursa.** Dupa o
+  modificare in Rust, reconstruieste inainte de a citi raportul — altfel
+  masori binarul vechi. (Poarta il reconstruieste singura.)
+
 ## Testare
 
 ```

@@ -188,6 +188,193 @@ in Slint, pentru exemple si probe.
 | Wrap-ul rupe prea devreme / prea tarziu | `CARACTER_MONO` din `lib.rs` si `coloane-wrap` din `.slint` (aceeasi latime de caracter) |
 | Dublu clicul nu face nimic (deschide, tab nou, autofit) | `src/dublu_clic.rs` si handlerul din `app/src/main.rs`; in `.slint` nu se foloseste `double-clicked` |
 
+### Capcane (mutate din `STARE.md` pe 2026-12-14, ca atare)
+
+- **Un element care apare doar la hover nu poate avea zona lui de atingere**
+  daca e tinut de `if alta-zona.has-hover`: cursorul ajunge pe el, zona de
+  dedesubt pierde hover-ul, elementul dispare si apasarea cade pe rand.
+  Creionul si crucea sesiunilor exista mereu si doar se sting (`opacity`).
+- **Hasura golurilor e o imagine pictata in Rust**, nu o culoare din tema: la
+  comutarea temei trebuie repictata explicit, altfel ramane a modului vechi.
+  Orice altceva desenat in Rust din paleta are aceeasi problema.
+- **Culorile nu se mai scriu in `.slint`.** Poarta cade. Un jeton peste
+  `0xffffff` poarta si octetul de transparenta (`0xAARRGGBB`): asa stau
+  umbrele si voalurile.
+- **Capturile si harness-urile nu arata bara de titlu** (`bara-titlu` e
+  stinsa implicit, binarul o aprinde). Daca masori cote pe un ecran, masori
+  fara ea; in aplicatie totul coboara cu 30 px.
+- **Un fond rotunjit mare sau un `drop-shadow` pe o zona care se deruleaza
+  costa la fiecare cadru** (software-renderer, desenare completa): ~1,5 ms
+  fondul rotunjit de marimea listei, ~2 ms umbra cu blur, la 1920x1080. Zonele
+  se fac cu `Zona` din `comune.slint` (dreptunghiuri drepte, colturi mici,
+  gradienti); orice decor nou se masoara cu `masura_ui` inainte si dupa.
+- **Coloana din editor si nodurile arborelui** se refac dupa amprente
+  (`AMPRENTE_COLOANA`), ca lista: un camp nou pe rand sau pe nod trebuie sa
+  intre in `amprente_randuri` / `amprenta_noduri`.
+- **Ecranele nu mai sunt ferestre** (etapa 31). O proprietate sau un
+  callback nou pe radacina unui ecran ajunge in Rust prin generatorul din
+  `rust/fereastra/build_shell.rs`, care citeste doar declaratiile cu exact 4
+  spatii de indentare (`in property`, `out property`, `in-out property`,
+  `callback`, `public function`). Pe alt format nu se vede in Rust si
+  compilarea cade la apel, cu „no method named ...".
+- **Sub Xvfb, tastele trimise cu XTest nu ajung in aplicatie** (nici in
+  campul de cautare). Clicurile si mutarile de mouse da. Tastele se probeaza
+  cu testele headless din `fereastra` (`dispatch_event`), nu cu capturi.
+- **Randurile listei se refac doar cand se schimba amprenta lor**
+  (`amprente_randuri`, una pe rand, din 2026-11-25). Un camp nou pe
+  `RandListaUi` care se poate schimba fara sa se schimbe obiectul trebuie pus
+  si in amprenta, altfel ramane vechi pe ecran.
+- **Un decor pe tot ecranul se plateste la fiecare cadru.** O imagine cu
+  transparenta scalata sub lista costa ~9 ms din ~13 pe cadru de derulare.
+  Ce se pune sub zone care se deruleaza: opac, amestecat dinainte, si masurat
+  cu `masura_ui` (care randeaza in pixeli; inainte de 2026-11-25 nu randa).
+- **Latimea tabelului nu se citeste din layout.** O proprietate care citeste
+  latimea propriului parinte face bucla de legaturi in Slint („Recursion
+  detected" la rulare, nu la compilare). Coloanele listei se decid din
+  `root.latime-fereastra` minus panoul, pe fereastra. Si `latime-fereastra`
+  **nu** se leaga de `root.width`, din acelasi motiv: se actualizeaza din
+  `changed width`.
+- **Coloanele listei dispar pe rand cand nu incape numele.** Regula e in
+  `Coloane` din `lista.slint`, iar testul
+  `numele_obiectului_are_loc_la_toate_rezolutiile` o pazeste. Daca adaugi o
+  coloana, pune-o in cascada; nu cobori pragul din test.
+- **Etichetele blocurilor din editor sunt date, nu text.** `Rand::eticheta` e
+  un `Eticheta`; textul se face la desenare, cu `text_eticheta(..., limba)`.
+  La fel motivele impactului (`impact::Motiv`, scrise de `app`).
+- **O diferenta din editor poate fi mai multe blocuri ale motorului**
+  (`ModelEditor::grupuri`, din `core::grupuri_diferente`). Ce aplica o
+  diferenta se ia din `grupuri[k]`, nu din `blocuri[k]` (acela e doar primul).
+  `gmotion editare` numara la fel; un test care numara blocuri ca diferente
+  e gresit.
+- **Nu mai exista rand-fantoma separat.** Locul unde vin blocurile fara
+  corespondent e chiar partea din dreapta a randurilor lor (`Rand::inserare`,
+  primul cu `fantoma` si textul). Un test care cauta un rand fara linie in
+  stanga, ca loc de inserare, e scris pe desenul vechi.
+- **Randurile afisate au trei feluri**: 0 cod, 1 pliere, 2 eticheta (deasupra
+  blocului, `diferenta: -1`). O socoteala pe randuri afisate care uita de
+  eticheta greseste cu unu (s-a intamplat de doua ori in etapa 23).
+- **Scurtaturile cu litera cer Ctrl, pe ambele ecrane** (Mihai, 2026-11-20):
+  o litera singura, scrisa in cautare, ajungea si la `FocusScope` si bifa sau
+  punea in plan. O scurtatura noua se scrie `e.modifiers.control && (e.text
+  == "x" || e.text == "X")`; Ctrl+W e „inchide tabul", deci wrap-ul e Ctrl+L
+  si „ascunde lista" Ctrl+B. Sagetile, Enter, Esc, F-urile raman simple.
+- **Un camp de text pe un rand se scrie cu `CampText`** (`comune.slint`), nu
+  cu `TextInput` gol: acela nu se deruleaza dupa cursor si iese din chenar.
+- **Locul aprins la tragere e pe diferenta, nu pe rand** (`tinte-de-la` /
+  `tinte-pana-la`): mai multe blocuri pot cadea pe acelasi rand-fantoma.
+- **Fara `width: parent.width / N` pe copiii unui layout.** Layout-ul isi ia
+  marimea din copii: in 1.19 da „Recursion detected" la rulare (testele o
+  prind, compilarea nu). Impartirea egala: `horizontal-stretch: 1` si
+  `preferred-width: 1px` pe fiecare.
+- **Wrap-ul se calculeaza in Rust** (`rupe_linia`, randuri de continuare),
+  la latimea din `coloane-wrap` (Slint). Latimea caracterului e aceeasi in
+  ambele locuri (`CARACTER_MONO`, 7,52 px); daca se schimba fontul, se
+  schimba in amandoua.
+- **Fara `double-clicked` in `.slint`.** Pe Windows nu ajungea (jurnalul
+  din 2026-11-19). Dublul clic se numara in Rust, cu `dublu_clic::DubluClic`,
+  in handlerul clicului simplu. Daca il pui si in Slint, se deschide de doua ori.
+- **Pozitia editorului vine din `ocupat` / `stanga`** in `editor.slint`, nu
+  din `latime-lista`: coloana poate fi fara pin (peste editor), banda sau pe
+  dreapta. Un element nou asezat cu `latime-lista` iese sub coloana.
+- **Harta se picteaza la pixelii fizici** (`picteaza_la(.., factor)`), iar in
+  `lista.slint` imaginea are `width = source.width / factor-harta`. O imagine
+  noua pictata cu `picteaza` (1x) si pusa acolo iese pe jumatate pe un ecran
+  scalat 2x — sau, invers, uitata latimea, iese dubla.
+- **`Limba` sta in `core`**; fiecare ecran o afla cu `limba_curenta(ui)` din
+  globalul `Texte`. Un text nou facut in Rust pentru om trece prin
+  `limba.alege(ro, en)` sau `limba.numar(..)`, altfel ramane in romana cand
+  fereastra e in engleza.
+- **Capturile se fac si la 1366x768 si la 1024x768**, nu doar la 1440x900.
+  Toate erau la 1440 pana la auditul QA, si de aceea butoane iesite din ecran
+  (V1-V3) n-au fost vazute niciodata. Comenzile: `cercetare/capturi/README.md`.
+- **Intr-un `HorizontalLayout` cu `alignment: start` nimic nu se intinde.**
+  `horizontal-stretch` e ignorat acolo; o bucata care trebuie sa ia restul
+  latimii primeste `width` calculat (vezi `Jumatate` din `comune.slint`).
+  Pus gresit, codul din editor dispare cu totul si raman doar numerele.
+- **Cat se poate derula codul pe orizontala se afla din Rust**
+  (`latime_continut`: cea mai lunga linie × latimea unui caracter mono).
+  Slint nu da latimea unui text fara sa-l deseneze. Daca se schimba fontul sau
+  marimea din editor, se schimba si constanta.
+- **Un camp din Slint nu mai urmeaza modelul dupa prima tasta.** `text:
+  root.text` e o legatura care se rupe la editare. De-aia `Camp` din
+  `conectare.slint` rescrie textul pe `changed text` (F-A2). **Campul de
+  parola face exceptie**: modelul ii da doar buline cat lungimea parolei, deci
+  rescris cu ele prima tasta de dupa ar trimite bulinele **ca parola**. Daca
+  scoti exceptia, testul `campurile_din_conectare_...` cade.
+- **Fereastra de test n-are dimensiune.** `MinimalSoftwareWindow` porneste la
+  0x0 si aranjarea iese degenerata: clicurile nu gasesc nimic din al doilea
+  card. Un test cu mouse-ul cheama `window().set_size(...)` intai.
+- **Nota nu se rescrie din Rust cat scrii.** `incarca_detalii` pune `nota`
+  doar cand se schimba `nota-id`; altfel fiecare tasta ar muta cursorul si ar
+  taia spatiul de la capat. Nota se salveaza pe `nota-id`, nu pe selectie.
+- **Bifa nu re-aplica filtrul pe loc, si asta e deliberat** (ca in v3.4:
+  `marcheazaRezolvat` nu cheama `renderLista`). Cu filtrul „Nerevizuite"
+  activ, randul bifat ramane pe ecran pana se atinge filtrul din nou. Un test
+  care asteapta sa dispara pe loc e gresit, nu codul.
+- **Codurile coloanelor sortabile stau in doua locuri:** `global Sortare` din
+  `lista.slint` si `model_lista::Ordine` (prin `cod_ordine` /
+  `ordine_din_cod`). Daca una se muta si cealalta nu, clicul pe „Tip" ar
+  sorta dupa linii fara ca nimic sa cada; de-aia exista
+  `codurile_de_sortare_se_potrivesc`.
+- **Un cap de coloana care se intinde primeste `min-width`, nu `width`.**
+  Cu `width: 0px` coloana „Obiect" se strivea la zero si titlul disparea,
+  desi `horizontal-stretch` era pus.
+- **Un buton din schita nu se deseneaza pana nu are logica.** Schita
+  (`cercetare/schita-slint/`) are butoane pe care aplicatia inca nu le are
+  (Aplica toate, Mod ghidat...). Cand le portezi, adaugi logica si butonul
+  in acelasi pas, cu test.
+- **Harta e acum un ecran separat** (Ctrl+H sau butonul din bara listei),
+  desenat peste lista in `lista.slint` (`arata-harta`). Ce patrat e sub
+  mouse se decide doar in `harta::indice_la`; Slint trimite coordonatele.
+- **`moved` dintr-un `TouchArea` vine doar cu butonul apasat.** Pentru
+  hover se asculta `changed mouse-x` / `mouse-y`. Bula hartii vechi nu
+  aparea deloc la simpla trecere a mouse-ului; capturile o aratau doar
+  fiindca o chemau cu `invoke_`.
+- **Antetul listei curge dupa latimea ferestrei in `lista.slint`** (`bara`:
+  grupuri pozitionate din `preferred-width`). Un buton nou intra intr-un
+  grup existent, nu ca element separat, altfel nu mai e luat in calcul la
+  trecerea pe randul urmator. Sub 760 px fereastra nu se mai strange.
+- **Cateva masuri ale hartii sunt scrise de doua ori:** `harta::CAP` (44),
+  `Y_BARA` (28), `SPATIU_X / 2` (linia la -20 px) si marginile ecranului
+  hartii (`loc_harta` in `lib.rs`) apar si in `lista.slint`.
+  Treapta de zoom ajunge in fereastra doar ca latura (`patrat`); clicul o
+  reface prin `Scara::cu_latura`, deci doua trepte cu aceeasi latura ar
+  strica clicul.
+  Daca muti una doar intr-o parte, clicul nimereste patratul de sub cel
+  aratat. Testele din `harta.rs` nu vad `.slint`.
+- **Un jeton nou se adauga in trei locuri:** campul in `jetoane::Paleta` (cu
+  valoare in ambele palete), proprietatea in `Tema` din `comune.slint`, si
+  linia din `cu_jetoanele!` in `lib.rs`. Compilatorul prinde campul lipsa din
+  lista si linia fara proprietate in `Tema`. **Nu prinde** o proprietate pusa
+  in `Tema` si uitata in rest: ramane transparenta, iar ecranul o deseneaza
+  invizibil.
+- **`cercetare/schita-slint/` nu e in workspace si nu trece prin poarta.**
+  E schita de fezabilitate a noii directii vizuale. Se construieste cu
+  `CARGO_TARGET_DIR=../../rust/target`, ca sa refoloseasca Slint deja compilat.
+  Culorile din `ui/schita.slint` se muta in `jetoane.rs` la portare.
+- **O masuratoare de virtualizare cu plierea pornita nu masoara nimic.**
+  `pliaza-identicul` lasa in lista ~160 de randuri dintr-un obiect de 30.000:
+  timpul pe cadru iese plat si cu `ListView`, si fara el. `--example masura`
+  ruleaza de-aia si nepliat; acolo se vede diferenta (12 ms fata de 711 ms).
+- **In `.slint` nu se scrie nicio culoare.** Jetoanele stau in
+  `rust/fereastra/src/jetoane.rs`, unde testul de contrast le vede; `Tema` din
+  Slint n-are valori implicite, tocmai ca o culoare uitata sa iasa
+  transparenta si sa cada testul, nu sa semene cu ceva.
+- **Editorul arata culorile in sensul deploy-ului, motorul in sensul
+  referintei.** Verde = doar in sursa (se va adauga in baza) = `Stare::Sters`
+  in model. Incrucisarea e doar in `cod_stare` din `fereastra/src/lib.rs`.
+  Daca o muti sau o dublezi, culorile se inverseaza fara ca vreun test de
+  motor sa cada.
+- **Poarta verifica acum ca fiecare `callback` al unei ferestre are
+  `on_...` in Rust** („fiecare buton are actiune"). Un callback intern (al
+  unei componente, nu al ferestrei) nu e prins: acolo raspunde testul care
+  apasa tastele (`tastele_editorului_cheama_actiunile`).
+- **Editorul arata sursa fata de textul FINAL, nu fata de baza.** Dupa
+  „Aplica", diferenta dispare din editor; liniile schimbate fata de baza sunt
+  marcate (adus / scris de tine) de `marcheaza_textul_final`. Textul final e
+  legat de amprenta: daca obiectul se schimba pe server, editarea cade
+  singura (`modul::Editari`).
+
 ## Testare
 
 `cargo test -p gmotion-fereastra` — modelul, jetoanele (contrast, pe ambele moduri) si fereastra

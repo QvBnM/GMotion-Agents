@@ -63,4 +63,23 @@ neatins.
   52 ms, Compara -> editor fara oprire, salvarile in 2-4 ms, nicio eroare.
   Ramane proba de repornire.
 
+*Mutat din `STARE.md` pe 2026-12-14, ca atare:*
+
+**2026-12-10 — etapa 46 (sesiunile offline in editor).** Compara pe
+ecranul offline duce in editor, pe tabul perechii; toate sesiunile offline
+sunt obiecte in Object Explorer; o sesiune din bara deschide tabul ei; ce
+scrii in After ramane (in sesiunea spatiului), After-ul original nu se
+atinge; „inapoi" din editor duce la ecranul de lipit. **Astept de la
+Mihai:** o proba pe
+Windows (capturile nu se mai fac decat la cerere, CLAUDE.md §10): doua perechi comparate, un bloc adus intr-una, aplicatia inchisa si
+redeschisa, tabul redeschis din bara cu blocul inca adus. **Urmatorul pas:**
+dupa „da", etapa 46 se inchide; apoi 45 (doar logo-ul) si 44.
+**Capcane:** spatiul e o comparare ca oricare (server `offline-spatiu`,
+referinta `offline`); `primeste_compararea` inchide spatiul cand vine o
+comparare pe server si invers, dupa ce salveaza. Numele obiectului din spatiu
+se scrie o data in sesiunea perechii (`offline.obiect`); nu-l deriva din
+eticheta, altfel textele scrise se pierd la redenumire. Un obiect de 2 MB
+inca ingheata editorul ~0,9 s la prima desenare (modelul se face pe firul
+ferestrei, ca la orice obiect mare; P1 din audit).
+
 ## Ce a iesit altfel decat planul

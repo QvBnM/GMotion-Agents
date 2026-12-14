@@ -137,6 +137,15 @@ UDP 1434 blocat de firewall, subnet traversat fara IP helper, `Hide Instance =
 Yes`, sau SQL Browser oprit. Se verifica intai asta, apoi
 `parseaza_raspuns`.
 
+### Capcane (mutate din `STARE.md` pe 2026-12-14, ca atare)
+
+- **Un tip care tine acreditari nu are `Debug` derivat.** Ar tipari parola la
+  primul `dbg!` sau in orice mesaj de panica. Se scrie de mana, cu redactare.
+  Vezi `rust/db/src/sqlserver.rs`.
+- **O conectare care merge pe Linux nu dovedeste nimic despre Windows.**
+  Furnizorul de TLS difera intre tinte (`rustls` vs SChannel), si auth integrata
+  nu exista pe Linux deloc.
+
 ## Testare
 
 ```

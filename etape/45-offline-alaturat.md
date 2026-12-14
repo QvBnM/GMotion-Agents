@@ -72,4 +72,22 @@ sesiuni, reveniri repetate.
 - **2026-12-10** Capturi: `offline-text.png` / `offline-diferente.png` la
   1440x900 si 900x560, trimise lui Mihai. Asteapta „da".
 
+*Mutat din `STARE.md` pe 2026-12-14, ca atare:*
+
+**2026-12-10 — etapa 45 (compararea offline pe cele doua panouri).** Dupa
+Compara se ramane pe Before / After cu diferentele; o pereche = o sesiune;
+cel mult 10 sesiuni, 2 MB pe text; numele din cod, altfel „Sesiune N";
+logo-ul se roteste incet. **Astept de la Mihai:** „da" pe capturile offline
+(text si diferente, 1440x900 si 900x560) si, pe Windows: doua texte mari
+lipite si comparate (fereastra nu trebuie sa inghete), si o privire in Task
+Manager cu aplicatia lasata deschisa (logo-ul: sub 1% CPU). **Urmatorul
+pas:** dupa „da", etapa 45 se inchide si se reia 44 (tot un „da").
+**Capcane:** scrierea sesiunii offline e pe un fir; orice cod care
+redenumeste sau sterge sesiuni cheama intai `perechea.termina_scrierile()`,
+altfel o scriere intarziata o readuce. `incarca_offline` tine minte
+`(generatie, limba, coloane)`: daca se schimba altceva in randuri, cheia
+trebuie sa-l cuprinda. Pe randul-fantoma al editorului textul „aici vin
+blocurile" nu ajungea pe ecran nici inainte (`pune` rescria `dr`); codul
+mort a fost scos, comportamentul e acelasi.
+
 ## Ce a iesit altfel decat planul

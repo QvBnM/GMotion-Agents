@@ -174,6 +174,30 @@ versiunea upgradata (fisierele, in `JURNAL.md` 2026-11-19).
   loc decat arata ecranul. Tot aici: `core::marcaje_pe_linii`, ca sa nu-si taie
   fiecare consumator singur marcajele pe `\n`.
 
+*Mutat din `STARE.md` pe 2026-12-14, ca atare:*
+
+### Ce a adus etapa 20 (motorul), pe scurt
+
+Nu e in `git log` doar ca lista de commit-uri, ci ca schimbare de capabilitati:
+
+- **alinierea coboara la linie** in interiorul unui bloc imperecheat: `AS` sta
+  langa `AS`, nu langa `@UserId INT,`. Liniile goale si comentariile ies din
+  imperechere (normalizarea oricum le ignora) si sunt marcate `ignorata`;
+- **stratul de plasare exista** (`core::plasare`, port 1:1 din v3.4, cu
+  pragurile 55 / 8 / 40 / 70): fara el nu se puteau scrie drag & drop,
+  „Plaseaza aici", randul-fantoma si modul ghidat corect;
+- **lista si editorul numara la fel** (F-M4 inchis);
+- **scorul nu mai e patratic**: 16.000 de linii in 0,53 s in loc de 38 s, cu
+  acelasi rezultat;
+- `gmotion diferente` arata si alinierea pe linii, si plasarea.
+
+Masuratori curente: `cd rust && cargo run --release --example masura_scor`.
+
+**Urmatorul pas concret:** etapa 21 — maparea bloc -> loc in canal, randul
+fantoma „aici vin blocurile ... din Martor", eticheta pe bloc, drag & drop,
+previzualizarea la hover. Toate au acum pe cine intreba:
+`modul::plasari_obiect`. Tinta: `cercetare/machete/editor-functii/`.
+
 ## Ce a iesit altfel decat planul
 
 **1. Paritatea pe plasare nu se putea face ca pe motorul de diff.** Planul
