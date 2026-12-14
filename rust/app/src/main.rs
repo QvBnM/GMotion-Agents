@@ -610,22 +610,30 @@ fn ruleaza() -> Result<(), String> {
 
     // o singura fereastra; ecranele sunt in ea (vezi `arata`)
     // `--gpu`: desenarea pe placa video (etapa 33). Implicit ramane cea
-    // software, care merge si pe RDP fara placa video (decizia din JURNAL);
-    // daca OpenGL nu porneste, tot ea.
+    // software, care merge si pe RDP fara placa video (decizia din JURNAL),
+    // **aleasa explicit**: lasat singur, Slint ia femtovg cand e compilat
+    // (`cadre::randarea`). Daca placa video nu porneste, tot software.
     {
         let argumente: Vec<String> = std::env::args().collect();
         let variabila = std::env::var("GMOTION_GPU").ok();
-        if gmotion_app::cadre::gpu_cerut(&argumente, variabila.as_deref()) {
-            match slint::BackendSelector::new()
+        let ceruta = gmotion_app::cadre::randarea(gmotion_app::cadre::gpu_cerut(
+            &argumente,
+            variabila.as_deref(),
+        ));
+        let alege = |r: &str| {
+            slint::BackendSelector::new()
                 .backend_name("winit".into())
-                .renderer_name("femtovg".into())
+                .renderer_name(r.into())
                 .select()
-            {
-                Ok(()) => {
-                    tracing::info!(target: "gmotion::app", randare = "femtovg", "desenez pe placa video")
-                }
-                Err(e) => {
-                    tracing::warn!(target: "gmotion::app", eroare = %e, "placa video nu porneste; desenez software")
+        };
+        match alege(ceruta) {
+            Ok(()) => {
+                tracing::info!(target: "gmotion::app", randare = ceruta, "randarea ferestrei")
+            }
+            Err(e) => {
+                tracing::warn!(target: "gmotion::app", randare = ceruta, eroare = %e, "randarea ceruta nu porneste; desenez software");
+                if let Err(e) = alege("software") {
+                    tracing::warn!(target: "gmotion::app", eroare = %e, "nici randarea software nu se alege; ramane cea implicita");
                 }
             }
         }

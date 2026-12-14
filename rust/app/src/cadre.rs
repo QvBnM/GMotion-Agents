@@ -202,6 +202,20 @@ pub fn gpu_cerut(argumente: &[String], variabila: Option<&str>) -> bool {
     argumente.iter().any(|a| a == "--gpu") || variabila.is_some_and(|v| !v.is_empty() && v != "0")
 }
 
+/// Randarea Slint pentru fereastra: `femtovg` (OpenGL) doar cand e ceruta
+/// placa video, altfel `software`. **Se alege mereu explicit**: cu ambele
+/// compilate, Slint ia singur femtovg, iar pana pe 2026-12-14 aplicatia
+/// desena pe OpenGL fara `--gpu`, contrar deciziei din JURNAL (2026-11-25).
+/// Pe un iGPU slab cu trei monitoare, fiecare pas de redimensionare tinea
+/// ~500 ms si sacada si YouTube-ul deschis alaturi (Mihai).
+pub fn randarea(gpu: bool) -> &'static str {
+    if gpu {
+        "femtovg"
+    } else {
+        "software"
+    }
+}
+
 /// Monitorul e cerut: `--fps` sau `GMOTION_FPS` cu alta valoare decat `0`.
 pub fn cerut(argumente: &[String], variabila: Option<&str>) -> bool {
     argumente.iter().any(|a| a == "--fps") || variabila.is_some_and(|v| !v.is_empty() && v != "0")
@@ -210,6 +224,13 @@ pub fn cerut(argumente: &[String], variabila: Option<&str>) -> bool {
 #[cfg(test)]
 mod teste {
     use super::*;
+
+    #[test]
+    fn fara_gpu_cerut_randarea_e_software() {
+        assert_eq!(randarea(false), "software");
+        assert_eq!(randarea(gpu_cerut(&[], None)), "software");
+        assert_eq!(randarea(gpu_cerut(&["--gpu".into()], None)), "femtovg");
+    }
 
     fn ms(n: u64) -> Duration {
         Duration::from_millis(n)
