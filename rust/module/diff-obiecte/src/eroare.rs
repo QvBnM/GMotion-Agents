@@ -34,8 +34,9 @@ pub enum Eroare {
     #[error("[GM-MOD-007] {0}")]
     Date(String),
 
-    /// Tot aici iese procedura numerotata `dbo.p;1`, pe care `CREATE OR ALTER`
-    /// n-o accepta (F-D10).
+    /// Tot aici ies numele gol si procedura numerotata `dbo.p;1`, pe care
+    /// `CREATE OR ALTER` n-o accepta (F-D10); mesajul numeste doar caracterele
+    /// de control.
     #[error("[GM-MOD-008] numele {nume:?} contine caractere de control (rand nou, tab etc.); intr-un script de deploy ar putea deveni cod executabil, deci nu se scrie")]
     NumeNesigur { nume: String },
 

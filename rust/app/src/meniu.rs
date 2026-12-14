@@ -352,9 +352,10 @@ pub fn stare_buna(s: &gmotion_fereastra::model_conectare::StareConexiune) -> boo
     )
 }
 
-/// Compararea obiectelor. **Nu are sesiuni stivuite sub ea** (Mihai,
-/// 2026-12-07): randul duce la compararea pornita acum, daca exista o
-/// conexiune si o comparare incarcata; altfel la formularul de conectare.
+/// Compararea obiectelor. **Nu are sesiuni stivuite sub ea**: randul duce la
+/// compararea incarcata, daca exista; altfel la formularul de conectare, iar
+/// fara conexiune probata si fara instantaneu, la ecranul care cere intai
+/// conexiunea (`Stare::cere_conexiune`).
 pub const ID_DIFF: &str = "diff-obiecte";
 
 /// Randul „Sesiuni", retras sub Conexiuni: toate sesiunile salvate, pe

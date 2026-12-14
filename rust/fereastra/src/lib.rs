@@ -3106,7 +3106,7 @@ fn loc_harta(ui: &FereastraLista) -> (f32, f32) {
     )
 }
 
-/// Harta (`h`): obiectele din lista, pe tipuri, pictate in culorile modului
+/// Harta (Ctrl+H): obiectele din lista, pe tipuri, pictate in culorile modului
 /// curent, cu conturul pe patratul obiectului selectat. Citeste randurile
 /// deja puse in fereastra, ca harta sa arate exact ce arata lista.
 pub fn incarca_harta(ui: &FereastraLista, selectat: Option<usize>) {

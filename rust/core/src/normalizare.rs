@@ -199,17 +199,16 @@ pub fn hinturi(s: &str) -> String {
 /// comentariu, in ordine.
 ///
 /// Normalizarea sterge comentariile (sunt zgomot la comparare, ca in v3.4),
-/// deci un obiect care difera **doar** intr-un comentariu are acelasi hash si
-/// nu ajunge niciodata in lista. Mecanismul e acelasi ca la [`hinturi`]: o
-/// amprenta separata pentru ce arunca normalizarea, ca sa ramana vizibil fara sa
-/// se schimbe verdictul „identic" pe cod (decizia e in `JURNAL.md`, etapa 30).
+/// deci un obiect care difera **doar** intr-un comentariu are acelasi hash.
+/// Mecanismul e acelasi ca la [`hinturi`]: o amprenta separata pentru ce
+/// arunca normalizarea. Modulul o compara separat si, cand difera, obiectul
+/// intra in lista cu „comentarii" in „Difera in", ca diferenta ascunsa langa
+/// setarile de sesiune; hash-ul si scorul pe cod nu se schimba (decizia e in
+/// `JURNAL.md`).
 ///
 /// Spatiile din interiorul comentariului se strang (reindentarea nu e o
-/// schimbare de comentariu), dar majusculele ramane: comentariul e text pentru
+/// schimbare de comentariu), dar majusculele raman: comentariul e text pentru
 /// om. Gol cand nu exista niciun comentariu cu text.
-///
-/// Modulul o compara separat si o arata in „Difera in" ca diferenta ascunsa,
-/// langa setarile de sesiune; verdictul pe cod ramane „identic".
 pub fn amprenta_comentarii(cod: &str) -> String {
     use crate::lexer::Fel;
     let mut bucati: Vec<String> = Vec::new();

@@ -11,7 +11,8 @@
 //! punct, paranteze dublate, diacritice.
 //!
 //! Un caz nou: fisierul `.sql` si randul lui in `asteptat.json`. Un caz care
-//! cade aici e un obiect pe care analiza l-ar arata gresit lui Mihai.
+//! cade aici e un obiect pe care analiza l-ar arata gresit omului care
+//! revizuieste scriptul.
 
 use std::path::Path;
 

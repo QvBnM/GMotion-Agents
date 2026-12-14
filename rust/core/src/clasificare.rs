@@ -387,15 +387,17 @@ mod teste {
         assert_eq!(eticheta(c, &[]), "cod, comentariu");
     }
 
-    /// Asa se comporta motorul azi, si e **deliberat** (decizia lui Mihai,
-    /// 2026-11-17): normalizarea sterge comentariile, ca in v3.4, deci un
-    /// obiect care difera doar intr-un comentariu iese „identic" si nu ajunge
-    /// in lista. Clasificarea nu-l poate vedea nici ea, fiindca segmentarea nu
-    /// da blocul respectiv mai departe.
+    /// Clasificarea lucreaza pe cod: un comentariu schimbat intr-un bloc
+    /// altfel egal, sau un bloc numai comentariu adaugat, nu da nicio
+    /// diferenta (`nimic()`), fiindca normalizarea sterge comentariile si
+    /// segmentarea nu da mai departe un bloc care normalizeaza la gol.
+    /// Obiectul ajunge totusi in lista, dar prin `amprenta_comentarii`, pe
+    /// care modulul o compara separat (`diferente_ascunse`), nu prin
+    /// clasificare.
     ///
     /// Testul sta aici ca sa cada daca cineva schimba regula fara sa stie ce
-    /// schimba: atunci se schimba si ce intra in lista, si asta vrea decizie,
-    /// fixture-uri si o intrare in `JURNAL.md`.
+    /// schimba: atunci se schimba hash-ul, scorurile si ce intra in lista, si
+    /// asta vrea decizie, fixture-uri si o intrare in `JURNAL.md`.
     #[test]
     fn comentariul_singur_ramane_zgomot_filtrat() {
         let c = clasifica("UPDATE t SET a = 1 -- vechi", "UPDATE t SET a = 1 -- nou");

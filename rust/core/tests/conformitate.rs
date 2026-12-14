@@ -4,18 +4,16 @@
 //! mecanic din `ui.py`. Portul Rust trebuie sa dea exact aceleasi rezultate -
 //! altfel migrarea ar schimba in liniste ce vede utilizatorul.
 //!
-//! De regenerat fixture-ul cand se schimba `ui.py`:
-//!     node referinta/genereaza.mjs
-//!
 //! Pazeste toate cazurile din `referinta/cazuri.json`, pe cele opt campuri din
 //! `Asteptat`. Se ruleaza cu `cd rust && cargo test -p gmotion-core --test
 //! conformitate`.
 //!
 //! **Daca testul cade, intai presupui ca portul Rust e gresit.** Fixture-ul nu
 //! se regenereaza ca sa treaca testul: asa au divergat cele doua motoare din
-//! v3.4. Un caz nou se adauga in `referinta/cazuri.json`, se regenereaza
-//! fixture-ul prin `unelte/regenereaza-fixture.sh` (cere `node`), si abia apoi
-//! se repara codul. Unde difera de `motor.py`: `python3 -I referinta/compara.py`.
+//! v3.4. Se regenereaza doar prin `unelte/regenereaza-fixture.sh` (cere
+//! `node`), ca pas propriu, cu motivul in `JURNAL.md`: cand se adauga un caz
+//! in `referinta/cazuri.json` (abia apoi se repara codul) sau cand se schimba
+//! `ui.py`. Unde difera de `motor.py`: `python3 -I referinta/compara.py`.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

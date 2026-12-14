@@ -61,7 +61,7 @@ fn scorul_pe_un_obiect_mare_nu_redevine_patratic() {
 /// numai in tinta". Ancorele tin golurile mici (sub `MAX_PRODUS_ALINIERE`,
 /// altfel imperecherea cade pozitional si **tot** iese „modificat", deci
 /// nimic nu mai e fara pereche si cautarea nu mai costa nimic), dar blocurile
-/// fara pereche se adun& peste tot obiectul: `2g` in martor contra `2g` libere
+/// fara pereche se aduna peste tot obiectul: `2g` in martor contra `2g` libere
 /// in tinta, adica `4g^2` comparatii.
 fn fara_nicio_pereche(g: usize) -> (String, String) {
     let mut a = String::new();

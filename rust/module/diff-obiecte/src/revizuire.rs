@@ -49,8 +49,8 @@ impl Amprenta {
     }
 
     /// Amprenta mai e a randului asta? Partea exacta se compara **doar cand
-    /// o au amandoua**: o sesiune salvata inainte de 2026-11-23 n-are, si
-    /// bifele ei raman valabile ca pana acum.
+    /// o au amandoua**: o sesiune salvata inainte sa existe `exacta` n-o are,
+    /// si bifele ei raman valabile ca pana acum.
     pub fn se_potriveste(&self, r: &Rand) -> bool {
         let a = Amprenta::a_randului(r);
         self.referinta == a.referinta

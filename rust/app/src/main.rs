@@ -103,8 +103,8 @@ fn argumente_necunoscute() -> Vec<String> {
 /// Ce intoarce: ceasul (de tinut in viata) si ce are de facut la fiecare
 /// eveniment al ferestrei. Filtrul de evenimente winit e **unul singur** pe
 /// fereastra (`on_winit_window_event` il inlocuieste pe cel dinainte), deci
-/// monitorul nu si-l pune singur: il pune `leaga_evenimentele_ferestrei`,
-/// impreuna cu tragerea fisierelor.
+/// monitorul nu si-l pune singur: il cheama filtrul pus in `ruleaza`, cel
+/// care prinde si tragerea fisierelor.
 type Monitor = (
     slint::Timer,
     Rc<dyn Fn(&slint::winit_030::winit::event::WindowEvent)>,
@@ -491,18 +491,13 @@ fn numarul_ecranului(e: EcranAplicatie) -> i32 {
     }
 }
 
-/// Face vizibil ecranul `ecran` din fereastra unica. Fereastra nu se mai
-/// inchide si nu se mai redeschide: ramane pe acelasi monitor, in aceeasi
-/// pozitie, iar ecranele trec unul in altul (opacitate, `durata-tranzitie`).
-/// Pana la 2026-11-25 fiecare ecran era o fereastra separata, si „Deschide"
-/// o muta unde voia sistemul.
+/// Face vizibil ecranul `ecran` din fereastra unica. Fereastra nu se
+/// inchide si nu se redeschide intre ecrane: ramane pe acelasi monitor, in
+/// aceeasi pozitie, iar ecranele trec unul in altul (opacitate,
+/// `durata-tranzitie`). Trecerea dintre ecrane are un singur loc, aici.
 ///
-/// Arata fereastra ceruta si le ascunde pe celelalte — **in ordinea asta**.
-///
-/// Slint inchide bucla de evenimente cand nu mai e nicio fereastra vizibila.
-/// „Ascunde tot, apoi arata" lasa, pentru o clipa, zero ferestre: aplicatia
-/// se inchide singura exact cand treci de pe conectare pe lista. De-aia
-/// trecerea dintre ecrane are un singur loc, aici.
+/// Fereastra doar se arata, nu se ascunde niciodata: Slint inchide bucla de
+/// evenimente cand nu mai e nicio fereastra vizibila.
 ///
 /// Nimic de aici nu se probeaza pe Linux: capturile randeaza ecranul direct,
 /// fara bucla de evenimente, deci nu spun nimic despre pornire, inchidere sau
@@ -1968,7 +1963,7 @@ fn ruleaza() -> Result<(), String> {
 
     // --- lista
     {
-        // harta (`h`): deschiderea, reasezarea si bula sunt ale ferestrei;
+        // harta (Ctrl+H): deschiderea, reasezarea si bula sunt ale ferestrei;
         // clicul pe patrat schimba selectia, deci trece prin `Comanda`
         gmotion_fereastra::leaga_harta(&lista_ui);
         // sintaxa cat scrii in campul de editare (etapa 25)
@@ -2752,8 +2747,8 @@ fn ruleaza() -> Result<(), String> {
         //
         // Nu pe loc: `changed width` vine si cat fereastra se arata din
         // `deseneaza`, care tine starea imprumutata. O fereastra repusa sub
-        // 1200 px cadea la pornire cu „RefCell already borrowed" (Mihai,
-        // 2026-12-10, la 904 px). Pe bataia urmatoare starea e libera.
+        // prag (`prag_bara_lata`) cadea la pornire cu „RefCell already
+        // borrowed". Pe bataia urmatoare starea e libera.
         {
             let s = stare.clone();
             let d = deseneaza.clone();

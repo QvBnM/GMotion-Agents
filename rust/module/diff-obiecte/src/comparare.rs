@@ -114,9 +114,10 @@ pub struct Numaratoare {
 #[derive(Debug, Clone)]
 pub struct ObiectPregatit {
     pub tip: String,
-    /// Textul exact din baza. **Asta** se deployeaza: `afisare` are spatiile
-    /// de la capat de linie si `\r\n` schimbate, inclusiv in string-uri (gasit
-    /// la audit; v3.4 deploya tot `afisare`).
+    /// Textul exact din baza. **Asta** se deployeaza: `afisare` are, in afara
+    /// sirurilor, terminatoarele unificate, spatiile de la capat de linie si
+    /// liniile goale de la margini sterse, deci nu e octet cu octet obiectul
+    /// din baza (v3.4 deploya `afisare`).
     pub definitie: String,
     /// `ANSI_NULLS` / `QUOTED_IDENTIFIER` cu care a fost creat; se refac la
     /// deploy.

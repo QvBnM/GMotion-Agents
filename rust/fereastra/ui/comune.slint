@@ -774,13 +774,6 @@ export component Bifa inherits Rectangle {
     }
 }
 
-// --- piesele care tin ecranele impreuna: antetul si tema. Marca sta
-// intr-un singur loc, in capul barii laterale (`Marca`).
-
-// Butonul dedicat temei: o iconita (luna / soare); la clic arata cele doua
-// moduri si le alegi de acolo. Modul se schimba in Rust (`aplica_tema`).
-// Eticheta mica de rol: Martor (verde) / Modificata (chihlimbar), aceleasi
-// culori ca pe ecranul de conectare.
 // ---- Monitorul de cadre (`--fps` / `GMOTION_FPS=1`): cadre pe secunda,
 // percentila 99 si cate cadre au trecut de 16,7 ms, scrise din Rust
 // (`gmotion_app::cadre`) doar cand s-a desenat ceva. Ascuns implicit; nu
@@ -1325,14 +1318,11 @@ component RandZona inherits Rectangle {
 //
 // Se strica astfel: zonele ajung sa fie o a doua lista, scrisa aici, si
 // difera de cea din `Registru`. Vin pe acelasi drum, din Rust.
-// Marca: `<g(sfera)Motion/>`. Sfera e litera „o" si vine ca imagine din
-// `fereastra::cer`, facuta o data: desenata din elemente, s-ar plati la
-// fiecare cadru.
+// Marca: `<g(sfera)Motion/>`. Sfera e litera „o" si vine ca imagine gata
+// facuta: desenata din elemente, s-ar plati la fiecare cadru.
 //
-// Acelasi obiect in intrare si in capul barii laterale, ca in macheta: se
-// schimba numai `marime` (si, stransa, `doar-sfera`). O a doua marca
-// desenata de mana in bara ar fi exact felul in care cele doua motoare din
-// v3.4 au divergat.
+// Niciun ecran n-o mai pune: capul barii laterale si intrarea deseneaza
+// marca D din Rust (`marca.rs`, `intro.rs`).
 export component Marca inherits Rectangle {
     in property <image> sfera;
     in property <length> marime: 64px;
@@ -1355,8 +1345,8 @@ export component Marca inherits Rectangle {
     // 0..1, respiratia haloului. 0 = fara halou, deci fara animatie.
     in property <float> puls;
     // 0..1, cat s-a asamblat marca in jurul sferei: parantezele se aprind
-    // intai, apoi „g" vine din dreapta, apoi „Motion" se ridica. Sfera e
-    // facuta in Rust si vine gata asamblata (`cer::sfera_asamblare`).
+    // intai, apoi „g" vine din dreapta, apoi „Motion" se ridica. Sfera nu se
+    // asambleaza aici: `sfera` e o imagine gata facuta.
     in property <float> aparitie: 1.0;
     property <float> p-paranteze: min(1.0, max(0.0, (root.aparitie - 0.05) / 0.35));
     property <float> p-glifa: min(1.0, max(0.0, (root.aparitie - 0.30) / 0.45));
@@ -2917,12 +2907,7 @@ export component PanouJurnal inherits Rectangle {
     }
 }
 
-// Bara de titlu proprie (etapa 41, Mihai): fereastra n-are rama de sistem,
-// deci butoanele de micsorat / marit / inchis sunt ale noastre si tin tema.
-//
-// **Se strica astfel:** tragerea, dublu-clicul si marginile de redimensionare
-// sunt scrise de mana, deci fiecare se poate rupe separat, si **niciuna nu se
-// poate proba pe Linux fara manager de ferestre** — se probeaza pe Windows.
+// Un buton din bara de titlu (micsoreaza / mareste / inchide), in tema.
 export component ButonFereastra inherits Rectangle {
     in property <string> sfat;
     in property <bool> rosu;
@@ -2953,6 +2938,12 @@ export component ButonFereastra inherits Rectangle {
     }
 }
 
+// Bara de titlu proprie: fereastra n-are rama de sistem, deci butoanele de
+// micsorat / marit / inchis sunt ale noastre si tin tema.
+//
+// **Se strica astfel:** tragerea si dublu-clicul (filtrul winit din `app`) si
+// marginile de redimensionare (`resize-border-width`, in shell) **nu se pot
+// proba pe Linux fara manager de ferestre** — se probeaza pe Windows.
 export component BaraTitlu inherits Rectangle {
     in property <string> titlu;
     callback micsoreaza();

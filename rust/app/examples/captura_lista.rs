@@ -190,7 +190,7 @@ fn main() {
     if let Some((sursa, tinta, setari)) = app.texte_obiect() {
         incarca_previzualizare(&ui, sursa, tinta, &setari);
     }
-    // `--harta`: ecranul hartii (`h`), cu bula peste al treilea patrat
+    // `--harta`: ecranul hartii (Ctrl+H), cu bula peste al treilea patrat
     if a.iter().any(|x| x == "--harta") {
         gmotion_fereastra::leaga_harta(&ui);
         ui.invoke_deschide_harta();

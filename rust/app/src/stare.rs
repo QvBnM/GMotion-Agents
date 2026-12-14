@@ -1880,11 +1880,11 @@ impl Stare {
 /// Cat se asteapta dupa ultima schimbare pana se scrie sesiunea pe disc.
 pub const AMANARE_SALVARE: std::time::Duration = std::time::Duration::from_millis(1200);
 
-/// Salvarea sesiunii, grupata (2026-11-25): pana atunci fiecare clic pe bifa
-/// „Revizuit" scria fisierul (zeci de scrieri in cateva secunde, in jurnalul
-/// lui Mihai). Acum o schimbare doar *cere* salvarea; ea se face o data,
-/// cand au trecut `AMANARE_SALVARE` de la ultima cerere, sau imediat la
-/// deconectare, la scrierea scripturilor si la inchidere (`goleste`).
+/// Salvarea sesiunii, grupata: altfel fiecare clic pe bifa „Revizuit" ar
+/// scrie fisierul (zeci de scrieri in cateva secunde). O schimbare doar
+/// *cere* salvarea; ea se face o data, cand au trecut `AMANARE_SALVARE` de
+/// la ultima cerere, sau imediat la deconectare, la scrierea scripturilor si
+/// la inchidere (`salveaza_acum` din `main.rs`, care cheama `facuta`).
 #[derive(Debug, Default, Clone, Copy)]
 pub struct SalvareAmanata {
     ultima_cerere: Option<std::time::Instant>,

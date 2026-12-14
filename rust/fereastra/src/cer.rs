@@ -334,14 +334,12 @@ fn stinge(c: [f32; 3], aprinsa: bool) -> [f32; 3] {
 /// repaus. Mai tarziu, cand sfera devine indicator de stare, fisura va veni
 /// din cate obiecte difera (vezi `cercetare/machete/tema-spatiala/`).
 ///
-/// Ambele cupole aprinse. Pentru sfera din bara, care spune daca partile
-/// sunt conectate, vezi [`sfera_stare`].
+/// Ambele cupole aprinse; cu cupolele stinse, [`sfera_stare`].
 pub fn sfera(latura: u32, fisura: f32) -> Image {
     sfera_stare(latura, fisura, true, true)
 }
 
-/// Aceeasi sfera, cu cupolele stinse cand partea lor nu e conectata: asa
-/// sfera din capul barii laterale e si indicatorul de conexiune. Cupola
+/// Aceeasi sfera, cu cupolele stinse cand partea lor nu e conectata. Cupola
 /// stinsa isi pierde culoarea (cenusiu) si o parte din lumina; nu dispare,
 /// ca forma literei „o" sa ramana intreaga.
 ///
@@ -367,9 +365,8 @@ fn prag(x: f32, a: f32, b: f32) -> f32 {
 /// **Un singur motor**: [`sfera_stare`] e asta cu `asamblare` 1. Desenul
 /// asamblarii facut separat ar fi a doua sfera, adica bug-ul din v3.4.
 ///
-/// Costa cat o sfera intreaga de fiecare data, deci nu se cheama pe cadru:
-/// aplicatia coace cateva zeci de cadre o data si apoi doar le arata
-/// (`masura_cer` spune cat tine unul).
+/// Fiecare apel picteaza o sfera intreaga, deci nu e de chemat pe cadru: o
+/// animatie isi face cadrele o data, dinainte, si apoi doar le arata.
 pub fn sfera_asamblare(
     latura: u32,
     fisura: f32,

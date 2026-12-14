@@ -1747,12 +1747,10 @@ pub fn diferente(
 /// (pentru rezumatul de sus).
 ///
 /// Asezarea pe linii vine din `gmotion_core::aliniaza`, nu se recalculeaza
-/// aici: pana la etapa 20, functia asta isi facea propria socoteala cu
-/// `linii_start_blocuri` (functie care nu mai exista: pozitiile vin din
-/// segmentare, etapa 30) si umplea singura golurile dintre blocuri — a doua
-/// implementare a aceleiasi logici, adica exact felul in care au divergat
-/// motoarele din v3.4. Acum liniile din interiorul unui bloc modificat sunt
-/// imperecheate intre ele, nu pe pozitie.
+/// aici: o socoteala proprie a liniilor ar fi a doua implementare a aceleiasi
+/// logici, adica exact felul in care au divergat motoarele din v3.4. Liniile
+/// din interiorul unui bloc modificat sunt imperecheate intre ele, nu pe
+/// pozitie.
 ///
 /// Un rand modificat se arata cu **ambele** versiuni: `-` martorul, `+`
 /// versiunea modificata. Bucatile schimbate se evidentiaza: pe terminal cu

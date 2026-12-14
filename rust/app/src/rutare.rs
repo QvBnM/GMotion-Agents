@@ -335,8 +335,8 @@ pub struct Aplicatie {
     /// diferenta aplicata dispare si urmatoarea ii ia locul.
     diferenta: usize,
     ghidat: Option<Ghidat>,
-    /// Cine foloseste fiecare obiect, pe baza comparata; lexarea unei baze
-    /// intregi se face o data, la prima cerere pe ea (`impact_obiect`).
+    /// Cine foloseste fiecare obiect, pe baza comparata. Calculat o data, la
+    /// construire (`noua_cu`): lista arata „Folosit de" pe fiecare rand.
     dependente: std::collections::BTreeMap<String, DependenteBaza>,
     /// Aceleasi legaturi, in Martor: ce **foloseste** un obiect se ia din
     /// codul care s-ar deploia, deci din Martor (in afara de Extra).
@@ -626,11 +626,10 @@ impl Aplicatie {
         Some((folosit_de, foloseste))
     }
 
-    /// Tot ce arata panoul de detalii, gata de pus in fereastra. Impactul se
-    /// calculeaza doar cu panoul deschis: prima data lexeaza toata baza.
+    /// Tot ce arata panoul de detalii, gata de pus in fereastra. Impactul si
+    /// legaturile se iau doar cu panoul deschis (cu un obiect selectat).
     pub fn panou_detalii(&self) -> PanouDetalii {
         let deschis = self.detalii_deschise();
-        // doar cu panoul deschis: prima cerere pe o baza o lexeaza toata
         let impact = if deschis { self.impact_obiect() } else { None };
         let dependente = if deschis {
             self.dependente_obiect().unwrap_or_default()

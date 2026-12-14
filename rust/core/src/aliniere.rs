@@ -406,10 +406,8 @@ pub fn aliniaza_cu(text_stanga: &str, text_dreapta: &str, uneste_cursor: bool) -
     };
 
     for (indice, rd) in diff.iter().enumerate() {
-        // liniile reale ale blocului, din segmentare: `Bloc::linii`. Inainte
-        // se pornea de la o linie de start si se reconstruia harta liniilor
-        // prin potrivire in textul original (`harta_linii`), ceea ce ghicea de
-        // doua ori acelasi lucru.
+        // liniile reale ale blocului, din segmentare (`Bloc::linii`), nu
+        // reconstruite prin potrivire in textul original.
         let h_st = rd.stanga.as_ref().map(|_| {
             let h = bl_st.get(bloc_st).map(|b: &Bloc| b.linii.clone());
             bloc_st += 1;

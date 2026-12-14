@@ -131,20 +131,10 @@ impl fmt::Display for Schimbare {
 }
 
 /// Obiectele unei baze tinta, dupa nume.
-/// Obiectul din baza, cautat intai exact, apoi **fara sa conteze
-/// majusculele** — daca varianta e singura.
 ///
-/// Colatia implicita la SQL Server e case-insensitive, deci un
-/// `CREATE OR ALTER PROCEDURE dbo.GetX` scris peste un `dbo.getx` existent il
-/// **modifica**. Cautarea exacta facea ca planul sa-l creada inexistent:
-/// revenirea il stergea, iar codul lui vechi nu ajungea in niciun script
-/// (C8 din auditul QA). Cu mai multe variante nu se ghiceste: se cade pe
-/// cautarea exacta.
-///
-/// Cautarea fara majuscule trece printr-un index facut o data pe baza: pana
-/// pe 2026-11-25 se parcurgea toata baza pentru fiecare obiect care lipsea
-/// din ea, iar planul cu „Toate in plan" pe 12.000 de obiecte tinea firul
-/// ferestrei 1,1 s.
+/// Cautarea fara majuscule trece printr-un index facut o data pe baza:
+/// parcursa toata baza pentru fiecare obiect care lipsea din ea, planul cu
+/// „Toate in plan" pe 12.000 de obiecte tinea firul ferestrei 1,1 s.
 struct Cautare<'a> {
     baza: &'a Baza,
     /// numele cu litere mici -> numele exact, `None` daca sunt mai multe
@@ -163,6 +153,15 @@ impl<'a> Cautare<'a> {
         Cautare { baza, mici }
     }
 
+    /// Obiectul din baza, cautat intai exact, apoi **fara sa conteze
+    /// majusculele** — daca varianta e singura.
+    ///
+    /// Colatia implicita la SQL Server e case-insensitive, deci un
+    /// `CREATE OR ALTER PROCEDURE dbo.GetX` scris peste un `dbo.getx` existent
+    /// il **modifica**. Cautarea exacta facea ca planul sa-l creada
+    /// inexistent: revenirea il stergea, iar codul lui vechi nu ajungea in
+    /// niciun script (C8). Cu mai multe variante nu se ghiceste: se cade pe
+    /// cautarea exacta.
     fn gaseste(&self, nume: &str) -> Option<&'a ObiectPregatit> {
         if let Some(o) = self.baza.get(nume) {
             return Some(o);

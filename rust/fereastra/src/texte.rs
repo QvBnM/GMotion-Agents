@@ -243,7 +243,7 @@ pub struct Texte {
     pub adus_din_martor: &'static str,
     pub alege_baza: &'static str,
     pub cauta_mic: &'static str,
-    /// harta de ansamblu (ecranul deschis cu `h` din lista)
+    /// harta de ansamblu (ecranul deschis cu Ctrl+H din lista)
     pub harta_tasta: &'static str,
     pub harta_titlu: &'static str,
     /// tagline-ul intro-ului, partea Before (marca, aceeasi in ambele limbi)

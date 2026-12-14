@@ -195,9 +195,9 @@ const MAX_LINII_INSTRUCTIUNE: usize = 500;
 /// 7,0 s, un `MERGE` fara `;` pe 2.000 de linii 1,4 s (masurat 2026-11-24).
 /// Acum fiecare linie se normalizeaza o singura data.
 ///
-/// Echivalenta cu varianta veche e **probata**, nu presupusa: oracolul
-/// `bloc_este_continuat` a ramas in teste (`acelasi_verdict_ca_oracolul`), pe
-/// corpus si pe fuzz. Se poate tine asa fiindca `norm` colapseaza orice spatiu
+/// Echivalenta cu varianta veche e **probata**, nu presupusa: varianta veche a
+/// ramas in teste ca oracol (`instructiune_neterminata_oracol`), comparat pe
+/// fuzz in `acelasi_verdict_ca_oracolul`. Se poate tine asa fiindca `norm` colapseaza orice spatiu
 /// (deci si capatul de linie) la un singur spatiu: un cuvant nu se poate forma
 /// peste granita de linie, deci „contine cuvantul X" si „ultimul token e X" se
 /// pot decide linie cu linie.
@@ -809,13 +809,10 @@ pub fn cheie_bloc(bloc: &str) -> String {
 /// Linia (0-based) pe care incepe fiecare bloc, pentru blocurile unei
 /// segmentari.
 ///
-/// Pozitia vine din [`segmenteaza`], care o stie cand taie. Pana la 2026-11-24
-/// se cauta textul blocului inapoi in textul original, cu o ramura de rezerva
-/// care punea linia blocului **precedent** cand nu-l gasea; blocurile unite
-/// (`UNION`, ciclu de cursor) nu sunt subsir al originalului, deci cadeau mereu
-/// pe ramura aceea (B-1, CRITIC: 8 din 109 obiecte reale, iar „Aplica" scria
-/// peste alte linii). Functia veche, `linii_start_blocuri(cod, &[String])`, nu
-/// mai exista: din texte nu se **poate** afla pozitia, de aia ghicea.
+/// Pozitia vine din [`segmenteaza`], care o stie cand taie; nu se cauta
+/// textul blocului inapoi in original. Blocurile unite (`UNION`, ciclu de
+/// cursor) nu sunt subsir al originalului, deci din texte pozitia nu se
+/// **poate** afla, doar ghici.
 pub fn linii_start(s: &Segmentare) -> Vec<usize> {
     s.blocuri.iter().map(Bloc::linie).collect()
 }

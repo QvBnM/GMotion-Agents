@@ -38,10 +38,9 @@ pub struct Impact {
     pub nivel: Nivel,
     /// Cate obiecte din baza comparata il folosesc.
     pub folosit_de: usize,
-    /// Motivele, pe scurt, in ordinea in care conteaza.
-    /// De ce atat. Date, nu text: ecranul si `cli` le scriu in limba lor
-    /// (pana la auditul 2026-11-23 erau siruri romanesti, si asa ramaneau si
-    /// cu interfata in engleza).
+    /// De ce atat, in ordinea in care conteaza. Date, nu text: ecranul si
+    /// `cli` le scriu in limba lor; un sir facut aici ar ramane in romana si
+    /// cu interfata in engleza.
     pub motive: Vec<Motiv>,
 }
 

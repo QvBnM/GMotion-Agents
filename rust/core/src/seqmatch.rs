@@ -81,16 +81,16 @@ impl<'a, T: Eq + Hash> SequenceMatcher<'a, T> {
     /// aparitiile lui din `b`. Pe SQL, unde `select`, `from` si `=` apar de
     /// mii de ori intr-un obiect mare, costul devine cubic: 38 s pe 16.000 de
     /// linii, 400 s pe 32.000 (masurat). Automatul da **acelasi** raspuns in
-    /// timp liniar, fiindca „cea mai lunga potrivire" e, fara `isjunk` si cu
+    /// timp liniar in lungimea intervalelor, la fiecare apel (asteptat:
+    /// tranzitiile stau in `HashMap`), fiindca „cea mai lunga potrivire" e, fara `isjunk` si cu
     /// `autojunk` oprit, exact cel mai lung subsir comun: difflib alege dintre
     /// ele pe cel cu `i` minim, apoi `j` minim, iar automatul tine minte cea
     /// mai mica pozitie de final a fiecarei stari. Pe 16.000 de linii: 38 s ->
     /// 0,53 s. Identitatea cu bucla, element cu element, o pazeste
     /// `teste_automat`.
     // indexarea explicita e necesara: `i` nu e doar accesul la element, intra
-    // in pozitia returnata (`besti = i + 1 - potrivit`). Lintul a aparut in
-    // clippy 1.100, deci nu se vede pe toolchain-ul mai vechi din containerul
-    // de dezvoltare — iese doar pe masina lui Mihai.
+    // in pozitia returnata (`besti = i + 1 - potrivit`). Lintul exista doar din
+    // clippy 1.100: pe un toolchain mai vechi `allow` pare inutil, dar nu e.
     #[allow(clippy::needless_range_loop)]
     fn potrivire_prin_automat(
         &self,

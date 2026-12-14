@@ -1,4 +1,4 @@
-//! Harta, ecranul de ansamblu deschis din lista (`h`): cate o coloana pe tip
+//! Harta, ecranul de ansamblu deschis din lista (Ctrl+H): cate o coloana pe tip
 //! de obiect, despartite prin linii, care umplu impreuna latimea ecranului.
 //! In fiecare coloana: titlul cu numarul, bara cu proportia starilor si cate
 //! un patrat pe obiect, in ordinea din lista, pe blocuri de cate `BLOC`

@@ -46,8 +46,8 @@ fn main() {
         randuri
     );
 
-    // Obiecte mari, construite aici: corpusul n-are asa ceva, iar P2 din
-    // auditul QA (`linii_start_blocuri` patratic) se vede doar pe ele.
+    // Obiecte mari, construite aici: corpusul n-are asa ceva, iar un cost
+    // patratic in numarul de blocuri se vede doar pe ele.
     for n in [5_000usize, 20_000] {
         let cod: String = (0..n)
             .map(|i| format!("SELECT {i} FROM t{i};\n\n"))

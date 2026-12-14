@@ -1,6 +1,6 @@
 // Ecranul listei: tabelul obiectelor; la clic pe un rand, detaliile lui in
 // dreapta (panou redimensionabil, inchis cu X, Esc sau al doilea clic pe
-// rand). Harta (`h`) e un ecran separat, peste lista. Arborele ca Object
+// rand). Harta (Ctrl+H) e un ecran separat, peste lista. Arborele ca Object
 // Explorer sta in coloana din stanga a editorului, nu aici (Mihai,
 // 2026-11-19: „pe ecranul lista ramane cum era inainte").
 //
@@ -1094,9 +1094,7 @@ export component FereastraLista inherits Rectangle {
     callback pune-vizibilele-in-plan(bool);
     callback ecran-complet();
 
-    // latimea ferestrei, copiata la schimbare: arborele o citeste de aici,
-    // nu din `root.width`, care depinde de layout (bucla)
-    // ---- harta (`h`): ecranul de ansamblu, peste lista. Grupurile sunt
+    // ---- harta (Ctrl+H): ecranul de ansamblu, peste lista. Grupurile sunt
     // asezate si pictate in Rust (`src/harta.rs`); patratul selectat e
     // obiectul selectat din arbore
     in-out property <bool> arata-harta: false;
@@ -1306,11 +1304,9 @@ export component FereastraLista inherits Rectangle {
         }
 
         VerticalLayout {
-            // ---- sub antet, patru grupuri care curg dupa latimea ferestrei:
-            // starile si actiunile pe un rand, cautarea si filtrele cu planul
-            // pe altul; cand nu incap alaturi, grupul trece dedesubt. Grupurile
-            // din dreapta (actiunile, planul) stau lipite de margine cand au loc
-            // pe randul lor.
+            // ---- sub antet, doua randuri de inaltime fixa; nimic nu trece
+            // dedesubt: la latime mica dispar etichetele si pastilele
+            // (`lat-med`, `lat-ing`, `lat-mic`).
             // ---- randul 1: starile ca file, progresul, Deploy
             rand-file := HorizontalLayout {
                 height: 44px;
@@ -2031,7 +2027,7 @@ export component FereastraLista inherits Rectangle {
         }
     }
 
-    // ---- harta (`h`): toate obiectele dintr-o privire, pe tot ecranul,
+    // ---- harta (Ctrl+H): toate obiectele dintr-o privire, pe tot ecranul,
     // peste lista. Un clic pe patrat inchide harta si arata obiectul in arbore.
     // Masurile de mai jos sunt scrise si in Rust: `harta::CAP` (44),
     // `Y_BARA` (28), `SPATIU_X / 2` (linia la -20 px) si marginile cartusului

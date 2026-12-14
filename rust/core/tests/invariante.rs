@@ -95,9 +95,11 @@ const FRAGMENTE_CORECTE: &[&str] = &[
     "DECLARE @t TABLE (a INT, b NVARCHAR(50))",
 ];
 
-/// Fragmente rupte intentionat. Pentru astea se cere doar sa nu dea panica si
-/// sa nu se piarda cod: pe un literal neinchis nu are sens sa ceri ca blocul sa
-/// se termine in afara literalului.
+/// Fragmente rupte intentionat. Pentru astea se cere doar ce nu depinde de
+/// structura: fara panica (6), `norm` idempotenta (3), scor 100 cu sine (2).
+/// Granitele (4) si pierderea de cod (5) nu se cer: pe un literal neinchis nu
+/// exista un raspuns corect, iar 5 cade deliberat (invarianta 1e din
+/// `rust/core/CRATE.md`).
 const FRAGMENTE_RUPTE: &[&str] = &[
     "SELECT 'literal neinchis",
     "/* comentariu bloc neinchis\nSELECT 1",
@@ -198,8 +200,8 @@ fn scaneaza(text: &str) -> Stare {
 
 /// Invariantul 5 din `rust/core/CRATE.md`: segmentarea nu pierde si nu dubleaza
 /// **cod**. Nu se poate cere egalitate pe text brut: segmentarea arunca
-/// intentionat liniile goale separatoare, antetul si blocurile care sunt doar
-/// comentariu, iar blocurile unite (`UNION`, cursor) se lipesc cu un singur
+/// intentionat liniile goale separatoare si blocurile care normalizeaza la gol
+/// (doar comentariu), iar blocurile unite (`UNION`, cursor) se lipesc cu un singur
 /// `\n`. Tot ce se pierde normalizeaza la gol, deci egalitatea se cere pe forma
 /// normalizata.
 #[test]
@@ -260,7 +262,9 @@ fn blocul_e_exact_liniile_lui() {
 }
 
 /// Invariantul 4: un bloc nu se termina niciodata in interiorul unui literal,
-/// al unui comentariu bloc sau al unei paranteze deschise. Daca s-ar intampla,
+/// al unui comentariu bloc sau al unei paranteze deschise. `CASE`, tot din
+/// invarianta 4, nu e urmarit de `scaneaza`: il pazesc testele unitare din
+/// `segmentare.rs`. Daca s-ar intampla,
 /// blocul urmator ar porni cu starea gresita si clasificarea ar fi aiurea —
 /// exact clasa de bug care a produs divergentele din v3.4.
 #[test]
