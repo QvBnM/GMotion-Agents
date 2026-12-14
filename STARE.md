@@ -69,8 +69,8 @@ codul; bug-urile reparate cu test: `Rand::creat`, „pastreaza tinta" pe
 ecranul de deploy inainte de garda, dublul clic din arborele editorului
 prin `DubluClic` (de probat pe Windows: dublu clic pe un obiect din
 arborele editorului deschide tab nou), mesajul `GM-MOD-008`, `CASE` in fuzz-ul invariantei 4).
-`Marca` si `cer::sfera*`, cod mort, sterse (Mihai). `cer::panglici` si
-`cer::stea` le cheama tot doar testele lor: de intrebat daca raman.
+`Marca`, `cer::sfera*`, `cer::panglici` si `cer::stea`, cod mort, sterse
+(Mihai).
 **Urmatorul pas:** pasul 4 din planul de
 trecere la agenti, cand il da Mihai.
 

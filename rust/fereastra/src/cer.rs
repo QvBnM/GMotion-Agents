@@ -1,5 +1,4 @@
-//! Cerul cu praf stelar, panglicile si steaua cazatoare, desenate in pixeli,
-//! in Rust.
+//! Cerul cu praf stelar, desenat in pixeli, in Rust.
 //!
 //! **Se strica astfel:** desenul costa la fiecare cadru, in loc sa coste o
 //! singura data. De-aia aici se face o imagine, nu un desen: ecranul primeste
@@ -267,123 +266,6 @@ pub fn cer(latime: u32, inaltime: u32) -> Image {
     imagine(panza)
 }
 
-/// Panglicile: fundalul intrarii, cerut de macheta. Doua manunchiuri de
-/// fire parametrice care curg peste tot ecranul, cu degradeul de la
-/// chihlimbar (`Before`), prin verde, spre turcoaz (`After`). Transparent,
-/// deci se pune peste [`cer`].
-///
-/// Imagine facuta o data, nu fire desenate din elemente: 22 de curbe
-/// redesenate la fiecare cadru s-ar plati pe orice ecran, in randare
-/// software. Ecranul o misca abia simtit (cativa pixeli), ca sa nu stea
-/// moarta; de-aia se deseneaza cu o margine, altfel s-ar vedea muchia.
-///
-/// Degradeul merge pe latime si e fix: el spune care capat e Before si care
-/// After. De-aia stratul **nu deriva** ca praful de dinainte — ar plimba
-/// culorile dintr-o parte in alta si rolul s-ar pierde.
-pub fn panglici(latime: u32, inaltime: u32) -> Image {
-    let (lat, inalt) = (latime.max(16), inaltime.max(16));
-    let mut panza = Panza::noua(lat, inalt);
-    let (fl, fi) = (lat as f32, inalt as f32);
-
-    // (y0, amplitudine, sens, faza): manunchiul de sus merge intr-un sens,
-    // cel de jos in celalalt, ca intre ele sa ramana banda in care sta marca
-    for (y0, amp, sens, faza) in [
-        (0.22f32, 0.075f32, -1.0f32, 0.0f32),
-        (0.80, 0.082, 1.0, 2.1),
-    ] {
-        let fire = 11;
-        for k in 0..fire {
-            let u = k as f32 / (fire - 1) as f32;
-            let pasi = (fl * 1.5) as i32;
-            for i in 0..=pasi {
-                let q = i as f32 / pasi as f32;
-                let x = q * fl;
-                let w1 = f32::sin(q * 5.2 + faza * sens + u * 1.15);
-                let w2 = f32::cos(q * 2.8 + u * 0.8);
-                let y = fi * (y0 + (w1 * 0.65 + w2 * 0.35) * amp + (u - 0.5) * 0.045);
-                let (c, a) = culoare_panglica(q, u);
-                if a <= 0.0 {
-                    continue;
-                }
-                // firul e subtire (~1 px): se imparte intre cei doi pixeli
-                // de deasupra si de dedesubt, altfel iese in trepte
-                let jos = y.floor();
-                let f = y - jos;
-                // de doua ori mai dese decat pixelii, deci jumatate de lumina
-                panza.aduna(x as i32, jos as i32, c, a * (1.0 - f));
-                panza.aduna(x as i32, jos as i32 + 1, c, a * f);
-            }
-        }
-    }
-
-    imagine(panza)
-}
-
-/// Culoarea unui fir la `q` (0 = stanga, 1 = dreapta) si transparenta lui.
-/// `u` e al catelea fir din manunchi: firele de la margine sunt mai stinse.
-fn culoare_panglica(q: f32, u: f32) -> ([f32; 3], f32) {
-    const OPRIRI: [(f32, [f32; 3], f32, f32); 5] = [
-        (0.00, [245.0, 158.0, 11.0], 0.0, 0.0),
-        (0.28, [251.0, 191.0, 36.0], 0.14, 0.12),
-        (0.55, [110.0, 231.0, 183.0], 0.16, 0.10),
-        (0.82, [34.0, 211.0, 238.0], 0.16, 0.14),
-        (1.00, [6.0, 182.0, 212.0], 0.0, 0.0),
-    ];
-    let mut k = 0;
-    while k + 2 < OPRIRI.len() && q > OPRIRI[k + 1].0 {
-        k += 1;
-    }
-    let (q0, c0, a0, b0) = OPRIRI[k];
-    let (q1, c1, a1, b1) = OPRIRI[k + 1];
-    let t = ((q - q0) / (q1 - q0)).clamp(0.0, 1.0);
-    let c = [
-        c0[0] + (c1[0] - c0[0]) * t,
-        c0[1] + (c1[1] - c0[1]) * t,
-        c0[2] + (c1[2] - c0[2]) * t,
-    ];
-    let a = (a0 + u * b0) + ((a1 + u * b1) - (a0 + u * b0)) * t;
-    // de 1,6 ori peste macheta: acolo firele se deseneaza cu „lighter" peste
-    // un fond curat, aici cad peste cerul cu praf si se pierdeau in el
-    (c, a * 1.6)
-}
-
-/// Steaua cazatoare: o dunga oblica, cu capul aprins si coada stinsa spre
-/// urma. Transparenta, patrata, de la stanga-sus spre dreapta-jos; ecranul o
-/// plimba pe diagonala si o stinge la capat.
-///
-/// Imagine, nu elemente: o dunga facuta din dreptunghiuri s-ar desena la
-/// fiecare cadru, iar aici tocmai costul pe cadru conteaza.
-pub fn stea(latura: u32) -> Image {
-    let l = latura.max(8);
-    let mut panza = Panza::noua(l, l);
-    let f = l as f32;
-    // capul, in colt dreapta-jos; coada urca spre stanga-sus
-    let (hx, hy) = (f * 0.92, f * 0.92);
-    let (tx, ty) = (f * 0.06, f * 0.06);
-    let lung = (hx - tx).hypot(hy - ty);
-    let pasi = (lung * 2.0) as u32;
-    for i in 0..=pasi {
-        let t = i as f32 / pasi as f32;
-        let x = tx + (hx - tx) * t;
-        let y = ty + (hy - ty) * t;
-        // coada se subtiaza si se stinge spre spate; capul e un bob cu halou
-        let tare = t.powf(2.4);
-        let r = 0.45 + 1.7 * t.powf(3.2);
-        let raza_i = r.ceil() as i32 + 2;
-        for dy in -raza_i..=raza_i {
-            for dx in -raza_i..=raza_i {
-                let d = (dx as f32).hypot(dy as f32) / r;
-                if d > 2.0 {
-                    continue;
-                }
-                let a = tare * 0.34 * (-d * d * 1.9).exp();
-                panza.aduna(x as i32 + dx, y as i32 + dy, [255.0, 238.0, 206.0], a);
-            }
-        }
-    }
-    imagine(panza)
-}
-
 fn imagine(p: Panza) -> Image {
     let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(p.lat, p.inalt);
     buf.make_mut_bytes().copy_from_slice(&p.p);
@@ -431,60 +313,10 @@ mod teste {
     }
 
     #[test]
-    fn panglicile_curg_de_la_chihlimbar_la_turcoaz() {
-        let i = panglici(320, 200);
-        assert_eq!(pixeli(&i), (320, 200));
-        let r = i.to_rgba8().unwrap();
-        let b = r.as_bytes();
-        let opac = b.chunks(4).filter(|p| p[3] > 8).count();
-        // transparente in cea mai mare parte: se pun PESTE cer
-        assert!(opac < b.len() / 4 / 4, "panglicile acopera cerul: {opac}");
-        assert!(opac > 300, "prea putine fire: {opac}");
-        // degradeul spune care capat e Before si care After: in stanga
-        // firele trag spre rosu, in dreapta spre albastru
-        let mut stanga = (0u32, 0u32);
-        let mut dreapta = (0u32, 0u32);
-        for (k, p) in b.chunks(4).enumerate() {
-            if p[3] < 24 {
-                continue;
-            }
-            let x = (k as u32) % 320;
-            if (40..90).contains(&x) {
-                stanga = (stanga.0 + p[0] as u32, stanga.1 + p[2] as u32);
-            } else if (230..280).contains(&x) {
-                dreapta = (dreapta.0 + p[0] as u32, dreapta.1 + p[2] as u32);
-            }
-        }
-        assert!(stanga.0 > stanga.1, "stanga nu e chihlimbar: {stanga:?}");
-        assert!(dreapta.1 > dreapta.0, "dreapta nu e turcoaz: {dreapta:?}");
-    }
-
-    #[test]
-    fn steaua_are_capul_aprins_si_coada_stinsa() {
-        let l = 64;
-        let i = stea(l);
-        assert_eq!(pixeli(&i), (l, l));
-        let r = i.to_rgba8().unwrap();
-        let b = r.as_bytes();
-        let alfa = |x: u32, y: u32| b[((y * l + x) * 4 + 3) as usize];
-        let cap = alfa((l as f32 * 0.92) as u32, (l as f32 * 0.92) as u32);
-        let coada = alfa((l as f32 * 0.2) as u32, (l as f32 * 0.2) as u32);
-        assert!(cap > coada, "capul {cap} nu e mai aprins ca coada {coada}");
-        assert!(cap > 40, "capul e prea stins: {cap}");
-        // in afara diagonalei nu are ce sa fie
-        assert_eq!(alfa(l - 2, 1), 0, "coltul trebuie sa ramana gol");
-    }
-
-    #[test]
     fn marimile_mici_nu_cad() {
         for (l, i) in [(1, 1), (3, 40), (16, 9)] {
             let im = cer(l, i);
             assert!(im.size().width >= 16 && im.size().height >= 16);
-            let pr = panglici(l, i);
-            assert!(pr.size().width >= 16 && pr.size().height >= 16);
-        }
-        for l in [0, 1, 8] {
-            assert!(stea(l).size().width >= 8);
         }
     }
 }
