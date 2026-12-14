@@ -26,7 +26,8 @@ pub const LATURA_SFERA: f32 = 26.0;
 const PAS_CEAS: Duration = Duration::from_millis(33);
 
 /// Rotirea lenta, fara mouse: 12 cadre pe secunda ajung pentru o miscare
-/// atat de inceata, iar un cadru e o imagine de 38 px (sub o milisecunda).
+/// atat de inceata, iar un cadru e o imagine de 38 px (sub o milisecunda,
+/// ~0,5 ms): in total sub 1% dintr-un nucleu de procesor.
 const PAS_LENT: Duration = Duration::from_millis(83);
 
 /// Cat de repede merge miscarea in rotirea lenta, fata de cea de sub mouse.

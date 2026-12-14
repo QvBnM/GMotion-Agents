@@ -41,7 +41,8 @@ pub const NUME_AFTER: &str = "After";
 /// Unde stau in sesiune textele, numele dat automat, ordinea si obiectul.
 const CHEIE: &str = "offline";
 
-/// Perechea de pe ecranul offline si spatiul cerut.
+/// Perechea de pe ecranul offline si spatiul cerut. Ecranul e doar pentru
+/// lipit: ce iese din Compara se vede in editor, pe spatiu.
 #[derive(Debug, Default)]
 pub struct Offline {
     /// Sesiunea in care scrie perechea: `(server, referinta)`. `None` =

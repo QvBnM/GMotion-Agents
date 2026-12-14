@@ -100,12 +100,6 @@ fn argumente_necunoscute() -> Vec<String> {
     rele
 }
 
-/// Monitorul de cadre (`gmotion_app::cadre`): momentele vin din winit, prin
-/// filtrul de evenimente al ferestrei — fiecare eveniment (lucrul lui) si
-/// fiecare `RedrawRequested` (desenarea). Nu provoaca nicio desenare: in
-/// repaus nu e niciun cadru si nu se scrie nimic. O data pe secunda, daca s-a
-/// desenat ceva, secunda intra in rezumatul diagnosticului; cu `--fps`,
-/// textul ajunge si in fereastra si in jurnal (`gmotion::cadre`).
 /// Ce intoarce: ceasul (de tinut in viata) si ce are de facut la fiecare
 /// eveniment al ferestrei. Filtrul de evenimente winit e **unul singur** pe
 /// fereastra (`on_winit_window_event` il inlocuieste pe cel dinainte), deci
@@ -116,6 +110,12 @@ type Monitor = (
     Rc<dyn Fn(&slint::winit_030::winit::event::WindowEvent)>,
 );
 
+/// Monitorul de cadre (`gmotion_app::cadre`): momentele vin din winit, prin
+/// filtrul de evenimente al ferestrei — fiecare eveniment (lucrul lui) si
+/// fiecare `RedrawRequested` (desenarea). Nu provoaca nicio desenare: in
+/// repaus nu e niciun cadru si nu se scrie nimic. O data pe secunda, daca s-a
+/// desenat ceva, secunda intra in rezumatul diagnosticului; cu `--fps`,
+/// textul ajunge si in fereastra si in jurnal (`gmotion::cadre`).
 fn porneste_monitorul_cadre(aplicatie: &Aplicatie, stare: &Rc<RefCell<Stare>>) -> Monitor {
     use slint::winit_030::winit;
     let argumente: Vec<String> = std::env::args().collect();
@@ -225,16 +225,6 @@ fn argument(nume: &str) -> Option<String> {
         .cloned()
 }
 
-/// Arata fereastra ceruta si le ascunde pe celelalte — **in ordinea asta**.
-///
-/// Slint inchide bucla de evenimente cand nu mai e nicio fereastra vizibila.
-/// „Ascunde tot, apoi arata" lasa, pentru o clipa, zero ferestre: aplicatia
-/// se inchide singura exact cand treci de pe conectare pe lista. De-aia
-/// trecerea dintre ecrane are un singur loc, aici.
-/// O actiune a utilizatorului (buton, camp, tasta legata), in jurnalul de
-/// sesiune: ecranul, numele callback-ului si argumentele (taiate la 200 de
-/// caractere; parola nu se scrie niciodata). Cele foarte dese (mouse peste
-/// harta) merg la `trace`, ca sa nu ingroape restul.
 /// Ultima actiune a utilizatorului, pentru ceasul de garda: daca interfata
 /// ingheata, jurnalul spune dupa ce.
 static ULTIMA_ACTIUNE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
@@ -345,6 +335,12 @@ fn scrie_raportul(r: gmotion_app::diagnostic::Raport) {
     }
 }
 
+/// O actiune a utilizatorului (buton, camp, tasta legata), in jurnalul de
+/// sesiune: ecranul, numele callback-ului si argumentele (taiate la 200 de
+/// caractere; parola nu se scrie niciodata). Cele foarte dese (mouse peste
+/// harta) merg la `trace`, ca sa nu ingroape restul.
+///
+/// Fiecare callback legat o cheama: un buton fara linie in jurnal nu e legat.
 fn actiune(ecran: &str, nume: &str, argumente: &str, des: bool) {
     if let Ok(mut u) = ULTIMA_ACTIUNE.lock() {
         *u = format!("{ecran}.{nume}");
@@ -389,8 +385,6 @@ fn pune_geometria(a: &Aplicatie, cfg: &gmotion_platforma::Configurare) {
 /// ecranul se schimba pe loc, nu atat cat sa astepti dupa el.
 const DURATA_TRANZITIE_MS: i64 = 180;
 
-/// Numarul ecranului din shell pentru decizia luata in `Stare::ecran_tinta`.
-/// Singurul loc unde cele doua numerotari se intalnesc.
 /// Butoanele panoului de jurnal: pragul de nivel, exportul intr-un fisier,
 /// golirea si inchiderea. „Copiaza" se face in `.slint`, cu un `TextInput`
 /// ascuns, ca in editor: clipboard-ul nu trece prin Rust.
@@ -482,6 +476,8 @@ fn pas_actualizare(
     }
 }
 
+/// Numarul ecranului din shell pentru decizia luata in `Stare::ecran_tinta`.
+/// Singurul loc unde cele doua numerotari se intalnesc.
 fn numarul_ecranului(e: EcranAplicatie) -> i32 {
     match e {
         EcranAplicatie::Intrare => FereastraIntrare::ECRAN,
@@ -500,6 +496,18 @@ fn numarul_ecranului(e: EcranAplicatie) -> i32 {
 /// pozitie, iar ecranele trec unul in altul (opacitate, `durata-tranzitie`).
 /// Pana la 2026-11-25 fiecare ecran era o fereastra separata, si „Deschide"
 /// o muta unde voia sistemul.
+///
+/// Arata fereastra ceruta si le ascunde pe celelalte — **in ordinea asta**.
+///
+/// Slint inchide bucla de evenimente cand nu mai e nicio fereastra vizibila.
+/// „Ascunde tot, apoi arata" lasa, pentru o clipa, zero ferestre: aplicatia
+/// se inchide singura exact cand treci de pe conectare pe lista. De-aia
+/// trecerea dintre ecrane are un singur loc, aici.
+///
+/// Nimic de aici nu se probeaza pe Linux: capturile randeaza ecranul direct,
+/// fara bucla de evenimente, deci nu spun nimic despre pornire, inchidere sau
+/// trecerea intre ecrane. Un bug de ciclu de viata se vede doar rulat pe
+/// Windows.
 fn arata(a: &Aplicatie, ecran: i32) {
     if a.get_ecran() != ecran {
         tracing::debug!(target: "gmotion::app", din = a.get_ecran(), in_ = ecran, "schimb ecranul");
@@ -1161,7 +1169,9 @@ fn ruleaza() -> Result<(), String> {
             // ecranul listei (randurile, previzualizarea, panoul de detalii)
             // nu se vede din editor: acolo se refacea degeaba la fiecare clic
             // (2-8 ms aici, etapa 33). Iesirea din editor e tot o comanda,
-            // deci il reface atunci, la zi.
+            // deci il reface atunci, la zi. Orice drum nou care schimba
+            // ecranul trece la fel printr-o comanda (deci printr-o
+            // redesenare), altfel lista ramane in urma.
             let lista_pe_ecran = app.ecran() != Ecran::Editor;
             if lista_pe_ecran {
                 incarca_lista(
@@ -1190,8 +1200,13 @@ fn ruleaza() -> Result<(), String> {
                 gmotion_fereastra::incarca_detalii(&l_ui, &panou.pentru_fereastra(limba));
             }
             bucati.marcheaza("previzualizare_si_panou");
+            // Pictarea editorului e partea care ramane dupa Rust (~12 ms o
+            // pictare completa, ~22 ms la schimbarea obiectului, 1920x1080, in
+            // container); `examples/masura_ui` o masoara separat.
             if tinta == EcranAplicatie::Editor {
                 e_ui.set_inapoi_la_texte(spatiu);
+                // luate inainte: cat `app` si `model` sunt imprumutate, `s`
+                // nu se mai poate citi
                 let pozitie = s.text_pozitie(limba);
                 let salvat = s.text_salvat(limba);
                 let app = s.app.as_mut().expect("verificat mai sus");
@@ -1240,6 +1255,9 @@ fn ruleaza() -> Result<(), String> {
                     e_ui.set_uneste_cursorul(app.uneste_cursorul());
                     let (editat, _) = app.stare_text_final();
                     let (text_sursa, text_final) = app.texte_curente().unwrap_or_default();
+                    // `model` e un `Ref` in celula modelului din `Aplicatie`:
+                    // tinut peste o chemare care o imprumuta mutabil, da
+                    // panica. Se elibereaza aici, inainte de restul.
                     drop(model);
                     let probleme = app.probleme_text_final();
                     incarca_editarea(
@@ -1444,15 +1462,19 @@ fn ruleaza() -> Result<(), String> {
         }
     };
 
-    // Leaga un callback care doar schimba `Stare`: actiunea in jurnal, corpul,
-    // apoi redesenarea. Logica sta in `gmotion_app::stare`, unde se testeaza;
-    // aici ramane doar legatura (`arg` = argumentele scrise in jurnal).
     // numele ecranului in jurnal, din numele ferestrei: `lista_ui` -> "lista"
     macro_rules! ecran {
         ($ui:ident) => {
             stringify!($ui).trim_end_matches("_ui")
         };
     }
+    // Leaga un callback care doar schimba `Stare`: actiunea in jurnal, corpul,
+    // apoi redesenarea. Logica sta in `gmotion_app::stare`, unde se testeaza;
+    // aici ramane doar legatura (`arg` = argumentele scrise in jurnal).
+    // O captura nu dovedeste ca un buton merge: uneltele de captura pornesc
+    // ecranul direct in starea ceruta, iar un comutator nelegat arata perfect.
+    // Un buton se probeaza prin handler-ul lui (`on_*`, aici) si printr-un
+    // test care il apasa.
     macro_rules! pe_stare {
         ($ui:ident . $on:ident(|$st:ident $(, $a:ident)*| $corp:expr)) => {
             pe_stare!(@ $ui, $on, true, |$st $(, $a)*| $corp)
@@ -1743,6 +1765,8 @@ fn ruleaza() -> Result<(), String> {
         // evenimentul singur, dar il lasa sa treaca prin filtrul winit al
         // ferestrei — acelasi filtru in care sta si monitorul de cadre, de
         // aia se pune aici, o singura data.
+        // Filtrul vine din functia `unstable-winit-030`: de aia `slint` e
+        // fixat `~1.19` in `Cargo.toml`.
         {
             use slint::winit_030::{winit, EventResult, WinitWindowAccessor};
             let c_ui = conectare_ui.as_weak();
@@ -1801,6 +1825,10 @@ fn ruleaza() -> Result<(), String> {
                         // Apasarea nu mai ajunge la Slint: bucla sistemului
                         // inghite eliberarea, iar o zona ramasa „apasata" ar
                         // fura urmatorul clic. Dublu-clicul il numaram aici.
+                        // Un buton nou in bara de titlu mareste `titlu-butoane`,
+                        // altfel apasarea pe el muta fereastra. Pe Linux fara
+                        // manager de ferestre nimic de aici nu se vede cazand:
+                        // o schimbare se probeaza pe Windows.
                         let (cx, cy) = cursor.get();
                         let pe_titlu = a.get_bara_titlu()
                             && gmotion_app::pe_bara_titlu(

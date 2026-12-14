@@ -20,7 +20,6 @@ pub type BazeCitite = (Vec<String>, StareConexiune);
 /// Ce trimite firul de detalii: cheia obiectului si detaliile lui.
 pub type DetaliiCalculate = ((String, String), gmotion_fereastra::model_lista::Detalii);
 
-/// Ce stie aplicatia in orice moment.
 /// Amprenta unui script de deploy, pentru panoul After din Kit: ce obiecte
 /// atinge, fara baza. Vine din aceeasi analiza ca restul
 /// (`analizeaza_script` pe o baza goala), deci nu poate spune altceva decat
@@ -155,6 +154,7 @@ fn batch_uri(text: &str) -> usize {
     n + usize::from(are_cod)
 }
 
+/// Ce stie aplicatia in orice moment.
 pub struct Stare {
     pub conectare: Conectare,
     /// Unde suntem inainte de prima comparare: meniul, un ecran „in curand",
@@ -835,6 +835,10 @@ impl Stare {
     /// Celelalte lucruri de pe alte fire: bazele, testul, serverele, garda,
     /// detaliile listei. Fiecare isi pune rezultatul in model si isi goleste
     /// slotul (P4). `true` daca s-a schimbat ceva de desenat.
+    ///
+    /// Un lucru lung nou (un apel care atinge serverul sau o baza mare) merge
+    /// la fel: `fir::Lucru<T>`, un slot in `Stare` si o bucata aici, chemata
+    /// de ceasul ferestrei. Facut pe firul ferestrei, fereastra ingheata iar.
     pub fn verifica_lucrarile(&mut self) -> bool {
         // firul offline: sesiunile scrise (bara le arata) si spatiul offline
         // pregatit (intra in editor, etapa 46)
@@ -1431,6 +1435,7 @@ impl Stare {
     /// Atunci ecranul spune ce se face intai (Mihai, 2026-12-07: „sa iti
     /// spuna ca mai intai trebuie sa faci conexiunea si dupa poti face in
     /// el"), in loc sa arate inca o data formularul din Conexiuni.
+    /// Ecranul e `EcranAplicatie::Curand`, cu butonul spre Conexiuni.
     pub fn cere_conexiune(&self) -> bool {
         self.app.is_none()
             && self.meniu.zona().id == crate::meniu::ID_DIFF
@@ -1458,6 +1463,8 @@ impl Stare {
     /// traia doar in bucla de desenare, deci o redesenare pierduta lasa
     /// aplicatia pe formular dupa o comparare reusita, si trebuia apasat
     /// Compara a doua oara (raportat de Mihai; nereprodus pe instantaneu).
+    /// O redesenare se pierde cand `deseneaza` gaseste starea imprumutata
+    /// (`try_borrow_mut` ocupat) si renunta.
     pub fn ecran_tinta(&self) -> EcranAplicatie {
         if self.app.is_none() && self.meniu.unde == crate::meniu::Pornire::Intrare {
             return EcranAplicatie::Intrare;

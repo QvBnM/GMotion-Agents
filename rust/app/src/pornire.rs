@@ -15,6 +15,10 @@ use gmotion_modul_diff_obiecte as modul;
 ///
 /// Parola se ia din `Acreditari` chiar aici si nu mai iese: nici in jurnal,
 /// nici in starea afisata.
+///
+/// E singurul loc din crate unde parola iese din `Acreditari`; nici in
+/// sesiuni, nici in mesajele de eroare
+/// (`parola_nu_apare_in_eroarea_de_conectare`).
 pub fn deschide(c: &Conectare, p: &Parte) -> Result<Box<dyn SursaObiecte>, String> {
     if let Some(cale) = &c.instantaneu {
         return SursaFixture::din_fisier(cale)
@@ -95,13 +99,6 @@ pub fn citeste_bazele(c: &Conectare, p: &Parte) -> (Vec<String>, StareConexiune)
     }
 }
 
-/// Instantaneele gasite pe disc, pentru „Deschide un instantaneu": in
-/// directorul de date al aplicatiei, langa binar, in directorul curent si in
-/// `referinta/instantanee` (in dezvoltare). Fara dialog nativ, deci fara o
-/// dependinta noua — vezi `JURNAL.md`.
-///
-/// Se intorc doar fisiere `.json` care chiar exista, fara duplicate, cele mai
-/// noi intai: cine tocmai a facut un instantaneu il gaseste primul.
 /// Un `.json` e propus doar daca incepe ca un instantaneu: obiect cu cheia
 /// `versiune` la inceput. Altfel apareau si `*.asteptari.json` (liste) sau
 /// configurarea, iar alegerea lor dadea GM-DB-007 (Mihai, 2026-11-19).
@@ -116,6 +113,13 @@ fn pare_instantaneu(cale: &std::path::Path) -> bool {
     t.starts_with('{') && t.contains("\"versiune\"")
 }
 
+/// Instantaneele gasite pe disc, pentru „Deschide un instantaneu": in
+/// directorul de date al aplicatiei, langa binar, in directorul curent si in
+/// `referinta/instantanee` (in dezvoltare). Fara dialog nativ, deci fara o
+/// dependinta noua — vezi `JURNAL.md`.
+///
+/// Se intorc doar fisiere `.json` care chiar exista, fara duplicate, cele mai
+/// noi intai: cine tocmai a facut un instantaneu il gaseste primul.
 pub fn instantanee_gasite() -> Vec<std::path::PathBuf> {
     let mut locuri: Vec<std::path::PathBuf> = Vec::new();
     if let Ok(d) = gmotion_platforma::cai::director_date() {
@@ -259,6 +263,7 @@ fn durata_scurta(secunde: i64, l: Limba) -> String {
 /// Textul unui fisier `.sql` adus in panoul de comparare offline. Citirea e
 /// a lui `db` (`citeste_text`, aceeasi regula ca la instantaneu), ca `cli`
 /// sa citeasca acelasi fisier la fel; aici ramane doar mesajul pentru om.
+/// Primeste si UTF-16 cu BOM (`fisierul_sql_se_citeste_si_in_utf16`).
 pub fn citeste_sql(cale: &std::path::Path, l: Limba) -> Result<String, String> {
     let text = gmotion_db::citeste_text(cale).map_err(|e| {
         let ce = match e {

@@ -33,6 +33,10 @@ pub enum Veste {
 /// garda de deploy rulau **pe firul ferestrei**: un server inaccesibil o lasa
 /// „Not responding" pana la timeout (30 s), iar garda pe o baza mare, minute
 /// (P4 din auditul QA).
+///
+/// Un apel nou care atinge serverul (sau o baza mare) se face la fel: un
+/// `Lucru` intr-un slot din `Stare` si o bucata in ceasul ferestrei care il
+/// `verifica`. Altfel fereastra ingheata iar.
 pub struct Lucru<T> {
     vesti: Receiver<Result<T, String>>,
     pornit_la: Instant,

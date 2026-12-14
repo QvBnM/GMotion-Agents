@@ -577,6 +577,8 @@ fn recompararea_pierde_planul_si_garda_de_dinainte() {
 #[test]
 fn un_sir_pe_mai_multe_linii_supravietuieste_aplicarii_si_deploy_ului() {
     use gmotion_app::deploy::StareDeploy;
+    // numele e al acestui test: un alt test cu acelasi director l-ar sterge
+    // de sub el (vezi `instantaneu`)
     let d = std::env::temp_dir().join(format!("gmotion-sir-{}", std::process::id()));
     std::fs::remove_dir_all(&d).ok();
     std::fs::create_dir_all(&d).unwrap();

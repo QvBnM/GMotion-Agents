@@ -8,6 +8,9 @@
 //! o ora, cauza scrisa e a altui moment decat oprirea, sau rezumatul tace
 //! tocmai cand s-a intamplat ceva. De-aia calculul e aici, pur, pe durate
 //! date din afara; `main.rs` doar ii da momentele si scrie ce primeste.
+//!
+//! La depanare, in jurnalul sesiunii: intai `gmotion::diagnostic` (`sughit`,
+//! `rezumat`), apoi `redesenare lenta` / `comanda lenta` din jurul momentului.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;

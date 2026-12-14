@@ -10,6 +10,11 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 /// O valoare pe care si-o amintesc **toate** clonele desenului.
+///
+/// Orice memorie a redesenarii (ecranul, limba textelor, cerul, banda) sta
+/// intr-o `Memorie`, nu intr-un `Cell`: `deseneaza` se cloneaza la fiecare
+/// legare de callback (`pe_stare!`), iar un `Cell<T: Copy>` captat pleaca in
+/// clona ca **copie**.
 pub struct Memorie<T: Copy>(Rc<Cell<T>>);
 
 impl<T: Copy> Memorie<T> {

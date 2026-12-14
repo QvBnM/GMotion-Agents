@@ -41,7 +41,8 @@ pub enum Comanda {
     /// „ecranul asta il vreau mereu pornit"); nu mai exista inchidere.
     ClicPeRand(usize),
     /// „Reset filter": filtrele, ordinea si sensul de la o comparare noua
-    /// (Modificate, Similar crescator), intr-un singur clic.
+    /// (Modificate, Similar crescator), intr-un singur clic. Daca nu mai
+    /// ramane nimic selectat, se selecteaza primul rand vizibil.
     ResetFiltre,
     /// Nota obiectului `(baza, schema.nume)` (text gol = sterge). Obiectul
     /// vine explicit, nu din selectie: campul poate pierde focul dupa ce
@@ -298,6 +299,9 @@ impl PanouDetalii {
 type Previzualizari = std::collections::HashMap<usize, Vec<LiniePrevizualizare>>;
 
 /// Cheia modelului tinut minte in `Aplicatie::model`.
+///
+/// O stare noua de care depinde modelul trebuie pusa aici (si in `cheie_model`):
+/// altfel modelul nu se reface cand ea se schimba, si editorul arata ceva vechi.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct CheieModel {
     baza: String,
@@ -363,7 +367,8 @@ pub struct Aplicatie {
     refuzat_in_plan: bool,
     /// Taburile editorului. Obiectul din tabul activ e mereu si selectia
     /// listei (`selecteaza_cheie`): asa raman valabile toate comenzile care
-    /// lucreaza pe selectie.
+    /// lucreaza pe selectie. O comanda noua pe „obiectul curent" lucreaza tot
+    /// pe selectie; nu tine un al doilea „curent" in taburi.
     taburi: Taburi,
     /// After e un script (Kit SQL, etapa 36): n-are unde scrie, deci
     /// ecranul de deploy nu se deschide.
@@ -406,7 +411,9 @@ fn urmatorul_id_comparare() -> u64 {
 
 impl Aplicatie {
     /// `randuri` sunt randurile compararii; `sursa`, obiectele pregatite ale
-    /// referintei, `tinte`, ale fiecarei baze comparate.
+    /// referintei, `tinte`, ale fiecarei baze comparate. Legaturile dintre
+    /// obiecte le calculeaza aici, pe firul care o cheama: pentru teste si
+    /// offline; fereastra foloseste [`Aplicatie::noua_cu`].
     pub fn noua(
         randuri: Vec<Rand>,
         sursa: Baza,
@@ -418,6 +425,7 @@ impl Aplicatie {
 
     /// Ca [`Aplicatie::noua`], cu legaturile dintre obiecte deja calculate
     /// (pe firul compararii, nu pe al ferestrei); `None` = le calculeaza aici.
+    /// Pe firul ferestrei, la 12.000 de obiecte, calculul o ingheta.
     pub fn noua_cu(
         randuri: Vec<Rand>,
         sursa: Baza,
@@ -484,7 +492,8 @@ impl Aplicatie {
         // obiectele identice nu ajung in randurile compararii (nu e nimic de
         // spus despre ele), dar lista le numara si le filtreaza: fara ele,
         // categoria „Identice" ar arata mereu 0, iar cautarea n-ar gasi un
-        // obiect care exista si e la fel.
+        // obiect care exista si e la fel. Deci cine construieste o lista pe
+        // langa `Aplicatie` pierde categoria „Identice".
         let mut obiecte = obiecte;
         // printr-un set, nu cautat in toate randurile pentru fiecare obiect:
         // O(n²) pe firul ferestrei, ~2,4 s la 12.000 de obiecte (2026-11-25)
@@ -552,6 +561,7 @@ impl Aplicatie {
     }
 
     /// A cata comparare e asta: doua `Aplicatie` nu au niciodata acelasi id.
+    /// Intra in `deploy::Cheie`, alaturi de `amprenta_texte_finale`.
     pub fn id_comparare(&self) -> u64 {
         self.id_comparare
     }
@@ -573,7 +583,8 @@ impl Aplicatie {
 
     /// Blocul (indexul lui, de la 0) lasat de mana in alt loc decat cel
     /// sugerat, la ultima editare a obiectului deschis. `None` dupa orice
-    /// alta editare, dupa Ctrl+Z sau pe alt obiect.
+    /// alta editare, dupa Ctrl+Z sau pe alt obiect. Editorul spune asta si ca
+    /// Ctrl+Z il ia inapoi.
     pub fn plasat_altundeva(&self) -> Option<usize> {
         let (cheie, pas, bloc) = self.plasat_altundeva.as_ref()?;
         (self.cheia_curenta().as_ref() == Some(cheie) && self.istoric.len() == *pas)
@@ -597,6 +608,10 @@ impl Aplicatie {
     /// Legaturile obiectului selectat: cine il foloseste in Modificata, si ce
     /// foloseste el (din Martor; pentru Extra, din Modificata, singurul loc
     /// unde exista).
+    ///
+    /// Cele doua nu vin din aceeasi baza: „Folosit de" e unde loveste
+    /// deploy-ul, „Foloseste" e codul care s-ar deploia. Un test care le
+    /// asteapta din aceeasi baza e gresit, nu codul.
     pub fn dependente_obiect(&self) -> Option<(Vec<String>, Vec<String>)> {
         let (baza, id) = self.cheia_curenta()?;
         let in_tinta = self.dependente.get(&baza)?;
@@ -651,10 +666,9 @@ impl Aplicatie {
             .unwrap_or("")
     }
 
-    /// Textele finale salvate (din sesiune). Cele care nu mai corespund
-    /// obiectelor de acum se ignora singure (sunt legate de amprenta).
     /// Starea unita cu ce e pe disc (vezi `Revizuire::uneste`): revizuirea,
     /// textele finale si ce arata lista despre fiecare obiect.
+    /// Se cheama la salvare, cu ce a scris intre timp `cli` in aceeasi sesiune.
     pub fn preia_starea(&mut self, revizuire: Revizuire, editari: Editari) {
         self.revizuire = revizuire;
         self.editari = editari;
@@ -683,6 +697,8 @@ impl Aplicatie {
         self.model.replace(None);
     }
 
+    /// Textele finale salvate (din sesiune). Cele care nu mai corespund
+    /// obiectelor de acum se ignora singure (sunt legate de amprenta).
     pub fn cu_editari(mut self, editari: Editari) -> Self {
         self.editari = editari;
         self
@@ -712,6 +728,7 @@ impl Aplicatie {
         self.ghidat.as_ref()
     }
 
+    /// Starea comutatorului „Uneste ciclul cursor".
     pub fn uneste_cursorul(&self) -> bool {
         self.uneste_cursorul
     }
@@ -791,6 +808,9 @@ impl Aplicatie {
             .map(|o| format!("{}/{}.{}", o.baza, o.schema, o.nume))
     }
 
+    /// Randul obiectului, dupa `(baza, schema.nume)`: acelasi obiect apare o
+    /// data pentru fiecare baza comparata, deci o cautare dupa nume singur
+    /// loveste randul gresit.
     fn rand(&self, baza: &str, id: &str) -> Option<&Rand> {
         self.randuri
             .iter()
@@ -845,6 +865,10 @@ impl Aplicatie {
     /// In dreapta e **textul final** (daca exista), nu textul bazei: editorul
     /// arata mereu sursa fata de ce va ajunge in baza, iar liniile schimbate
     /// fata de baza sunt marcate (adus / scris de tine).
+    ///
+    /// Modelul se tine minte pe `CheieModel` si se da ca `Ref`, nu ca o copie:
+    /// desenarea nu-l reface (P1). Un `Ref` tinut peste o chemare `&mut self`
+    /// da panica, deci se elibereaza inainte de urmatoarea comanda.
     pub fn model_editor(&self) -> Option<std::cell::Ref<'_, ModelEditor>> {
         let cheie = self.cheie_model()?;
         {
@@ -880,7 +904,8 @@ impl Aplicatie {
 
     /// De cate ori s-a construit modelul editorului de la pornire. Pe un
     /// obiect de 30.000 de linii o construire tine 2,4 s, deci numarul asta
-    /// e si masura inghetarilor (P1 din auditul QA).
+    /// e si masura inghetarilor (P1 din auditul QA). Fereastra il primeste ca
+    /// `AntetEditor::generatie`.
     pub fn refaceri_model(&self) -> u64 {
         self.refaceri_model.get()
     }
@@ -922,7 +947,7 @@ impl Aplicatie {
     /// Ce trebuie calculat ca toate obiectele modificate sa aiba „Difera in"
     /// si `+N −M`: textele copiate, ca sa mearga pe alt fir. Pe firul
     /// ferestrei, 60 de obiecte calculate la un filtru faceau 1,2 s (proba
-    /// pe Windows, 2026-11-19).
+    /// pe Windows, 2026-11-19). Intai obiectele vizibile, apoi restul.
     pub fn lucrari_detalii(&self) -> Vec<LucruDetalii> {
         self.lista
             .chei_fara_detalii()
@@ -956,7 +981,9 @@ impl Aplicatie {
     }
 
     /// Calculeaza detaliile („Difera in", `+N −M`) pentru randurile de pe
-    /// ecran, daca lipsesc. Restul listei ramane necalculat.
+    /// ecran, daca lipsesc. Restul listei ramane necalculat: pe comparari
+    /// mari, calculul pentru tot ar fi aruncat aproape integral
+    /// (`detaliile_se_calculeaza_doar_pentru_randurile_cerute`).
     pub fn asigura_detalii(&mut self, de_la: usize, pana_la: usize) {
         for p in self.lista.fara_detalii(de_la, pana_la) {
             let Some(o) = self.lista.obiect(p) else {
@@ -983,7 +1010,7 @@ impl Aplicatie {
     }
 
     /// Executa o comanda. Intoarce `true` daca starea de revizuire s-a
-    /// schimbat, deci sesiunea trebuie salvata.
+    /// schimbat, deci sesiunea trebuie salvata. La fel pentru textul final.
     pub fn comanda(&mut self, c: Comanda) -> bool {
         // arborele listei (etapa 19): starea nodurilor nu e a sesiunii
         if let Comanda::ComutaNod(cheie) = &c {
@@ -1358,7 +1385,10 @@ impl Aplicatie {
         false
     }
 
-    /// Cate diferente are obiectul curent, asa cum le arata editorul.
+    /// Cate diferente are obiectul curent, asa cum le arata editorul. Un obiect
+    /// care difera doar in hinturi are 0, desi lista il da modificat:
+    /// normalizarea uneste hinturile, deliberat (F-M3); deploy-ul duce textul
+    /// exact.
     fn numar_diferente(&self) -> usize {
         self.model_editor().map_or(0, |m| m.diferente.len())
     }
@@ -1422,7 +1452,8 @@ impl Aplicatie {
     /// Previzualizarea la hover a diferentei `k`: cum ar arata textul final
     /// daca ai aplica-o, fara sa schimbe nimic. Trece prin aceeasi
     /// `aplica_blocuri` ca [`Comanda::AplicaDiferenta`], deci arata exact ce
-    /// s-ar scrie.
+    /// s-ar scrie. Tinuta minte pe cheia modelului: a doua trecere peste
+    /// aceeasi sageata nu mai realiniaza obiectul (C5).
     pub fn previzualizare(&self, k: usize) -> Option<Vec<LiniePrevizualizare>> {
         let cheie = self.cheie_model()?;
         if let Some((c, m)) = self.previzualizari.borrow().as_ref() {
@@ -1448,7 +1479,8 @@ impl Aplicatie {
         Some(v)
     }
 
-    /// De cate ori s-a calculat o previzualizare de la pornire (C5).
+    /// De cate ori s-a calculat o previzualizare de la pornire (C5): proba ca
+    /// hover-ul repetat vine din cache.
     pub fn calcule_previzualizare(&self) -> u64 {
         self.calcule_previzualizare.get()
     }
@@ -1545,9 +1577,6 @@ impl Aplicatie {
         true
     }
 
-    /// Planul de deploy din ce s-a pus „in plan", cu amprentele compararii.
-    /// `referinta` e numele bazei sursa; `facut_la`, momentul. Bazele tinta
-    /// sunt cele comparate: planul le acopera pe toate deodata.
     /// Deciziile salvate pentru obiectele din `plan` care nu mai sunt
     /// valabile: omiteri ale unor obiecte schimbate, texte finale facute pe alta
     /// versiune. Deploy-ul le arata si nu scrie pana nu sunt revizuite (N4, N5
@@ -1575,6 +1604,9 @@ impl Aplicatie {
         v
     }
 
+    /// Planul de deploy din ce s-a pus „in plan", cu amprentele compararii.
+    /// `referinta` e numele bazei sursa; `facut_la`, momentul. Bazele tinta
+    /// sunt cele comparate: planul le acopera pe toate deodata.
     pub fn plan(&self, referinta: &str, facut_la: &str) -> modul::Plan {
         // un set, nu cautat in toata lista pentru fiecare rand: cu „Toate in
         // plan" pe 12.000 de obiecte ar fi 144 de milioane de comparatii
@@ -1629,6 +1661,8 @@ impl Aplicatie {
         }
     }
 
+    /// Bifa de revizuit trece prin `Revizuire`, nu doar prin lista: altfel
+    /// lista ar arata bifat ceva ce nu s-a salvat.
     fn comuta_revizuit(&mut self) -> bool {
         let Some(p) = self.lista.selectat() else {
             return false;
@@ -1686,7 +1720,8 @@ impl Aplicatie {
         self
     }
 
-    /// Filtrul, ordinea si selectia listei de dinainte (recomparare).
+    /// Filtrul, ordinea si selectia listei de dinainte (recomparare), plus
+    /// „In plan" pe obiectele care inca se pot deploia.
     pub fn cu_vederea(mut self, vechi: &Lista) -> Self {
         self.lista.preia_vederea(vechi);
         self
@@ -1709,8 +1744,6 @@ impl Aplicatie {
         self
     }
 
-    /// Taburile de dinainte (recomparare, sau din sesiune). Cele ale
-    /// obiectelor care nu mai difera se inchid.
     /// After nu e o baza (Kit SQL): deploy-ul nu se deschide.
     pub fn fara_deploy(mut self) -> Self {
         self.fara_deploy = true;
@@ -1722,6 +1755,8 @@ impl Aplicatie {
         self.fara_deploy
     }
 
+    /// Taburile de dinainte (recomparare, sau din sesiune). Cele ale
+    /// obiectelor care nu mai difera se inchid.
     pub fn cu_taburi(mut self, mut t: Taburi) -> Self {
         let exista: std::collections::BTreeSet<Cheie> =
             self.lista.obiecte().iter().map(|o| o.cheie()).collect();

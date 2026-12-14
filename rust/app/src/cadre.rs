@@ -8,6 +8,8 @@
 //! se ia intervalul dintre cadre drept durata desenarii, sau media ascunde
 //! varfurile (media 14 ms cu un varf de 127 ms „arata bine"). De-aia calculul
 //! e aici, pur, cu teste; `main.rs` doar ii da momentele, din winit.
+//! Din winit fiindca `set_rendering_notifier` intoarce `Unsupported` cu
+//! randarea software pe winit: de la Slint nu se afla cand incepe un cadru.
 //!
 //! Durata unui cadru = lucrul firului ferestrei pentru el: evenimentele
 //! (clic, tasta, mouse — cu tot Rust-ul chemat din ele) primite de la

@@ -376,7 +376,8 @@ mod teste {
 /// redimensionare, groasa de `margine` pixeli fizici, a unei ferestre de
 /// `marime`? Aceeasi regula ca Slint cand porneste tragerea sistemului
 /// (`resize-border-width`): asa diagnosticul stie ca bucla care urmeaza e
-/// a sistemului, nu un sughit.
+/// a sistemului, nu un sughit. Redimensionarea o face sistemul, nu
+/// aplicatia: trase de mana, marginile costau ~500 ms pe pas pe Windows.
 pub fn pe_margine(punct: (f64, f64), marime: (u32, u32), margine: f64) -> bool {
     let (x, y) = punct;
     let (l, i) = (f64::from(marime.0), f64::from(marime.1));
@@ -386,6 +387,11 @@ pub fn pe_margine(punct: (f64, f64), marime: (u32, u32), margine: f64) -> bool {
 /// Apasarea la `punct` (pixeli logici, in fereastra) cade pe bara de titlu,
 /// in afara butoanelor din dreapta? Acolo fereastra se muta prin sistem
 /// (`drag_window`), ca la o fereastra cu rama.
+///
+/// `butoane` e `titlu-butoane` din shell: un buton nou in bara de titlu il
+/// mareste, altfel apasarea pe buton muta fereastra. Nici asta, nici
+/// `pe_margine` nu se vad cazand pe Linux fara manager de ferestre: o
+/// schimbare aici se probeaza pe Windows.
 pub fn pe_bara_titlu(punct: (f64, f64), latime: f64, inaltime_bara: f64, butoane: f64) -> bool {
     let (x, y) = punct;
     inaltime_bara > 0.0 && y >= 0.0 && y < inaltime_bara && x >= 0.0 && x < latime - butoane

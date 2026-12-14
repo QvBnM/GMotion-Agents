@@ -95,7 +95,8 @@ pub fn curata_la_pornire() {
 }
 
 /// Porneste din nou programul (exe-ul nou, acum la acelasi drum), cu
-/// aceleasi argumente.
+/// aceleasi argumente. Se cheama dupa inchiderea obisnuita a ferestrei, dupa
+/// ce salvarile s-au terminat, nu in locul ei.
 pub fn reporneste() -> std::io::Result<()> {
     let exe = std::env::current_exe()?;
     std::process::Command::new(exe)

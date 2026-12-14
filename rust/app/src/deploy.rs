@@ -235,6 +235,10 @@ impl StareDeploy {
 /// nu se schimba: o editare intre doua deschideri ajungea in script cu textul
 /// vechi (C1), iar o recomparare lasa in urma o garda „Ok" data pe obiecte
 /// recitite demult (C2).
+///
+/// O stare noua de care depinde planul intra si aici; lasata afara, se
+/// intoarce C1/C2: scriere cu text vechi sau cu garda mostenita de la alta
+/// comparare.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cheie {
     alese: Vec<(String, String)>,

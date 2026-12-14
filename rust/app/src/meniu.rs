@@ -58,13 +58,13 @@ pub const ID_KIT: &str = "kit-sql";
 /// nu devine zona aleasa (vezi `deschide_id`).
 pub const ID_CONFIGURARE: &str = "configurare";
 
-/// Ajutorul, ultimul, cu tasta lui. **Nu e un ecran**: se deschide peste cel
-/// de acum, deci nu poarta pastila „in curand" si nu devine zona aleasa
-/// (vezi `deschide_id`).
 /// Jurnalul. **Nu e un ecran**: panoul se trage de langa bara, peste ecranul
 /// de acum, deci nu devine zona aleasa (vezi `deschide_id`).
 pub const ID_JURNAL: &str = "jurnal";
 
+/// Ajutorul, ultimul, cu tasta lui. **Nu e un ecran**: se deschide peste cel
+/// de acum, deci nu poarta pastila „in curand" si nu devine zona aleasa
+/// (vezi `deschide_id`).
 pub const ID_AJUTOR: &str = "ajutor";
 const AJUTOR: (&str, Grup, bool, &str, &str) = (ID_AJUTOR, Grup::Jos, true, "ajt", "F1");
 
@@ -282,6 +282,9 @@ impl Meniu {
     /// opreste regula cat sta pe ecranul acela; la urmatoarea schimbare de
     /// ecran regula revine.
     ///
+    /// `ecran_stramt` vine din `EcranAplicatie::bara_stransa`, care strange
+    /// bara si pe celelalte ecrane cand fereastra e prea ingusta.
+    ///
     /// Intoarce `true` daca s-a schimbat ceva (deci trebuie redesenat).
     pub fn aseaza_bara_pentru(&mut self, ecran_stramt: bool) -> bool {
         if self.bara.aleasa_de_om {
@@ -363,7 +366,9 @@ pub const ID_SESIUNI: &str = "sesiuni-salvate";
 /// stie, la apasare, ca nu s-a apasat o zona, ci o comparare de reluat.
 pub const ID_SESIUNE: &str = "sesiune:";
 
-/// Indicele sesiunii din randul apasat, daca randul e o sesiune.
+/// Indicele sesiunii din randul apasat, daca randul e o sesiune. E indicele
+/// din `Conectare::recente`, pe care il cer `Stare::intra_in_sesiune`,
+/// `redenumeste_sesiunea` si `ignora_recenta`.
 pub fn indice_sesiune(id: &str) -> Option<i32> {
     id.strip_prefix(ID_SESIUNE)?.parse().ok()
 }
@@ -397,7 +402,8 @@ fn sesiuni_offline(
 /// Zonele barii, in doua liste: cele de lucru si cele de jos (configurare,
 /// ajutor). Titlul grupului sta pe primul rand al grupului: bara deseneaza
 /// un titlu doar unde gaseste unul, deci nu exista o a doua lista de grupuri
-/// care s-ar putea desincroniza de zone.
+/// care s-ar putea desincroniza de zone. Fereastra si uneltele de captura o
+/// cheama amandoua, ca bara din captura sa plece de pe acelasi drum.
 pub fn zone_ui(
     m: &Meniu,
     limba: Limba,
