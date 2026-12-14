@@ -8,9 +8,9 @@
 #
 #   unelte/ultima-versiune.sh
 #
-# `origin/main` nu intra in socoteala: de pe 2026-12-07 e doar oglinda varfului
-# (`.github/workflows/main-la-zi.yml`), nu un branch de lucru. Daca ar intra,
-# ar iesi „ultima versiune: main" si ai porni sa lucrezi pe oglinda.
+# `origin/main` intra in socoteala: e punctul de integrare (doar prin PR, cu
+# merge commit; JURNAL.md, 2026-12-14). Dupa un merge el e ultima versiune,
+# iar branch-ul unit ii e stramos, deci nu apare ca lucru paralel.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -22,10 +22,10 @@ curent="$(git rev-parse --abbrev-ref HEAD)"
 echo "Branch-uri pe origin, cel mai nou primul:"
 git for-each-ref --sort=-committerdate \
   --format='  %(committerdate:short) %(committerdate:relative)  %(refname:short)  %(subject)' \
-  refs/remotes/origin | grep -Ev ' origin/(HEAD|main)($|  )' | head -8
+  refs/remotes/origin | grep -Ev ' origin/HEAD($|  )' | head -8
 
 cel_nou="$(git for-each-ref --sort=-committerdate --format='%(refname:short)' refs/remotes/origin \
-  | grep -Ev '^origin/(HEAD|main)$' | head -1)"
+  | grep -Ev '^origin/HEAD$' | head -1)"
 echo
 echo "Ultima versiune: ${cel_nou#origin/}"
 echo "Branch curent:   $curent"
@@ -55,7 +55,7 @@ fi
 # alte branch-uri cu munca neadusa in ultima versiune (lucru in paralel):
 # atunci nu exista o singura „ultima versiune", ci doua jumatati de munca
 paralel=0
-for b in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin | grep -Ev 'origin/(HEAD|main)$'); do
+for b in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin | grep -Ev 'origin/HEAD$'); do
   [ "$b" = "$cel_nou" ] && continue
   n="$(git rev-list --count "$cel_nou..$b")"
   baza="$(git merge-base "$cel_nou" "$b" 2>/dev/null)"
