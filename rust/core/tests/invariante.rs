@@ -72,6 +72,8 @@ const FRAGMENTE_CORECTE: &[&str] = &[
     "SELECT 'prima linie\nSELECT fals in literal\nINSERT fals in literal' AS literal_multilinie",
     "SELECT a\nFROM (\nSELECT b FROM t\nUNION ALL\nSELECT c FROM u\n) AS sub",
     "SELECT CASE\nWHEN a = 1 THEN 'x'\nELSE 'y'\nEND AS case_multilinie\nFROM t",
+    // o linie goala in interiorul unui `CASE` nu desparte instructiunea
+    "SELECT CASE\nWHEN a = 1 THEN 'x'\n\nELSE 'y'\nEND AS case_cu_linie_goala\nFROM t",
     "UPDATE t SET a = (\nSELECT MAX(b)\nFROM u\n)",
     "/* SELECT\nDECLARE @x INT\nEXEC ceva\n*/\nSELECT 1",
     "SELECT CASE WHEN a = 1 THEN CASE WHEN b = 2 THEN 'x' ELSE 'y' END ELSE 'z' END AS imbricat",
@@ -141,11 +143,15 @@ struct Stare {
     in_literal: bool,
     in_comentariu: bool,
     paranteze: i32,
+    /// `CASE`-uri deschise la finalul textului (fara `END`-ul lor).
+    case_deschise: usize,
 }
 
 fn scaneaza(text: &str) -> Stare {
     let ch: Vec<char> = text.chars().collect();
     let mut s = Stare::default();
+    // `CASE` si `BEGIN` deschid, `END` inchide; `true` = `CASE`
+    let mut stiva: Vec<bool> = Vec::new();
     let mut i = 0usize;
     while i < ch.len() {
         if s.in_comentariu {
@@ -192,9 +198,37 @@ fn scaneaza(text: &str) -> Stare {
                 s.paranteze -= 1;
                 i += 1;
             }
+            c if c.is_ascii_alphabetic() => {
+                let inainte = i.checked_sub(1).map(|j| ch[j]);
+                let start = i;
+                while i < ch.len() && (ch[i].is_ascii_alphanumeric() || ch[i] == '_') {
+                    i += 1;
+                }
+                // `@case`, `#case`, `a.case`, `[Case]` sunt nume, nu cuvinte cheie
+                if inainte.is_some_and(|c| matches!(c, '@' | '#' | '.' | '_' | '[' | '"')) {
+                    continue;
+                }
+                let cuvant: String = ch[start..i].iter().collect::<String>().to_lowercase();
+                let urmator: String = ch[i..]
+                    .iter()
+                    .skip_while(|c| c.is_whitespace())
+                    .take_while(|c| c.is_ascii_alphabetic())
+                    .collect::<String>()
+                    .to_lowercase();
+                match cuvant.as_str() {
+                    "case" => stiva.push(true),
+                    // `BEGIN TRAN` nu are `END`
+                    "begin" if !urmator.starts_with("tran") => stiva.push(false),
+                    "end" => {
+                        stiva.pop();
+                    }
+                    _ => {}
+                }
+            }
             _ => i += 1,
         }
     }
+    s.case_deschise = stiva.iter().filter(|e| **e).count();
     s
 }
 
@@ -262,9 +296,8 @@ fn blocul_e_exact_liniile_lui() {
 }
 
 /// Invariantul 4: un bloc nu se termina niciodata in interiorul unui literal,
-/// al unui comentariu bloc sau al unei paranteze deschise. `CASE`, tot din
-/// invarianta 4, nu e urmarit de `scaneaza`: il pazesc testele unitare din
-/// `segmentare.rs`. Daca s-ar intampla,
+/// al unui comentariu bloc, al unei paranteze deschise sau al unui `CASE`.
+/// Daca s-ar intampla,
 /// blocul urmator ar porni cu starea gresita si clasificarea ar fi aiurea —
 /// exact clasa de bug care a produs divergentele din v3.4.
 #[test]
