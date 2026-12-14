@@ -270,6 +270,11 @@ fn porneste_garda(pornire: Instant) {
         });
 }
 
+/// Cel mult o redesenare a listei la atat, cat fereastra se redimensioneaza
+/// (`on_latime_nume_schimbata`): un cadru la 60 Hz ar fi 16 ms, dar o
+/// redesenare a listei mari tine mai mult decat un cadru pe o masina slaba.
+const PAS_REDIMENSIONARE: std::time::Duration = std::time::Duration::from_millis(50);
+
 /// De la cat timp fara bataie se considera ca interfata a inghetat.
 const PRAG_INGHETARE_MS: u64 = 2000;
 
@@ -694,24 +699,63 @@ fn ruleaza() -> Result<(), String> {
                 p.y + (dy * s).round() as i32,
             ));
         });
+        // Redimensionarea de margini (2026-12-14, „cand faceam resize a
+        // inceput sa sacadeze"): ancora la apasare, geometria absoluta la
+        // fiecare miscare (`TragereMargine`), si **o singura aplicare pe
+        // trecerea buclei**: miscarile adunate in coada se strang in ultima,
+        // in loc ca fiecare sa mute si sa redimensioneze fereastra (pe
+        // Windows, fiecare `SetWindowPos` inseamna o reasezare si o desenare
+        // pe loc). Pozitia se pune doar cand s-a schimbat: trasa de dreapta
+        // sau de jos, fereastra nu se mai muta deloc.
+        let tragere: Rc<RefCell<Option<gmotion_app::TragereMargine>>> = Rc::new(RefCell::new(None));
+        let de_pus: Rc<std::cell::Cell<Option<[i32; 4]>>> = Rc::new(std::cell::Cell::new(None));
         let a = aplicatie.as_weak();
-        aplicatie.on_trage_marginea(move |latura, dx, dy| {
+        let t = tragere.clone();
+        aplicatie.on_apasa_marginea(move |latura, x, y| {
+            let Some(a) = a.upgrade() else { return };
+            let w = a.window();
+            let (p, m, s) = (w.position(), w.size(), w.scale_factor());
+            let mouse = gmotion_app::pe_desktop((p.x, p.y), (x, y), s);
+            *t.borrow_mut() = Some(gmotion_app::TragereMargine::noua(
+                &latura,
+                mouse,
+                [p.x, p.y, m.width as i32, m.height as i32],
+            ));
+        });
+        let a = aplicatie.as_weak();
+        aplicatie.on_trage_marginea(move |_latura, x, y| {
             let Some(a) = a.upgrade() else { return };
             let w = a.window();
             if w.is_maximized() {
                 return;
             }
             let s = w.scale_factor();
-            let (dx, dy) = ((dx * s).round() as i32, (dy * s).round() as i32);
-            let (p, m) = (w.position(), w.size());
-            let g = gmotion_app::geometrie_trasa(
-                &latura,
-                dx,
-                dy,
-                [p.x, p.y, m.width as i32, m.height as i32],
-            );
-            w.set_position(slint::PhysicalPosition::new(g[0], g[1]));
-            w.set_size(slint::PhysicalSize::new(g[2] as u32, g[3] as u32));
+            let p = w.position();
+            let Some(g) = tragere
+                .borrow()
+                .as_ref()
+                .map(|t| t.geometria(gmotion_app::pe_desktop((p.x, p.y), (x, y), s), s))
+            else {
+                return;
+            };
+            // o aplicare era deja ceruta: ia geometria noua, atat
+            if de_pus.replace(Some(g)).is_some() {
+                return;
+            }
+            let (a, de_pus) = (a.as_weak(), de_pus.clone());
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                let (Some(a), Some(g)) = (a.upgrade(), de_pus.take()) else {
+                    return;
+                };
+                let w = a.window();
+                let (p, m) = (w.position(), w.size());
+                if (p.x, p.y) != (g[0], g[1]) {
+                    w.set_position(slint::PhysicalPosition::new(g[0], g[1]));
+                }
+                if (m.width as i32, m.height as i32) != (g[2], g[3]) {
+                    w.set_size(slint::PhysicalSize::new(g[2] as u32, g[3] as u32));
+                }
+            });
         });
     }
     // la inchidere se tine minte unde a ramas fereastra
@@ -1916,15 +1960,41 @@ fn ruleaza() -> Result<(), String> {
             c(Comanda::Deschide);
         });
         // numele se taie pe latimea coloanei: o latime noua le reface (amanat,
-        // `changed` vine din mijlocul unei aranjari)
-        let d = deseneaza.clone();
-        lista_ui.on_latime_nume_schimbata(move || {
-            slint::Timer::single_shot(std::time::Duration::ZERO, d.clone());
-        });
-        let d = deseneaza.clone();
-        lista_ui.on_previz_redimensionata(move || {
-            slint::Timer::single_shot(std::time::Duration::ZERO, d.clone());
-        });
+        // `changed` vine din mijlocul unei aranjari).
+        //
+        // Rarit si doar cu lista pe ecran (2026-12-14): lista sta in arbore si
+        // cand nu se vede, iar latimea numelui se schimba la fiecare pixel de
+        // redimensionare, pe orice ecran. Inainte, fiecare pixel cerea o
+        // redesenare intreaga a aplicatiei (cate una pentru fiecare eveniment
+        // din coada), si asta pe Conectare, unde lista nici nu se vede. Acum:
+        // cel mult una la `PAS_REDIMENSIONARE` cat se trage, iar ultima vine
+        // dupa ce mouse-ul s-a oprit. Intrarea pe lista o redeseneaza oricum.
+        let rarita = {
+            let d = deseneaza.clone();
+            let l = lista_ui.as_weak();
+            let ceas = Rc::new(slint::Timer::default());
+            move || {
+                if ceas.running() {
+                    return;
+                }
+                let (d, l) = (d.clone(), l.clone());
+                ceas.start(
+                    slint::TimerMode::SingleShot,
+                    PAS_REDIMENSIONARE,
+                    move || {
+                        if l.upgrade()
+                            .is_some_and(|l| l.aplicatie().get_ecran() == FereastraLista::ECRAN)
+                        {
+                            d();
+                        }
+                    },
+                );
+            }
+        };
+        let r = Rc::new(rarita);
+        let r2 = r.clone();
+        lista_ui.on_latime_nume_schimbata(move || r2());
+        lista_ui.on_previz_redimensionata(move || r());
         pe_comanda!(lista_ui.on_reseteaza_filtrele(|| Comanda::ResetFiltre));
         pe_comanda!(lista_ui.on_deschide_obiectul(|| Comanda::Deschide));
         // „+" pe rand / „+ Tab nou" in panou (etapa 33); -1 = selectia

@@ -2986,10 +2986,20 @@ export component BaraTitlu inherits Rectangle {
 
 // Marginea de care se trage ca sa se redimensioneze fereastra fara rama de
 // sistem. `latura` spune ce colt / margine e, ca Rust sa stie ce creste.
+// Mouse-ul se da in coordonatele ferestrei, nu ale marginii: marginea se
+// muta odata cu fereastra, iar o delta fata de ea se aduna gresit cand
+// marimea noua n-a ajuns inca in layout (fereastra oscila si sacada,
+// Mihai, 2026-12-14). Rust ancoreaza la apasare si calculeaza absolut.
 export component MargineFereastra inherits TouchArea {
     in property <string> latura;
+    callback apasata(string, length, length);
     callback trasa(string, length, length);
+    pointer-event(e) => {
+        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+            root.apasata(root.latura, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+        }
+    }
     moved => {
-        root.trasa(root.latura, self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
+        root.trasa(root.latura, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
     }
 }

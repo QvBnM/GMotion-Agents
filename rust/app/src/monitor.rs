@@ -373,60 +373,168 @@ mod teste {
 }
 
 /// Latura de care se trage si cat: unde ajunge fereastra. Pozitia si
-/// marimea sunt in pixeli fizici, `[x, y, latime, inaltime]`.
+/// marimea sunt in pixeli fizici, `[x, y, latime, inaltime]`; `scara` e
+/// marirea monitorului, fiindca minimul ferestrei (900 x 560) e in pixeli
+/// logici, ca `min-width` din shell. Pana pe 2026-12-14 minimul era in
+/// fizici: la 125% tragerea cerea 900, sistemul tinea 1125, iar tragerea de
+/// stanga muta fereastra fara s-o strice — fereastra „mergea" si sacada.
 ///
 /// Fara rama de sistem nu exista nimeni care sa opreasca fereastra sa se
 /// faca de 2 pixeli: de-aia minimul e aici, si tragerea de marginea de sus
 /// sau de stanga **muta si coltul**, altfel marginea opusa ar fugi.
-pub fn geometrie_trasa(latura: &str, dx: i32, dy: i32, g: [i32; 4]) -> [i32; 4] {
-    const MIN_L: i32 = 900;
-    const MIN_I: i32 = 560;
+pub fn geometrie_trasa(latura: &str, dx: i32, dy: i32, g: [i32; 4], scara: f32) -> [i32; 4] {
+    let scara = if scara.is_finite() && scara > 0.0 {
+        scara
+    } else {
+        1.0
+    };
+    let min_l = (MIN_LATIME * scara).ceil() as i32;
+    let min_i = (MIN_INALTIME * scara).ceil() as i32;
     let [mut x, mut y, mut l, mut i] = g;
     if latura.contains("dreapta") {
-        l = (l + dx).max(MIN_L);
+        l = (l + dx).max(min_l);
     }
     if latura.contains("stanga") {
-        let nou = (l - dx).max(MIN_L);
+        let nou = (l - dx).max(min_l);
         x += l - nou;
         l = nou;
     }
     if latura.contains("jos") {
-        i = (i + dy).max(MIN_I);
+        i = (i + dy).max(min_i);
     }
     if latura.contains("sus") {
-        let nou = (i - dy).max(MIN_I);
+        let nou = (i - dy).max(min_i);
         y += i - nou;
         i = nou;
     }
     [x, y, l, i]
 }
 
+/// Cea mai mica fereastra, in pixeli logici (`min-width` / `min-height` din
+/// shell).
+pub const MIN_LATIME: f32 = 900.0;
+pub const MIN_INALTIME: f32 = 560.0;
+
+/// O margine trasa, ancorata la apasare: mouse-ul si fereastra de atunci,
+/// in pixeli fizici ai desktopului. Fiecare miscare da geometria **absolut**,
+/// fata de ancora, nu adunand delte: o delta citita fata de o margine care
+/// tocmai s-a mutat (marimea noua n-a ajuns inca in layout) se aduna de doua
+/// ori, fereastra trece de mouse, apoi se intoarce — sacadarea de la resize
+/// (Mihai, 2026-12-14). Cu ancora, o miscare citita prost se corecteaza la
+/// urmatoarea.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TragereMargine {
+    latura: String,
+    mouse: (i32, i32),
+    fereastra: [i32; 4],
+}
+
+impl TragereMargine {
+    /// Apasarea pe `latura`, cu mouse-ul la `mouse` (desktop, fizic) si
+    /// fereastra la `fereastra` (`[x, y, latime, inaltime]`).
+    pub fn noua(latura: &str, mouse: (i32, i32), fereastra: [i32; 4]) -> Self {
+        TragereMargine {
+            latura: latura.to_string(),
+            mouse,
+            fereastra,
+        }
+    }
+
+    /// Unde ajunge fereastra cu mouse-ul la `mouse`.
+    pub fn geometria(&self, mouse: (i32, i32), scara: f32) -> [i32; 4] {
+        geometrie_trasa(
+            &self.latura,
+            mouse.0 - self.mouse.0,
+            mouse.1 - self.mouse.1,
+            self.fereastra,
+            scara,
+        )
+    }
+}
+
+/// Un punct din fereastra (pixeli logici) pe desktop (pixeli fizici), cu
+/// fereastra la `pozitie` si marirea `scara`.
+pub fn pe_desktop(pozitie: (i32, i32), punct: (f32, f32), scara: f32) -> (i32, i32) {
+    (
+        pozitie.0 + (punct.0 * scara).round() as i32,
+        pozitie.1 + (punct.1 * scara).round() as i32,
+    )
+}
+
 #[cfg(test)]
 mod teste_margine {
-    use super::geometrie_trasa;
+    use super::{geometrie_trasa, pe_desktop, TragereMargine};
 
     #[test]
     fn tragerea_de_margini_creste_si_muta_coltul() {
         let g = [100, 200, 1000, 700];
         // dreapta si jos cresc, coltul din stanga-sus sta pe loc
-        assert_eq!(geometrie_trasa("dreapta", 50, 0, g), [100, 200, 1050, 700]);
-        assert_eq!(geometrie_trasa("jos", 0, 40, g), [100, 200, 1000, 740]);
+        assert_eq!(
+            geometrie_trasa("dreapta", 50, 0, g, 1.0),
+            [100, 200, 1050, 700]
+        );
+        assert_eq!(geometrie_trasa("jos", 0, 40, g, 1.0), [100, 200, 1000, 740]);
         // stanga si sus muta coltul cu exact cat s-a tras
-        assert_eq!(geometrie_trasa("stanga", -50, 0, g), [50, 200, 1050, 700]);
-        assert_eq!(geometrie_trasa("sus", 0, -40, g), [100, 160, 1000, 740]);
+        assert_eq!(
+            geometrie_trasa("stanga", -50, 0, g, 1.0),
+            [50, 200, 1050, 700]
+        );
+        assert_eq!(
+            geometrie_trasa("sus", 0, -40, g, 1.0),
+            [100, 160, 1000, 740]
+        );
         // coltul misca pe amandoua
         assert_eq!(
-            geometrie_trasa("jos-dreapta", 10, 20, g),
+            geometrie_trasa("jos-dreapta", 10, 20, g, 1.0),
             [100, 200, 1010, 720]
         );
         // sub minim nu se poate, si nici coltul nu mai pleaca
         assert_eq!(
-            geometrie_trasa("stanga", 500, 0, [100, 200, 1000, 700]),
+            geometrie_trasa("stanga", 500, 0, [100, 200, 1000, 700], 1.0),
             [200, 200, 900, 700]
         );
         assert_eq!(
-            geometrie_trasa("sus", 0, 500, [100, 200, 1000, 700]),
+            geometrie_trasa("sus", 0, 500, [100, 200, 1000, 700], 1.0),
             [100, 340, 1000, 560]
         );
+    }
+
+    #[test]
+    fn minimul_e_in_pixeli_logici() {
+        // la 125% fereastra nu coboara sub 1125 x 700 fizici; tragerea de
+        // stanga nu mai muta fereastra cand s-a oprit la minim
+        let g = [100, 200, 1200, 800];
+        assert_eq!(
+            geometrie_trasa("stanga", 300, 0, g, 1.25),
+            [175, 200, 1125, 800]
+        );
+        assert_eq!(
+            geometrie_trasa("sus", 0, 300, g, 1.25),
+            [100, 300, 1200, 700]
+        );
+        // o scara stricata nu scoate minimul din uz
+        assert_eq!(
+            geometrie_trasa("dreapta", -900, 0, g, f32::NAN),
+            [100, 200, 900, 800]
+        );
+    }
+
+    #[test]
+    fn tragerea_e_absoluta_fata_de_apasare() {
+        let t = TragereMargine::noua("dreapta", (1300, 500), [100, 200, 1200, 800]);
+        // acelasi mouse da aceeasi fereastra, oricate miscari au fost
+        // intre ele: nicio delta nu se aduna
+        let a = t.geometria((1350, 510), 1.0);
+        let _ = t.geometria((1500, 510), 1.0);
+        assert_eq!(t.geometria((1350, 510), 1.0), a);
+        assert_eq!(a, [100, 200, 1250, 800]);
+        // inapoi la punctul apasarii: fereastra de la inceput
+        assert_eq!(t.geometria((1300, 500), 1.0), [100, 200, 1200, 800]);
+    }
+
+    #[test]
+    fn punctul_din_fereastra_ajunge_pe_desktop_la_scara() {
+        assert_eq!(pe_desktop((100, 50), (10.0, 4.0), 1.0), (110, 54));
+        assert_eq!(pe_desktop((-1920, 0), (10.0, 4.0), 1.5), (-1905, 6));
     }
 }

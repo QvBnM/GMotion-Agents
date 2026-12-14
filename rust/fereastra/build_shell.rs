@@ -366,6 +366,8 @@ pub fn shell_slint(
     s.push_str("    callback comuta-marirea();\n");
     s.push_str("    callback inchide-fereastra();\n");
     s.push_str("    callback trage-fereastra(length, length);\n");
+    // marginea apasata / trasa, cu mouse-ul in coordonatele ferestrei
+    s.push_str("    callback apasa-marginea(string, length, length);\n");
     s.push_str("    callback trage-marginea(string, length, length);\n");
     s.push_str("    in-out property <int> ecran;\n");
     s.push_str("    // cat dureaza trecerea dintre ecrane; 0 la pornire si in capturi\n");
@@ -403,7 +405,14 @@ pub fn shell_slint(
     // Pragul il da Rust (`EcranAplicatie::prag_bara_lata`). Se anunta doar la
     // trecerea pragului, nu la fiecare pixel de redimensionare.
     s.push_str("    in property <length> prag-ingust: 1200px;\n");
-    s.push_str("    out property <bool> ingusta: root.width < root.prag-ingust;\n");
+    // Cu histerezis: se strange sub prag, dar se lateste abia de la
+    // `prag + 24 px`. Fara ea, o fereastra trasa in jurul pragului muta bara
+    // de 252 px in 64 si inapoi la fiecare pixel, si tot ecranul se
+    // reaseaza (sacadarea din 2026-12-14). Ramane o legatura, nu o stare
+    // pusa dintr-un `changed`, ca Rust s-o citeasca pe loc dupa
+    // `set_prag_ingust`.
+    s.push_str("    property <bool> ingusta-inainte;\n");
+    s.push_str("    out property <bool> ingusta: root.width < root.prag-ingust\n        || (root.ingusta-inainte && root.width < root.prag-ingust + 24px);\n");
     s.push_str("    callback ingustare-schimbata();\n");
     // Fara categorii bara n-are ce arata, deci nu ocupa nimic: asa ecranele
     // raman la toata latimea in harness-urile de test si in capturile de
@@ -456,7 +465,7 @@ pub fn shell_slint(
     // marginile de redimensionare: fara rama de sistem nu exista altele
     for (nume, x, y, w, h, cursor) in MARGINI {
         s.push_str(&format!(
-            "    if root.bara-titlu: MargineFereastra {{\n        x: {x}; y: {y}; width: {w}; height: {h};\n        latura: \"{nume}\";\n        mouse-cursor: {cursor};\n        trasa(l, dx, dy) => {{ root.trage-marginea(l, dx, dy); }}\n    }}\n"
+            "    if root.bara-titlu: MargineFereastra {{\n        x: {x}; y: {y}; width: {w}; height: {h};\n        latura: \"{nume}\";\n        mouse-cursor: {cursor};\n        apasata(l, mx, my) => {{ root.apasa-marginea(l, mx, my); }}\n        trasa(l, mx, my) => {{ root.trage-marginea(l, mx, my); }}\n    }}\n"
         ));
     }
     // sfatul la hover, unul pentru toata fereastra, deasupra ecranelor
@@ -469,7 +478,7 @@ pub fn shell_slint(
     // o fereastra redimensionata muta totul de sub mouse: sfatul ar ramane
     // pe locul vechi, cu textul altui rand (2026-11-25)
     s.push_str("    changed width => { Sfat.goleste(); }\n");
-    s.push_str("    changed ingusta => { root.ingustare-schimbata(); }\n");
+    s.push_str("    changed ingusta => {\n        root.ingusta-inainte = root.ingusta;\n        root.ingustare-schimbata();\n    }\n");
     s.push_str("    changed height => { Sfat.goleste(); }\n");
     // tastele merg pe ecranul vizibil; un sfat ramas de pe ecranul vechi pleaca
     s.push_str("    changed ecran => {\n        Sfat.goleste();\n");

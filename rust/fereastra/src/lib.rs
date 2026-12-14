@@ -7273,6 +7273,82 @@ export component Ecran inherits Rectangle {
         assert!(t.ends_with("_Delete") && t.starts_with("Contr"), "{t}");
     }
 
+    /// Bara se strange sub prag, dar se lateste abia de la prag + 24 px:
+    /// o fereastra trasa in jurul pragului n-o mai muta la fiecare pixel
+    /// (sacadarea de la resize, 2026-12-14). Si o citire pe loc, dupa un
+    /// prag nou, da raspunsul nou.
+    #[test]
+    fn bara_are_histerezis_la_prag() {
+        let ui = fereastra_lista();
+        let a = ui.aplicatie();
+        a.set_prag_ingust(1100.0);
+        a.window().set_size(slint::PhysicalSize::new(1200, 800));
+        a.show().expect("se arata");
+        let la = |w: u32| {
+            a.window().set_size(slint::PhysicalSize::new(w, 800));
+            slint::platform::update_timers_and_animations();
+            a.get_ingusta()
+        };
+        assert!(!la(1200), "peste prag: lata");
+        assert!(la(1099), "sub prag: stransa");
+        assert!(la(1100), "la prag, venind de jos: ramane stransa");
+        assert!(la(1123), "in banda: ramane stransa");
+        assert!(!la(1124), "la prag + 24: lata");
+        assert!(!la(1110), "in banda, venind de sus: ramane lata");
+        assert!(la(1099), "sub prag: iar stransa");
+        // pragul nou se vede pe loc, fara o trecere a buclei
+        a.set_prag_ingust(1000.0);
+        assert!(!a.get_ingusta(), "prag mai jos: lata pe loc");
+        let _ = a.hide();
+    }
+
+    /// Marginea de redimensionare da mouse-ul in coordonatele ferestrei, nu
+    /// ale ei: la apasare si la tragere (Rust ancoreaza si calculeaza absolut).
+    #[test]
+    fn marginea_da_mouse_ul_in_coordonatele_ferestrei() {
+        use slint::platform::{PointerEventButton, WindowEvent};
+        use slint::LogicalPosition;
+        use std::cell::RefCell;
+        let ui = fereastra_lista();
+        let a = ui.aplicatie();
+        a.set_bara_titlu(true);
+        a.window().set_size(slint::PhysicalSize::new(1200, 800));
+        a.show().expect("se arata");
+        type Vazut = Vec<(String, String, f32, f32)>;
+        let vazut: Rc<RefCell<Vazut>> = Rc::default();
+        let v = vazut.clone();
+        a.on_apasa_marginea(move |l, x, y| v.borrow_mut().push(("apasa".into(), l.into(), x, y)));
+        let v = vazut.clone();
+        a.on_trage_marginea(move |l, x, y| v.borrow_mut().push(("trage".into(), l.into(), x, y)));
+        let w = a.window();
+        let p = LogicalPosition::new(1197.0, 400.0);
+        w.dispatch_event(WindowEvent::PointerMoved { position: p });
+        w.dispatch_event(WindowEvent::PointerPressed {
+            position: p,
+            button: PointerEventButton::Left,
+        });
+        w.dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(1230.0, 405.0),
+        });
+        w.dispatch_event(WindowEvent::PointerReleased {
+            position: LogicalPosition::new(1230.0, 405.0),
+            button: PointerEventButton::Left,
+        });
+        let v = vazut.borrow();
+        assert_eq!(
+            v.first(),
+            Some(&("apasa".into(), "dreapta".into(), 1197.0, 400.0)),
+            "{v:?}"
+        );
+        assert_eq!(
+            v.last(),
+            Some(&("trage".into(), "dreapta".into(), 1230.0, 405.0)),
+            "{v:?}"
+        );
+        drop(v);
+        let _ = a.hide();
+    }
+
     /// Sfatul la hover pleaca la schimbarea ecranului si la redimensionarea
     /// ferestrei (ar ramane pe locul vechi, cu textul altui rand).
     #[test]
