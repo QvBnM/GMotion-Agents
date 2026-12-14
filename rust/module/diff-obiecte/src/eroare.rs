@@ -34,10 +34,10 @@ pub enum Eroare {
     #[error("[GM-MOD-007] {0}")]
     Date(String),
 
-    /// Tot aici ies numele gol si procedura numerotata `dbo.p;1`, pe care
-    /// `CREATE OR ALTER` n-o accepta (F-D10); mesajul numeste doar caracterele
-    /// de control.
-    #[error("[GM-MOD-008] numele {nume:?} contine caractere de control (rand nou, tab etc.); intr-un script de deploy ar putea deveni cod executabil, deci nu se scrie")]
+    /// Numele nu se poate scrie in script: gol, cu caractere de control (un
+    /// rand nou il face cod executabil) sau procedura numerotata `dbo.p;1`,
+    /// pe care `CREATE OR ALTER` n-o accepta (F-D10).
+    #[error("[GM-MOD-008] numele {nume:?} nu se poate scrie intr-un script de deploy: e gol, contine caractere de control (rand nou, tab etc., care l-ar face cod executabil) sau e o procedura numerotata (`;1`), pe care CREATE OR ALTER n-o accepta")]
     NumeNesigur { nume: String },
 
     #[error("[GM-MOD-009] definitia lui {obiect} are linia `GO` (liniile {linii}); sqlcmd si SSMS taie batch-ul acolo, chiar si in interiorul unui string, deci restul s-ar executa separat. Obiectul trebuie deployat de mana")]
