@@ -64,33 +64,15 @@ Toate `CRATE.md`-urile sunt sub 12 KB (`fereastra` 47,5 -> 10,6, `app`
 33 -> 8, `core` 29,8 -> 10,3, `diff-obiecte` 20,6 -> 8,8); `[avertisment]`
 din `praguri.toml` e gol. Regula, aleasa de Mihai: CRATE.md tine doar
 contractul; detaliul unui element sta in comentariul lui din cod.
-**Urmatorul pas:** rezolvarea contradictiilor de mai jos (cod sau comentariu,
-dupa caz), apoi pasul 4 din planul de trecere la agenti, cand il da Mihai.
-**Ramase din `fereastra`, nerezolvate:** comentarii care contrazic codul sau
-CRATE.md-ul vechi: `cer::sfera_asamblare` (pe cadru sau coapta?), harta pe
-`h` sau Ctrl+H, `double-clicked` folosit in arborele din `editor.slint`;
-comentarii invechite in `comune.slint` (`ButonFereastra`, `Marca`, eticheta
-ratacita deasupra `Cadre`) si in `lista.slint` (antetul care „curge").
-**Ramase din `app`:** comentarii invechite in `rutare.rs` (impactul
-„lexat la prima cerere", acum calculat la construire), `main.rs` (`arata`
-descrie inca ferestrele multiple; `leaga_evenimentele_ferestrei` nu exista;
-„sub 1200 px"), `stare.rs` (`SalvareAmanata` trimite la `goleste`, care nu
-exista), `meniu.rs` (`ID_DIFF`: „altfel la formularul de conectare").
-**Ramase din `core`:** daca un obiect care difera doar intr-un comentariu
-intra in lista (vechea invarianta 1d zicea da; `amprenta_comentarii` si
-testul `comentariul_singur_ramane_zgomot_filtrat` zic nu); `conformitate.rs`
-trimite la `node referinta/genereaza.mjs`, nu la
-`unelte/regenereaza-fixture.sh`; `linii_start_blocuri` inca pomenit in
-`cli/src/comenzi.rs` si `core/examples/bench.rs`, `bloc_este_continuat` in
-doc-ul `StareInstructiune`; `tests/cost.rs` zice ~960 mil. pasi, vechiul
-CRATE 1,43 mld.; `FRAGMENTE_RUPTE` cere „sa nu se piarda cod", dar invarianta
-5 cade pe intrare malformata (1e); fuzz-ul invariantei 4 nu urmareste `CASE`.
-**Ramase din `diff-obiecte`:** `Rand::creat` e `None` la `Diferit` cu scor
-(posibil bug); `ObiectPregatit::definitie` spune ca afisarea atinge
-sirurile (nu mai e asa, C5); mesajul `GM-MOD-008` vorbeste doar de caractere
-de control, dar iese si pentru nume gol si `;1`; filtrul „pastreaza tinta"
-e doar in `de_deployat_cu_tinte`; doc-uri dublate pe `Impact::motive` si
-deasupra lui `Cautare` (`plan.rs`).
+Contradictiile gasite la scurtare sunt rezolvate (comentarii aliniate cu
+codul; bug-urile reparate cu test: `Rand::creat`, „pastreaza tinta" pe
+ecranul de deploy inainte de garda, dublul clic din arborele editorului
+prin `DubluClic` (de probat pe Windows: dublu clic pe un obiect din
+arborele editorului deschide tab nou), mesajul `GM-MOD-008`, `CASE` in fuzz-ul invariantei 4).
+**Ramase, de decis de Mihai:** componenta `Marca` (`comune.slint`) nu mai e
+pusa de niciun ecran, iar `cer::sfera*` le cheama doar exemplul
+`captura_cer`: cod mort, de sters? **Urmatorul pas:** pasul 4 din planul de
+trecere la agenti, cand il da Mihai.
 
 ---
 
