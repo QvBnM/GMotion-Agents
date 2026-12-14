@@ -23,8 +23,10 @@ use crate::eroare::{Eroare, Rezultat};
 
 const TINTA: &str = "gmotion::platforma";
 
-/// Unde sunt publicate versiunile, implicit.
-pub const URL_IMPLICIT: &str = "https://github.com/QvBnM/GMotion-rust/releases/download/ultima";
+/// Unde sunt publicate versiunile, implicit: release-ul `ultima` din repo-ul in
+/// care se lucreaza (`ultima-versiune.yml` publica in propriul repo). Trebuie
+/// sa fie public: aplicatia descarca fara autentificare.
+pub const URL_IMPLICIT: &str = "https://github.com/QvBnM/GMotion-Agents/releases/download/ultima";
 
 /// Variabila care inlocuieste [`URL_IMPLICIT`]: pentru probe pe o sursa
 /// locala (`file:///...`), fara GitHub.

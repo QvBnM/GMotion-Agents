@@ -71,10 +71,10 @@ arborele editorului deschide tab nou), mesajul `GM-MOD-008`, `CASE` in fuzz-ul i
 (Mihai).
 Pasul 4 din planul de trecere la agenti: repo-ul `QvBnM/GMotion-Agents`
 creat, cu tot istoricul; `CLAUDE_CODE_OAUTH_TOKEN` pus; `main-la-zi`
-oprit si sters. **Asteptat de la Mihai:** protectia lui `main` in Settings
-(sesiunea n-are voie la ea); decizia pe actualizari: aplicatia ia versiunile
-din `GMotion-rust` (`platforma::actualizare::URL_IMPLICIT`), iar
-`ultima-versiune.yml` publica acum si in `GMotion-Agents` — de ales unul.
+oprit si sters; repo-ul e public. Actualizarile vin din `GMotion-Agents`;
+o ultima versiune publicata in `GMotion-rust` muta pe ele aplicatiile deja
+instalate. **Asteptat de la Mihai:** ruleset-ul pe `main` in Settings
+(sesiunea n-are voie la el); merge la PR #1, cu merge commit.
 **Urmatorul pas:** pasul 5 (corpusul de caracterizare), cand il da Mihai.
 
 ---

@@ -4208,5 +4208,13 @@ commit, nu cu squash, ca branch-ul unit sa ramana stramos al lui `main`.
 ultima versiune, si lucrul porneste de pe el.
 
 **Consecinte.** Regula din `docs/agenti/git.md` s-a inversat: `main` nu mai
-e oglinda, e punctul de integrare. `GMotion-rust` ramane cum era, cu regula
-veche.
+e oglinda, e punctul de integrare. In `GMotion-rust` nu se mai lucreaza.
+
+**Actualizarile (Mihai).** Aplicatia le ia din release-ul `ultima` al lui
+`GMotion-Agents` (`URL_IMPLICIT`). Repo-ul e public, fiindca aplicatia
+descarca fara autentificare; codul era deja public in `GMotion-rust`, cu
+acelasi istoric. Alternativa cantarita: build in `GMotion-Agents`, publicat
+in `GMotion-rust` cu un token separat. Ar fi tinut repo-ul privat, dar cu un
+secret in plus si doua locuri de urmarit. Aplicatiile deja instalate cauta in
+`GMotion-rust`: acolo se publica o ultima versiune, cu URL-ul nou, si de la
+ea trec singure pe `GMotion-Agents`.

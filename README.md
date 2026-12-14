@@ -96,7 +96,7 @@ si trece. Detalii in `rust/core/CRATE.md`.
 fiecare push, e mereu la acelasi link:
 
 ```
-https://github.com/QvBnM/GMotion-rust/releases/download/ultima/gmotion-ui.exe
+https://github.com/QvBnM/GMotion-Agents/releases/download/ultima/gmotion-ui.exe
 ```
 
 **Doua executabile, doua lucruri diferite** (Mihai, 2026-12-07):

@@ -1,7 +1,7 @@
 # Compileaza gmotion-ui.exe si gmotion.exe pe Windows la fiecare push si le
 # publica in release-ul fix `ultima`, cu `versiune.json` (manifestul citit de
 # `platforma::actualizare`). Linkul nu se schimba niciodata:
-#   https://github.com/QvBnM/GMotion-rust/releases/download/ultima/gmotion-ui.exe
+#   https://github.com/QvBnM/GMotion-Agents/releases/download/ultima/gmotion-ui.exe
 #
 # Se strica astfel: un push pe un branch vechi inlocuieste o versiune mai noua
 # (de-aia se compara data commit-ului cu ce e publicat, ca
