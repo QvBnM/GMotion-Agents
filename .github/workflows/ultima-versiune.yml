@@ -47,14 +47,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # doar pentru pasii de build si manifest: testele presupun un binar
+      # compilat local, fara versiune (cu ele in tot jobul, testele
+      # `actualizare` din cli cadeau pe Windows)
       - name: Versiunea
+        id: versiune
         run: |
           set -euo pipefail
           NUMAR=$(git rev-list --count --first-parent HEAD)
           DATA=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd)
-          echo "GMOTION_COMMIT=$GITHUB_SHA" >> "$GITHUB_ENV"
-          echo "GMOTION_DATA=$DATA" >> "$GITHUB_ENV"
-          echo "GMOTION_NUMAR=$NUMAR" >> "$GITHUB_ENV"
+          echo "data=$DATA" >> "$GITHUB_OUTPUT"
+          echo "numar=$NUMAR" >> "$GITHUB_OUTPUT"
           echo "commit $GITHUB_SHA, numar $NUMAR, data $DATA"
 
       - name: Rust
@@ -73,9 +76,16 @@ jobs:
         env:
           # runtime-ul C legat static: pe masina nu trebuie Visual C++ Redistributable
           RUSTFLAGS: -C target-feature=+crt-static
+          GMOTION_COMMIT: ${{ github.sha }}
+          GMOTION_DATA: ${{ steps.versiune.outputs.data }}
+          GMOTION_NUMAR: ${{ steps.versiune.outputs.numar }}
         run: cargo build --release --locked --manifest-path rust/Cargo.toml -p gmotion-cli -p gmotion-app
 
       - name: Manifestul
+        env:
+          GMOTION_COMMIT: ${{ github.sha }}
+          GMOTION_DATA: ${{ steps.versiune.outputs.data }}
+          GMOTION_NUMAR: ${{ steps.versiune.outputs.numar }}
         run: |
           set -euo pipefail
           mkdir -p iesire
