@@ -56,7 +56,6 @@ mutare = "detaliile de implementare in antetul fisierului lor, istoria in git lo
 # dezactivat. Scurtarea fiecaruia e urmatorul pas din STARE.md; cand un fisier
 # intra sub prag, linia lui de aici se sterge.
 [avertisment]
-"rust/module/diff-obiecte/CRATE.md" = 21138
 
 # Copii identice octet cu octet (AGENTS.md, „Instructiunile raman subtiri").
 [identice]

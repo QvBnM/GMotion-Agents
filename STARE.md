@@ -60,15 +60,12 @@ binar. Cat sistemul trage fereastra, bucla noastra sta: diagnosticul o scrie
 Un buton nou in bara de titlu mareste `titlu-butoane`.
 
 **2026-12-14 — bugetul de context (`praguri.toml`, `unelte/buget.py`).**
-**Urmatorul pas:** scurtarea `CRATE.md`-urilor peste 12 KB, pe rand:
-`diff-obiecte` (20,6 KB); facute: `fereastra` (47,5 -> 10,6 KB), `app`
-(33 -> 8 KB), `core` (29,8 -> 10,3 KB). Deocamdata sunt pe avertisment in `praguri.toml`, cu plafon la marimea de
-azi: daca vreunul creste, poarta cade. Cand unul intra sub prag, poarta cere
-stergerea liniei lui din `[avertisment]`. Cum s-a facut la `fereastra`, ales de Mihai:
-CRATE.md tine doar contractul (randuri scurte, erori tipice ca „simptom |
-unde"); detaliul fiecarui element trece in comentariul lui din cod (`///`,
-sau `//` deasupra componentei Slint), doar ce nu spunea deja codul; istoria
-(cine, cand, ce etapa) ramane in `git log`.
+Toate `CRATE.md`-urile sunt sub 12 KB (`fereastra` 47,5 -> 10,6, `app`
+33 -> 8, `core` 29,8 -> 10,3, `diff-obiecte` 20,6 -> 8,8); `[avertisment]`
+din `praguri.toml` e gol. Regula, aleasa de Mihai: CRATE.md tine doar
+contractul; detaliul unui element sta in comentariul lui din cod.
+**Urmatorul pas:** rezolvarea contradictiilor de mai jos (cod sau comentariu,
+dupa caz), apoi pasul 4 din planul de trecere la agenti, cand il da Mihai.
 **Ramase din `fereastra`, nerezolvate:** comentarii care contrazic codul sau
 CRATE.md-ul vechi: `cer::sfera_asamblare` (pe cadru sau coapta?), harta pe
 `h` sau Ctrl+H, `double-clicked` folosit in arborele din `editor.slint`;
@@ -88,6 +85,12 @@ trimite la `node referinta/genereaza.mjs`, nu la
 doc-ul `StareInstructiune`; `tests/cost.rs` zice ~960 mil. pasi, vechiul
 CRATE 1,43 mld.; `FRAGMENTE_RUPTE` cere „sa nu se piarda cod", dar invarianta
 5 cade pe intrare malformata (1e); fuzz-ul invariantei 4 nu urmareste `CASE`.
+**Ramase din `diff-obiecte`:** `Rand::creat` e `None` la `Diferit` cu scor
+(posibil bug); `ObiectPregatit::definitie` spune ca afisarea atinge
+sirurile (nu mai e asa, C5); mesajul `GM-MOD-008` vorbeste doar de caractere
+de control, dar iese si pentru nume gol si `;1`; filtrul „pastreaza tinta"
+e doar in `de_deployat_cu_tinte`; doc-uri dublate pe `Impact::motive` si
+deasupra lui `Cautare` (`plan.rs`).
 
 ---
 
