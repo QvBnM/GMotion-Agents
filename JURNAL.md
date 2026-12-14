@@ -4101,3 +4101,31 @@ hotarat. Sub Xvfb: software 3,5 ms pe cadru la resize, femtovg 31 ms.
 randare=...`; un raport de performanta se citeste intai cu ea. Masuratorile
 de pe Windows facute intre etapa 33 si acum (cadre, sughituri) au fost pe
 OpenGL, nu pe software.
+
+## 2026-12-14 — STARE.md sub 12 KB: intrarile vechi in etape, capcanele in CRATE.md
+
+**Context.** `STARE.md` ajunsese la 82.908 octeti si 1397 de randuri, desi
+antetul lui spune ca acolo sta doar ce git nu poate spune. Sub „Urmatorul pas
+concret" erau intrarile datate ale etapelor 31-49, iar randurile 445-866
+descriau **meniul de pe tot ecranul, anulat pe 2026-12-05**: un meniu care se
+arata o data si dispare nu poate tine starea conexiunii (vezi intrarea din
+acea zi, „Navigarea: zone pe o bara laterala").
+
+**Alternative.** Capcanele valabile, ~95, faceau singure 31,5 KB: (a) raman in
+`STARE.md`, peste tinta; (b) un fisier nou de capcane per crate; (c) in
+`Erori tipice` din `CRATE.md`-ul crate-ului lor.
+
+**Motiv.** (c), ales de Mihai: `CRATE.md` e deja locul unde se cauta „ce se
+strica in crate-ul asta". In `STARE.md` raman doar capcanele transversale
+(poarta, mediul, Windows).
+
+**Consecinte.** Fiecare intrare datata e acum in jurnalul de lucru al etapei
+ei, ca atare; meniul anulat e in `etape/34-tema-spatiala.md`. Capcanele
+mutate stau sub `### Capcane` in `Erori tipice`. Sterse, ca expirate: dublul
+clic pe randul listei prin `double-clicked` (lista il numara in Rust),
+„intai fereastra noua, apoi se ascund celelalte" (fereastra e una singura din
+etapa 31), `linii_start_blocuri` (nu mai exista). Sterse, ca dubluri: o etapa
+ACTIVA, `mostenire/`, `core` fara I/O (toate in `CLAUDE.md`), conformitatea
+care cade, tintele wasm / windows-msvc, discul plin (fiecare scrisa de doua
+ori). `CRATE.md`-urile cresc: `app`, `core`, `fereastra` si `diff-obiecte`
+erau deja peste 12 KB.

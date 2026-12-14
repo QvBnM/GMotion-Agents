@@ -72,6 +72,18 @@ Un buton nou in bara de titlu mareste `titlu-butoane`.
 2. Clic in Object Explorer, schimbat de taburi, Ctrl+W: cifra `peste_16_7`
    din jurnal. Ea decide daca mai e nevoie de lucru pe desenarea editorului.
 
+**Etapele amanate**, fiecare cu ce asteapta in capul ei si in jurnalul ei:
+
+- 48 (bara si explorer): proba in aplicatie si „da".
+- 46 (offline in editor): doua perechi, un bloc adus, repornire, tabul
+  redeschis din bara cu blocul inca acolo.
+- 45 (offline alaturat): „da"-ul pe logo.
+- 44 (orice marime): „da" pe foaia de marimi si proba pe Windows.
+- 41 (review): prima apasare pe Compara, bara de titlu, cadrele pe baza reala.
+- 40 (upgrade ecran): doua raspunsuri.
+- 36, incheiata fara proba: `analizeaza-script` pe un server real, cu
+  scriptul tau.
+
 **Decizii inca deschise** (nu blocheaza nimic): dialogul nativ de fisiere
 (`rfd`); textul ecranului „Despre" (cerut de licenta Slint); implicitul pentru
 `--certificat`; specificatia modulului `upgrade`; repo-ul public; paritatea
