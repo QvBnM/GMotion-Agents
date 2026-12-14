@@ -4059,3 +4059,25 @@ tragerea, pe Windows bucla noastra sta; filtrul winit vede apasarea pe
 margine (`monitor::pe_margine`) si spune diagnosticului, care o raporteaza ca
 `Tragere`, nu ca sughit. Mutarea din bara de titlu e inca a noastra
 (`trage-fereastra`); daca si ea sacadeaza, acelasi drum (`drag_window`).
+
+## 2026-12-14 — Si mutarea din bara de titlu o face sistemul
+
+**Context.** Mihai, dupa redimensionarea lasata sistemului: „fa si mutarea
+din bara de titlu tot prin sistem". Mutarea era a noastra: `set_position` la
+fiecare miscare de mouse (`trage-fereastra`), acelasi drum care sacada la
+redimensionare.
+
+**Alternative.** (a) apasarea ramane in Slint (`TouchArea` din `BaraTitlu`)
+si cheama `drag_window`; (b) filtrul winit prinde apasarea pe bara, in
+afara butoanelor, cheama `drag_window` si n-o mai da lui Slint.
+
+**Motiv.** (b). Bucla de mutare a sistemului inghite eliberarea butonului:
+in (a) zona din Slint ar ramane „apasata" si ar fura urmatorul clic. Asa face
+si Slint pentru redimensionare. Dublu-clicul (marire / revenire) se numara
+tot in filtru (`DubluClic`), fiindca nici el nu mai ajunge la Slint.
+
+**Consecinte.** `trage-fereastra` si `TouchArea`-ul din `BaraTitlu` au fost
+scoase. Zona care muta fereastra e data de shell (`titlu-h`,
+`titlu-butoane`); un buton nou in bara de titlu trebuie sa mareasca
+`titlu-butoane`, altfel o apasare pe el muta fereastra. Snap-ul si
+dezlipirea unei ferestre marite le face sistemul.

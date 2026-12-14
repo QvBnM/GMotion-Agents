@@ -47,11 +47,13 @@ miscare de mouse). Acum redimensionarea o face sistemul: `resize-border-width`
 pe fereastra (Slint porneste `drag_resize_window`), marginile noastre si
 `geometrie_trasa` au fost scoase. Raman: histerezis de 24 px la pragul barii;
 lista ascunsa nu mai cere redesenarea aplicatiei la fiecare pixel.
-**Astept de la Mihai:** pe Windows, fereastra trasa de margine (dreapta,
-stanga, un colt) peste pragul barii, pe Conectare si pe Lista; daca mai
-sacadeaza, liniile `gmotion::diagnostic` din timpul tragerii. **Urmatorul
-pas:** dupa raspuns, etapa se inchide; daca si mutarea din bara de titlu
-sacadeaza, acelasi drum cu `drag_window`. **Capcane:** cat sistemul trage
+Mutarea din bara de titlu o face tot sistemul (`drag_window`, din filtrul
+winit), cu dublu-clicul numarat acolo. **Astept de la Mihai:** pe Windows,
+fereastra trasa de margine (dreapta, stanga, un colt) peste pragul barii, pe
+Conectare si pe Lista; mutata din bara de titlu, si marita (trebuie sa se
+dezlipeasca), dublu-clic pe bara; dupa mutare, primul clic intr-un buton
+trebuie sa mearga. Daca mai sacadeaza, liniile `gmotion::diagnostic` din
+timpul tragerii. **Urmatorul pas:** dupa raspuns, etapa se inchide. **Capcane:** cat sistemul trage
 fereastra, pe Windows bucla noastra sta: diagnosticul o scrie ca
 `Tragere` (debug), nu ca sughit, doar daca filtrul winit a vazut apasarea pe
 margine (`monitor::pe_margine`, grosimea din `margine-redimensionare`).
@@ -921,9 +923,11 @@ Lucruri care te-ar face sa gresesti chiar acum, daca nu le stii:
   nu se strangea (2026-12-07). Orice memorie a redesenarii se pune in
   `gmotion_app::memorie::Memorie`, nu intr-un `Cell`.
 
-- **Fereastra n-are rama de sistem** (etapa 41). Mutarea si marirea trec
-  prin Rust (`on_trage_fereastra`); redimensionarea o face sistemul, prin
-  `resize-border-width` (2026-12-14). Nimic din ele nu se vede cazand pe Linux fara
+- **Fereastra n-are rama de sistem** (etapa 41). Mutarea si redimensionarea
+  le face sistemul (2026-12-14): `resize-border-width` si `drag_window` din
+  filtrul winit, pe zona `titlu-h` x (latime - `titlu-butoane`). Un buton nou
+  in bara de titlu mareste `titlu-butoane`, altfel apasarea pe el muta
+  fereastra. Nimic din ele nu se vede cazand pe Linux fara
   manager de ferestre, deci o schimbare acolo se cere probata pe Windows,
   nu „pare in regula".
 - **Un element care apare doar la hover nu poate avea zona lui de atingere**

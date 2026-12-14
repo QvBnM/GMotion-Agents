@@ -17,6 +17,8 @@ fluida si bara nu mai sare in jurul pragului, si pe o masina slaba.
       si fara trecerea pragului (`examples/masura_resize.rs`)
 - [x] redimensionarea o face sistemul (`resize-border-width`), nu Rust pe
       fiecare miscare de mouse; tragerea de mana scoasa (test pe shell)
+- [x] mutarea din bara de titlu o face sistemul (`drag_window`), dublu-clicul
+      mareste / readuce (Mihai, 2026-12-14)
 - [x] diagnosticul nu raporteaza tragerea sistemului ca sughit (test, vazut
       cazand)
 - [x] bara are histerezis la prag: stransa sub prag, lata abia de la
@@ -24,8 +26,9 @@ fluida si bara nu mai sare in jurul pragului, si pe o masina slaba.
 - [x] lista ascunsa nu mai cere o redesenare a aplicatiei la fiecare pixel
       de redimensionare; pe lista, cel mult una la 50 ms
 - [ ] proba lui Mihai pe Windows: fereastra trasa de margine (dreapta, apoi
-      stanga) peste pragul barii, pe Conectare si pe Lista; jurnalul fara
-      `sughit` in timpul tragerii
+      stanga) peste pragul barii, pe Conectare si pe Lista, si mutata din
+      bara de titlu (si una marita, si dublu-clic); jurnalul fara `sughit`
+      in timpul tragerii
 - [x] poarta verde: `unelte/verifica.sh`
 - [x] `STARE.md` actualizat
 - [x] `JURNAL.md` completat, daca s-a luat vreo decizie
@@ -58,6 +61,10 @@ fluida si bara nu mai sare in jurul pragului, si pe o masina slaba.
   sistemul (Slint, `resize-border-width`), ca la o fereastra cu rama;
   tragerea de mana a fost scoasa. Poarta verifica si compilarea pe
   `x86_64-pc-windows-msvc` (tinta instalata in sesiunea asta).
+
+- **2026-12-14** Mihai a cerut si mutarea prin sistem: filtrul winit prinde
+  apasarea pe bara de titlu, in afara butoanelor, si cheama `drag_window`;
+  apasarea nu mai ajunge la Slint. Dublu-clicul, numarat in filtru.
 
 ## Ce a iesit altfel decat planul
 
