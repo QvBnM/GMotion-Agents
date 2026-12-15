@@ -53,9 +53,19 @@ impl Format {
 /// obiecte si servere vin din baze sau de pe retea; un `ESC[2J` intr-un nume
 /// rescria terminalul, iar un rand nou in mijlocul unei celule strica
 /// tabelul. Gasit la audit.
+///
+/// La fel caracterele invizibile (bidi, latime zero): un `U+202E` intr-un nume
+/// dintr-un instantaneu intorcea vizual restul randului, iar `U+200B` facea
+/// doua nume diferite sa arate la fel (K-CLI-14).
 pub fn fara_control(s: &str) -> String {
     s.chars()
-        .map(|c| if c.is_control() && c != '\n' { '?' } else { c })
+        .map(|c| {
+            if (c.is_control() && c != '\n') || gmotion_db::caracter_invizibil(c) {
+                '?'
+            } else {
+                c
+            }
+        })
         .collect()
 }
 
@@ -63,7 +73,13 @@ pub fn fara_control(s: &str) -> String {
 /// un singur rand.
 fn celula(s: &str) -> String {
     s.chars()
-        .map(|c| if c.is_control() { '?' } else { c })
+        .map(|c| {
+            if c.is_control() || gmotion_db::caracter_invizibil(c) {
+                '?'
+            } else {
+                c
+            }
+        })
         .collect()
 }
 
@@ -210,11 +226,11 @@ pub fn comparare_text(c: &Comparare, detalii: &Detalii) -> String {
     let mut out = format!(
         "Martor: {}\nBaze modificate: {}\n\n\
          {} obiecte in martor: {} identice, {} diferite, {} lipsa, {} doar in modificate\n",
-        c.referinta,
+        fara_control(&c.referinta),
         if c.baze.is_empty() {
             "(niciuna)".to_string()
         } else {
-            c.baze.join(", ")
+            fara_control(&c.baze.join(", "))
         },
         n.total_referinta,
         n.identice,
@@ -511,6 +527,10 @@ mod teste {
         let t = tabel(&["N"], &[vec!["a\u{1b}[2Jb\nc".to_string()]]);
         assert!(!t.contains('\u{1b}') && t.lines().count() == 3, "{t:?}");
         assert_eq!(fara_control("x\u{1b}y\nz"), "x?y\nz");
+        // K-CLI-14: bidi si latime zero
+        assert_eq!(fara_control("p\u{202E}gnp\u{200B}"), "p?gnp?");
+        let t = tabel(&["N"], &[vec!["a\u{2066}b".to_string()]]);
+        assert!(t.contains("a?b"), "{t:?}");
     }
 
     #[test]

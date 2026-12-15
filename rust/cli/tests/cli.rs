@@ -3597,3 +3597,48 @@ fn argumentele_contradictorii_sau_goale_se_refuza() {
     assert_eq!(v["omise"].as_array().unwrap().len(), 0, "{v}");
     std::fs::remove_dir_all(&d).ok();
 }
+
+/// K-CLI-14 (auditul Kamikaze): caracterele bidi si de latime zero din
+/// numele venite dintr-un instantaneu ajungeau brute in terminal: un
+/// U+202E intorcea vizual restul randului, iar coloanele se decalau.
+#[test]
+fn caracterele_bidi_si_invizibile_nu_ajung_in_terminal() {
+    let d = dir("k-cli-14");
+    let inst = d.join("inst.json");
+    let ob = |nume: &str, corp: &str| {
+        serde_json::json!({
+            "schema": "dbo", "nume": nume, "tip": "P",
+            "definitie": format!("CREATE PROCEDURE dbo.x AS\nSELECT {corp}"),
+        })
+    };
+    let v = serde_json::json!({
+        "versiune": 1, "server": "SRV-TEST", "creat": "2026-12-15T10:00:00Z",
+        "baze": {
+            "Ref": [ob("p\u{202E}gnp.exe", "1"), ob("zw\u{200B}sp", "1")],
+            "C": [ob("p\u{202E}gnp.exe", "2"), ob("zw\u{200B}sp", "2")],
+        },
+    });
+    std::fs::write(&inst, v.to_string()).unwrap();
+    let o = ruleaza(&[
+        "compara",
+        "--sursa",
+        inst.to_str().unwrap(),
+        "--referinta",
+        "Ref",
+    ]);
+    assert!(o.status.success(), "{}", err(&o));
+    for c in ['\u{202E}', '\u{200B}'] {
+        assert!(!out(&o).contains(c), "{:?}: {}", c, out(&o));
+    }
+    assert!(out(&o).contains("dbo.p?gnp.exe"), "{}", out(&o));
+    // o baza cu nume bidi e refuzata la citirea instantaneului
+    let v = serde_json::json!({
+        "versiune": 1, "server": "SRV-TEST", "creat": "2026-12-15T10:00:00Z",
+        "baze": {"Ref\u{202E}": [ob("p", "1")], "C": [ob("p", "2")]},
+    });
+    std::fs::write(&inst, v.to_string()).unwrap();
+    let o = ruleaza(&["baze", "--sursa", inst.to_str().unwrap()]);
+    assert!(!o.status.success(), "{}", out(&o));
+    assert!(err(&o).contains("GM-DB-007"), "{}", err(&o));
+    std::fs::remove_dir_all(&d).ok();
+}

@@ -139,11 +139,56 @@ pub fn valideaza_nume(n: &str) -> Rezultat<()> {
 /// `Contabilitate 2024` era refuzat si oprea o comparatie pe tot serverul.
 /// Refuzate raman doar caracterele de control (nu exista in nume reale si ar
 /// strica jurnalele si scripturile) si numele peste limita SQL Server.
+///
+/// Refuzate si caracterele bidi (`U+202E`...): intorc vizual numele in
+/// terminal si in fereastra, deci o baza poate parea alta (K-CLI-14).
 pub fn valideaza_baza(n: &str) -> Rezultat<()> {
-    if n.is_empty() || n.chars().count() > 128 || n.chars().any(char::is_control) {
+    if n.is_empty()
+        || n.chars().count() > 128
+        || n.chars().any(|c| c.is_control() || caracter_bidi(c))
+    {
         return Err(Eroare::BazaInvalida(n.to_string()));
     }
     Ok(())
+}
+
+/// Caracterele de directie (bidi): schimba ordinea in care se afiseaza
+/// textul din jur. Intr-un nume, `p<U+202E>gnp.exe` se vede `pexe.png`.
+pub fn caracter_bidi(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+/// Caracterele care nu se vad (format, categoria Unicode Cf): bidi, latime
+/// zero (`U+200B`), BOM in mijlocul textului, cratima discretionara, etichete.
+/// Intr-un nume afisat, `zw<U+200B>sp` arata ca `zwsp` si decaleaza
+/// coloanele (K-CLI-14). Lista e cea din Unicode 15 pentru Cf.
+pub fn caracter_invizibil(c: char) -> bool {
+    caracter_bidi(c)
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{0600}'..='\u{0605}'
+                | '\u{06DD}'
+                | '\u{070F}'
+                | '\u{0890}'..='\u{0891}'
+                | '\u{08E2}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200D}'
+                | '\u{2060}'..='\u{2064}'
+                | '\u{206A}'..='\u{206F}'
+                | '\u{FEFF}'
+                | '\u{FFF9}'..='\u{FFFB}'
+                | '\u{110BD}'
+                | '\u{110CD}'
+                | '\u{13430}'..='\u{1343F}'
+                | '\u{1BCA0}'..='\u{1BCA3}'
+                | '\u{1D173}'..='\u{1D17A}'
+                | '\u{E0001}'
+                | '\u{E0020}'..='\u{E007F}'
+        )
 }
 
 /// Pentru jurnal: niciodata parola, nici lungimea ei, niciodata textul de
@@ -275,5 +320,21 @@ mod teste {
                 e.cod()
             );
         }
+    }
+
+    #[test]
+    fn bidi_se_refuza_in_numele_de_baza_si_invizibilele_se_recunosc() {
+        assert!(valideaza_baza("Ref\u{202E}").is_err());
+        assert!(valideaza_baza("Contabilitate 2024").is_ok());
+        assert!(
+            valideaza_baza("Ba\u{200B}za").is_ok(),
+            "latime zero: doar ascuns la afisare"
+        );
+        assert!(caracter_invizibil('\u{200B}') && caracter_invizibil('\u{FEFF}'));
+        assert!(caracter_bidi('\u{2067}') && !caracter_bidi('a'));
+        assert!(
+            !caracter_invizibil('\u{0219}'),
+            "diacriticele nu sunt invizibile"
+        );
     }
 }
