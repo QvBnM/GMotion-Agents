@@ -1434,7 +1434,8 @@ export component FereastraLista inherits Rectangle {
                 // `masura-cipuri` sta in afara layout-ului si spune cat le
                 // trebuie; zona lor nu-si citeste copiii, deci nu face bucla.
                 zona-tipuri := Rectangle {
-                    min-width: meniu-tipuri.preferred-width;
+                    // fara tipuri (lista goala) nu tine loc
+                    min-width: root.tipuri.length == 0 ? 0px : meniu-tipuri.preferred-width;
                     preferred-width: masura-cipuri.preferred-width;
                     max-width: masura-cipuri.preferred-width;
                     horizontal-stretch: 1;
