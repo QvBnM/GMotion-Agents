@@ -28,7 +28,10 @@ pub mod tabele;
 
 pub use descoperire::{cauta_instante, parseaza_raspuns};
 pub use eroare::{valideaza_baza, valideaza_nume, Eroare, Rezultat};
-pub use fixture::{citeste_text, text_din_octeti, Instantaneu, SursaFixture, VERSIUNE_INSTANTANEU};
+pub use fixture::{
+    citeste_octeti, citeste_text, text_din_octeti, Instantaneu, SursaFixture, LIMITA_INSTANTANEU,
+    LIMITA_TEXT, VERSIUNE_INSTANTANEU,
+};
 pub use model::{
     Autentificare, Certificat, EvenimentDdl, EvenimentTrigger, InfoServer, Instanta, MesajServer,
     Obiect, Setari, StareUpgrade, Tinta, TriggerDml, VerificareServer,

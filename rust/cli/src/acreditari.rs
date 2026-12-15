@@ -22,6 +22,10 @@ use gmotion_db::Autentificare;
 /// de eroare.
 pub const VAR_PAROLA: &str = "GMOTION_PAROLA";
 
+/// Cel mai mare fisier de parola citit. O parola nu are 4 KiB; un fisier mai
+/// mare e o cale gresita.
+const LIMITA_PAROLA: u64 = 4 * 1024;
+
 /// `Debug` e scris de mana: dupa rezolvare tine parola (`rezolvata`).
 #[derive(Clone, clap::Args)]
 pub struct ArgumenteAuth {
@@ -83,12 +87,19 @@ impl ArgumenteAuth {
         };
 
         let parola = if let Some(cale) = &self.parola_fisier {
-            let text = std::fs::read_to_string(cale).map_err(|e| {
-                format!(
-                    "[GM-CLI-002] nu pot citi parola din {}: {e}",
-                    cale.display()
-                )
-            })?;
+            // fisier obisnuit si mic: un FIFO atarna, `/dev/zero` umple
+            // memoria (K-CLI-05)
+            let text = gmotion_db::citeste_octeti(cale, LIMITA_PAROLA)
+                .and_then(|o| {
+                    String::from_utf8(o)
+                        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+                })
+                .map_err(|e| {
+                    format!(
+                        "[GM-CLI-002] nu pot citi parola din {}: {e}",
+                        cale.display()
+                    )
+                })?;
             prima_linie(&text)
         } else if self.parola_stdin {
             // O singura linie: tastata in terminal, citirea pana la sfarsitul

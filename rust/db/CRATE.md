@@ -1,6 +1,6 @@
 # gmotion-db
 
-<!-- api-hash: 3890079df6b95fe4 -->
+<!-- api-hash: cac07695c2a09d29 -->
 
 ## Rol
 
@@ -56,6 +56,7 @@ se testeaza fara SQL Server.
 | `SursaFixture::din_fisier(cale)` / `din_instantaneu(i)` | instantaneu (UTF-8 cu sau fara BOM, UTF-16 cu BOM) |
 | `SursaFixture::toate_obiectele()` | toate obiectele cu cod ale instantaneului, ca `(baza, "schema.nume", definitie)`: pentru cine vrea **un singur obiect** din el (panoul de comparare offline, `gmotion compara-texte --before-obiect`), nu o comparare intreaga |
 | `citeste_text(cale)` | textul unui fisier scris de om (un `.sql`), cu aceeasi regula ca instantaneul (`text_din_octeti`): UTF-8 sau UTF-16 cu BOM. Il folosesc si fereastra si `cli`, ca acelasi fisier sa nu fie citit in doua feluri |
+| `citeste_octeti(cale, limita)` | octetii unui fisier de intrare, doar daca e fisier obisnuit si sub `limita` (`LIMITA_INSTANTANEU` 512 MiB, `LIMITA_TEXT` 128 MiB): un FIFO atarna, `/dev/zero` umple memoria (K-CLI-05). Prin el citesc `Instantaneu::citeste`, `citeste_text` si `cli` |
 | `text_din_octeti(octeti)` | acelasi decodor, pentru alte fisiere date de om (textul final din `gmotion editare --din-fisier`) |
 | `Instantaneu::nou/in_json/citeste` | formatul de instantaneu (pe disc il scrie `platforma::cai::scrie_atomic`), versiune `1`; `evenimente` (pe baza, optional, etapa 37) nu schimba versiunea: lipsa = gol, iar o baza din `evenimente` care nu e in `baze` e refuzata |
 

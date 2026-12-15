@@ -1139,7 +1139,7 @@ pub fn editare(
         ActiuneEditare::DinFisier(cale) => {
             // UTF-8 cu sau fara BOM, sau UTF-16 (PowerShell 5.1 scrie UTF-16 cu
             // `>`): acelasi decodor ca la instantaneu
-            let text = std::fs::read(&cale)
+            let text = gmotion_db::citeste_octeti(&cale, gmotion_db::LIMITA_TEXT)
                 .map_err(|e| e.to_string())
                 .and_then(|o| gmotion_db::text_din_octeti(&o))
                 .map_err(|e| format!("[GM-CLI-003] nu pot citi {}: {e}", cale.display()))?;
@@ -1509,6 +1509,10 @@ pub fn plan(
     Ok(())
 }
 
+/// Cel mai mare plan citit de `deploy --plan`: unul cu mii de pasi are cativa
+/// MB.
+const LIMITA_PLAN: u64 = 64 * 1024 * 1024;
+
 #[allow(clippy::too_many_arguments)]
 pub fn deploy(
     args: &ArgumenteSursa,
@@ -1526,7 +1530,13 @@ pub fn deploy(
     // ce tocmai s-a citit, deci garda e trivial adevarata.
     let (plan, r) = match cale_plan {
         Some(c) => {
-            let text = std::fs::read_to_string(c)
+            // fisier obisnuit si cu limita: un FIFO atarna, `/dev/zero` umple
+            // memoria (K-CLI-05)
+            let text = gmotion_db::citeste_octeti(c, LIMITA_PLAN)
+                .and_then(|o| {
+                    String::from_utf8(o)
+                        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+                })
                 .map_err(|e| format!("[GM-CLI-003] nu pot citi planul {}: {e}", c.display()))?;
             let plan: modul::Plan = serde_json::from_str(&text)
                 .map_err(|e| format!("[GM-CLI-004] planul {} nu e valid: {e}", c.display()))?;

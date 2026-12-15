@@ -75,10 +75,11 @@ impl Instantaneu {
 
     pub fn citeste(cale: impl AsRef<Path>) -> Rezultat<Self> {
         let cale = cale.as_ref();
-        let octeti = std::fs::read(cale).map_err(|e| Eroare::CitireInstantaneu {
-            cale: cale.display().to_string(),
-            detaliu: e.to_string(),
-        })?;
+        let octeti =
+            citeste_octeti(cale, LIMITA_INSTANTANEU).map_err(|e| Eroare::CitireInstantaneu {
+                cale: cale.display().to_string(),
+                detaliu: e.to_string(),
+            })?;
         let text = text_din_octeti(&octeti).map_err(|detaliu| Eroare::CitireInstantaneu {
             cale: cale.display().to_string(),
             detaliu,
@@ -249,7 +250,7 @@ impl SursaObiecte for SursaFixture {
 /// un `.sql` salvat de SSMS pe „Unicode" e UTF-16LE cu BOM, si
 /// `read_to_string` cade pe el.
 pub fn citeste_text(cale: &Path) -> Rezultat<String> {
-    let octeti = std::fs::read(cale).map_err(|e| Eroare::CitireFisier {
+    let octeti = citeste_octeti(cale, LIMITA_TEXT).map_err(|e| Eroare::CitireFisier {
         cale: cale.display().to_string(),
         detaliu: e.to_string(),
     })?;
@@ -257,6 +258,51 @@ pub fn citeste_text(cale: &Path) -> Rezultat<String> {
         cale: cale.display().to_string(),
         detaliu,
     })
+}
+
+/// Cel mai mare instantaneu citit. Unul real, cu mii de obiecte pe zeci de
+/// baze, are zeci de MB; peste asta e o greseala (`--sursa /dev/zero`).
+pub const LIMITA_INSTANTANEU: u64 = 512 * 1024 * 1024;
+
+/// Cel mai mare fisier text citit (`.sql`, text final, script de deploy).
+pub const LIMITA_TEXT: u64 = 128 * 1024 * 1024;
+
+/// Octetii unui fisier de intrare, cu doua garzi: trebuie sa fie un fisier
+/// obisnuit (un FIFO atarna, `/dev/zero` umple memoria si declanseaza OOM
+/// killer-ul, K-CLI-05) si sa nu treaca de `limita` octeti.
+pub fn citeste_octeti(cale: &Path, limita: u64) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let prea_mare = || {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("fisierul are peste {} octeti", limita),
+        )
+    };
+    let nu_e_fisier = || {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "nu e un fisier obisnuit (dispozitiv, FIFO sau director)",
+        )
+    };
+    // inainte de deschidere: deschiderea unui FIFO atarna pana scrie cineva
+    let m = std::fs::metadata(cale)?;
+    if !m.is_file() {
+        return Err(nu_e_fisier());
+    }
+    if m.len() > limita {
+        return Err(prea_mare());
+    }
+    let f = std::fs::File::open(cale)?;
+    // si dupa: intre cele doua, calea poate fi inlocuita
+    if !f.metadata()?.is_file() {
+        return Err(nu_e_fisier());
+    }
+    let mut octeti = Vec::new();
+    f.take(limita.saturating_add(1)).read_to_end(&mut octeti)?;
+    if octeti.len() as u64 > limita {
+        return Err(prea_mare());
+    }
+    Ok(octeti)
 }
 
 /// Textul unui instantaneu: UTF-8 cu sau fara BOM, sau UTF-16 cu BOM (un
@@ -314,6 +360,26 @@ mod teste {
             .insert("Baza1".into(), vec![obiect("pA"), obiect("pB")]);
         i.baze.insert("Baza2".into(), vec![obiect("pA")]);
         i
+    }
+
+    /// K-CLI-05: un director, un fisier peste limita (rar, deci fara sa
+    /// ocupe disc) si `/dev/zero` se refuza fara sa fie citite.
+    #[test]
+    fn citeste_octeti_refuza_ce_nu_e_fisier_si_ce_e_prea_mare() {
+        let d = std::env::temp_dir().join(format!("gmotion-db-octeti-{}", std::process::id()));
+        std::fs::create_dir_all(&d).expect("directorul de test");
+        assert!(citeste_octeti(&d, 10).is_err(), "director");
+        let mic = d.join("mic.txt");
+        std::fs::write(&mic, b"abc").expect("fisierul de test");
+        assert_eq!(citeste_octeti(&mic, 3).unwrap(), b"abc");
+        assert!(citeste_octeti(&mic, 2).is_err(), "peste limita");
+        let mare = d.join("mare.bin");
+        let f = std::fs::File::create(&mare).expect("fisierul de test");
+        f.set_len(LIMITA_TEXT + 1).expect("fisier rar");
+        assert!(citeste_text(&mare).is_err());
+        #[cfg(unix)]
+        assert!(citeste_octeti(Path::new("/dev/zero"), 10).is_err());
+        std::fs::remove_dir_all(&d).ok();
     }
 
     /// `citeste_text` si `toate_obiectele`: cele doua lucruri de care are

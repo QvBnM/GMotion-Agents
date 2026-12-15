@@ -3128,3 +3128,125 @@ fn instantaneul_pastreaza_evenimentele_ddl() {
     assert!(v["evenimente"].get("MARTOR_X").is_none());
     std::fs::remove_dir_all(&d).ok();
 }
+
+/// Ruleaza binarul, dar il opreste dupa `secunde`: o comanda care atarna
+/// (un FIFO ca intrare) face testul sa cada, nu sa astepte la nesfarsit.
+/// `None` = n-a terminat la timp.
+fn ruleaza_cu_timeout(args: &[&str], dir_date: Option<&Path>, secunde: u64) -> Option<Output> {
+    let mut c = Command::new(EXE);
+    if let Some(d) = dir_date {
+        c.env("GMOTION_DIR_DATE", d);
+    }
+    let mut copil = c
+        .args(args)
+        .env("GMOTION_JURNAL", "error")
+        .env_remove("GMOTION_PAROLA")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("binarul gmotion exista");
+    let limita = std::time::Instant::now() + std::time::Duration::from_secs(secunde);
+    while std::time::Instant::now() < limita {
+        if copil.try_wait().expect("try_wait").is_some() {
+            return Some(copil.wait_with_output().expect("iesirea"));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    copil.kill().ok();
+    copil.wait().ok();
+    None
+}
+
+/// K-CLI-05 (auditul Kamikaze): un FIFO sau un dispozitiv ca fisier de
+/// intrare atarna sau umple memoria; un fisier de parola urias se citea tot.
+#[cfg(unix)]
+#[test]
+fn intrarile_care_nu_sunt_fisiere_obisnuite_se_refuza() {
+    let d = dir("k-cli-05");
+    let inst = d.join("inst.json");
+    scrie_instantaneu(&inst);
+    let i = inst.to_str().unwrap();
+    let fifo = d.join("fifo");
+    let st = Command::new("mkfifo").arg(&fifo).status().unwrap();
+    assert!(st.success());
+    let f = fifo.to_str().unwrap();
+    let cazuri: Vec<(Vec<&str>, &str)> = vec![
+        (vec!["baze", "--sursa", f], "GM-DB-007"),
+        (
+            vec!["compara-texte", "--before", f, "--after", i],
+            "GM-DB-015",
+        ),
+        (
+            vec![
+                "baze",
+                "--server",
+                "127.0.0.1",
+                "--port",
+                "1",
+                "--utilizator",
+                "sa",
+                "--parola-fisier",
+                f,
+            ],
+            "GM-CLI-002",
+        ),
+        (
+            vec![
+                "editare",
+                "--sursa",
+                i,
+                "--referinta",
+                "Referinta",
+                "--baza",
+                "Client1",
+                "--obiect",
+                "dbo.pClienti",
+                "--din-fisier",
+                f,
+            ],
+            "GM-CLI-003",
+        ),
+        (
+            vec![
+                "deploy",
+                "--sursa",
+                i,
+                "--referinta",
+                "Referinta",
+                "--plan",
+                f,
+                "--amprenta",
+                "00",
+            ],
+            "GM-CLI-003",
+        ),
+    ];
+    for (args, cod) in &cazuri {
+        let o = ruleaza_cu_timeout(args, Some(&d), 10)
+            .unwrap_or_else(|| panic!("{args:?}: atarna pe un FIFO"));
+        assert!(!o.status.success(), "{args:?}: {}", out(&o));
+        assert!(err(&o).contains(cod), "{args:?}: {}", err(&o));
+    }
+    // o parola de 8 KiB nu e o parola
+    let mare = d.join("parola.txt");
+    std::fs::write(&mare, "x".repeat(8 * 1024)).unwrap();
+    let o = ruleaza_cu_timeout(
+        &[
+            "baze",
+            "--server",
+            "127.0.0.1",
+            "--port",
+            "1",
+            "--utilizator",
+            "sa",
+            "--parola-fisier",
+            mare.to_str().unwrap(),
+        ],
+        Some(&d),
+        30,
+    )
+    .expect("nu atarna");
+    assert!(err(&o).contains("GM-CLI-002"), "{}", err(&o));
+    std::fs::remove_dir_all(&d).ok();
+}
