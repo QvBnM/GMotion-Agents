@@ -528,13 +528,39 @@ fn e_cte(j: &[Jeton], i: usize) -> Option<String> {
         .filter(|t| matches!(t.fel, FelJeton::Cuvant | FelJeton::Identificator))?;
     let mut k = i + 1;
     if e_semn(j.get(k), "(") {
-        // lista de coloane
-        while k < j.len() && !e_semn(j.get(k), ")") {
+        // lista de coloane: doar nume si virgule pana la `)`. Altceva
+        // inseamna ca nu e o lista de coloane; cautarea `)`-ului pana la
+        // capatul batch-ului era patratica pe `, nume (` neinchise (K-CORE-16)
+        k += 1;
+        while j.get(k).is_some_and(|t| {
+            matches!(t.fel, FelJeton::Cuvant | FelJeton::Identificator) || e_semn(Some(t), ",")
+        }) {
             k += 1;
+        }
+        if !e_semn(j.get(k), ")") {
+            return None;
         }
         k += 1;
     }
     (e_cuvant(j.get(k), "as") && e_semn(j.get(k + 1), "(")).then(|| t.text.to_ascii_lowercase())
+}
+
+/// Pentru fiecare jeton `(`, indicele de dupa `)`-ul lui; `j.len()` daca nu
+/// se inchide. Calculat o data pe batch: cautat de la fiecare `WITH`, era
+/// patratic pe paranteze neinchise (K-CORE-16).
+fn dupa_paranteze(j: &[Jeton]) -> Vec<usize> {
+    let mut dupa = vec![j.len(); j.len()];
+    let mut deschise: Vec<usize> = Vec::new();
+    for (k, t) in j.iter().enumerate() {
+        if e_semn(Some(t), "(") {
+            deschise.push(k);
+        } else if e_semn(Some(t), ")") {
+            if let Some(d) = deschise.pop() {
+                dupa[d] = k + 1;
+            }
+        }
+    }
+    dupa
 }
 
 /// Unde se termina instructiunea unui `WITH`, de la numele primului CTE
@@ -544,30 +570,23 @@ fn e_cte(j: &[Jeton], i: usize) -> Option<String> {
 /// doar la `;` (il cere T-SQL): ramurile lui (`THEN DELETE`) sunt tot ale
 /// lui. Fara capat, sfarsitul batch-ului. Inainte, CTE-ul traia pana la
 /// `GO` si ascundea tabelul real cu acelasi nume (K-CORE-5).
-fn sfarsit_cte(j: &[Jeton], i: usize) -> usize {
-    // sare peste o paranteza echilibrata care incepe la `k`
-    let peste = |mut k: usize| {
-        let mut adancime = 0usize;
-        while k < j.len() {
-            if e_semn(j.get(k), "(") {
-                adancime += 1;
-            } else if e_semn(j.get(k), ")") {
-                adancime = adancime.saturating_sub(1);
-                if adancime == 0 {
-                    return k + 1;
-                }
-            }
-            k += 1;
+///
+/// `dupa` e [`dupa_paranteze`] pe acelasi `j`: parantezele se sar dintr-un
+/// pas, deci fiecare `WITH` costa doar jetoanele de nivel 0 pana la capatul
+/// instructiunii lui.
+fn sfarsit_cte(j: &[Jeton], dupa: &[usize], i: usize) -> usize {
+    // sare peste paranteza care incepe la `k`, daca e una
+    let peste = |k: usize| -> usize {
+        if e_semn(j.get(k), "(") {
+            dupa.get(k).copied().unwrap_or(j.len())
+        } else {
+            k
         }
-        k
     };
     // definitiile: nume [(coloane)] AS (...) [, ...]
     let mut k = i;
     loop {
-        k += 1;
-        if e_semn(j.get(k), "(") {
-            k = peste(k);
-        }
+        k = peste(k + 1);
         if !e_cuvant(j.get(k), "as") {
             return j.len();
         }
@@ -580,27 +599,27 @@ fn sfarsit_cte(j: &[Jeton], i: usize) -> usize {
     }
     // instructiunea care le foloseste
     let merge = e_cuvant(j.get(k), "merge");
-    let mut adancime = 0usize;
-    for (p, t) in j.iter().enumerate().skip(k + 1) {
+    let mut p = k + 1;
+    while p < j.len() {
+        let t = &j[p];
         if e_semn(Some(t), "(") {
-            adancime += 1;
-        } else if e_semn(Some(t), ")") {
-            adancime = adancime.saturating_sub(1);
-        } else if adancime == 0 {
-            if e_semn(Some(t), ";") {
-                return p;
-            }
-            let incepe = e_unul(
-                Some(t),
-                &[
-                    "insert", "update", "delete", "merge", "drop", "create", "alter", "truncate",
-                    "exec", "execute", "declare", "if", "while", "begin", "end", "print", "return",
-                ],
-            ) || (e_cuvant(Some(t), "with") && !e_semn(j.get(p + 1), "("));
-            if incepe && !merge {
-                return p;
-            }
+            p = peste(p);
+            continue;
         }
+        if e_semn(Some(t), ";") {
+            return p;
+        }
+        let incepe = e_unul(
+            Some(t),
+            &[
+                "insert", "update", "delete", "merge", "drop", "create", "alter", "truncate",
+                "exec", "execute", "declare", "if", "while", "begin", "end", "print", "return",
+            ],
+        ) || (e_cuvant(Some(t), "with") && !e_semn(j.get(p + 1), "("));
+        if incepe && !merge {
+            return p;
+        }
+        p += 1;
     }
     j.len()
 }
@@ -771,6 +790,7 @@ impl Cititor<'_> {
     ) {
         let batch = &text[start..sfarsit];
         let j = jetoane(batch);
+        let paranteze = dupa_paranteze(&j);
         let linie_de = |k: usize| linie_baza + linia(nl, start + j[k].start) - 1;
         let mut i = 0usize;
         let mut conditionat = conditionat_extern;
@@ -792,7 +812,7 @@ impl Cititor<'_> {
             if let Some(nume) = e_cte(&j, i) {
                 if e_cuvant(i.checked_sub(1).and_then(|p| j.get(p)), "with") {
                     self.cte.clear();
-                    self.cte_pana = sfarsit_cte(&j, i);
+                    self.cte_pana = sfarsit_cte(&j, &paranteze, i);
                 }
                 self.cte.insert(nume);
             }
