@@ -63,7 +63,7 @@ fn instantaneu_scris_si_reluat_da_aceleasi_obiecte() {
         )],
     );
 
-    original.scrie(&cale).unwrap();
+    std::fs::write(&cale, original.in_json().unwrap()).unwrap();
 
     let mut sursa = SursaFixture::din_fisier(&cale).unwrap();
     assert_eq!(sursa.baze().unwrap(), vec!["Client1", "Referinta"]);
@@ -131,7 +131,7 @@ fn definitiile_supravietuiesc_caracterelor_dificile() {
             .map(|(n, d)| obiect("dbo", &format!("p{n}"), "P", d))
             .collect(),
     );
-    i.scrie(&cale).unwrap();
+    std::fs::write(&cale, i.in_json().unwrap()).unwrap();
 
     let mut s = SursaFixture::din_fisier(&cale).unwrap();
     let citite = s.obiecte("B").unwrap();
@@ -151,8 +151,8 @@ fn instantaneul_e_reproductibil_intre_scrieri() {
         i.baze
             .insert(baza.into(), vec![obiect("dbo", "p", "P", "SELECT 1")]);
     }
-    i.scrie(&a).unwrap();
-    i.scrie(&b).unwrap();
+    std::fs::write(&a, i.in_json().unwrap()).unwrap();
+    std::fs::write(&b, i.in_json().unwrap()).unwrap();
 
     // Ordine stabila: altfel diff-ul a doua instantanee de pe acelasi server e
     // nefolositor, si asta e exact ce vrei sa poti citi cand urmaresti un bug.
@@ -219,7 +219,7 @@ fn ultima_modificare_trece_prin_instantaneu_iar_cele_vechi_merg() {
     o.modificat = Some("2026-11-22 10:32:15".into());
     let mut i = Instantaneu::nou("SRV", "2026-11-22T10:00:00Z");
     i.baze.insert("B".into(), vec![o.clone()]);
-    i.scrie(&cale).unwrap();
+    std::fs::write(&cale, i.in_json().unwrap()).unwrap();
     let citit = Instantaneu::citeste(&cale).unwrap();
     assert_eq!(citit.baze["B"][0].modificat, o.modificat);
 

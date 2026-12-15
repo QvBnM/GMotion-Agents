@@ -248,7 +248,9 @@ pub fn instantaneu(
         }
         inst.baze.insert(baza, obiecte);
     }
-    inst.scrie(iesire).map_err(|e| e.to_string())?;
+    let text = inst.in_json().map_err(|e| e.to_string())?;
+    gmotion_platforma::cai::scrie_atomic(iesire, text.as_bytes())
+        .map_err(|e| format!("[GM-CLI-007] nu pot scrie {}: {e}", iesire.display()))?;
 
     format.progres(&format!(
         "Scris {} ({} baze, {total} obiecte).\n\
@@ -1460,7 +1462,7 @@ pub fn plan(
     decizii_cazute(&p, &r.comparare.randuri, &revizuire, &editari, false)?;
     let cale = iesire.unwrap_or_else(|| PathBuf::from(format!("plan_{}.json", acum_compact())));
     let text = serde_json::to_string_pretty(&p).map_err(|e| e.to_string())?;
-    std::fs::write(&cale, text)
+    gmotion_platforma::cai::scrie_atomic(&cale, text.as_bytes())
         .map_err(|e| format!("[GM-CLI-007] nu pot scrie {}: {e}", cale.display()))?;
     format.progres(&format!(
         "Scris {} ({} pasi{}).\n\

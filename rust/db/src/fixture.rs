@@ -62,33 +62,15 @@ impl Instantaneu {
         }
     }
 
-    /// Scrie instantaneul, formatat ca sa fie citibil si diff-abil de om.
-    pub fn scrie(&self, cale: impl AsRef<Path>) -> Rezultat<()> {
-        let cale = cale.as_ref();
-        let text = serde_json::to_string_pretty(self).map_err(|e| Eroare::ScriereInstantaneu {
-            cale: cale.display().to_string(),
+    /// Instantaneul ca JSON formatat, citibil si diff-abil de om. Se scrie pe
+    /// disc cu `gmotion_platforma::cai::scrie_atomic`, singurul loc care
+    /// scrie fisierele GMotion: un temporar si `rename` facute aici inlocuiau
+    /// orice tinta, linkuri si fisiere speciale incluse (K-CLI-03).
+    pub fn in_json(&self) -> Rezultat<String> {
+        serde_json::to_string_pretty(self).map_err(|e| Eroare::ScriereInstantaneu {
+            cale: String::new(),
             detaliu: e.to_string(),
-        })?;
-        // Intai intr-un fisier temporar, apoi redenumit: o cadere la jumatatea
-        // scrierii nu lasa un instantaneu trunchiat in locul celui vechi.
-        let temporar = cale.with_extension("tmp-gmotion");
-        let eroare = |e: std::io::Error| Eroare::ScriereInstantaneu {
-            cale: cale.display().to_string(),
-            detaliu: e.to_string(),
-        };
-        std::fs::write(&temporar, text).map_err(eroare)?;
-        std::fs::rename(&temporar, cale).map_err(|e| {
-            let _ = std::fs::remove_file(&temporar);
-            eroare(e)
-        })?;
-        tracing::info!(
-            target: "gmotion::db",
-            cale = %cale.display(),
-            baze = self.baze.len(),
-            obiecte = self.baze.values().map(Vec::len).sum::<usize>(),
-            "instantaneu scris"
-        );
-        Ok(())
+        })
     }
 
     pub fn citeste(cale: impl AsRef<Path>) -> Rezultat<Self> {
@@ -527,18 +509,6 @@ mod teste {
             let e = Instantaneu::citeste(&cale).unwrap_err();
             assert_eq!(e.cod(), "GM-DB-007", "{eticheta}: {e}");
         }
-        std::fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn scrierea_nu_lasa_fisiere_temporare() {
-        let dir = std::env::temp_dir().join(format!("gmotion-test-atomic-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let cale = dir.join("i.json");
-        Instantaneu::nou("S", "t").scrie(&cale).unwrap();
-        Instantaneu::nou("S", "t2").scrie(&cale).unwrap();
-        assert_eq!(Instantaneu::citeste(&cale).unwrap().creat, "t2");
-        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         std::fs::remove_dir_all(&dir).ok();
     }
 }

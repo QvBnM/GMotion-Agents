@@ -369,6 +369,35 @@ fn instantaneu_scris_de_cli_se_poate_relua() {
     std::fs::remove_dir_all(&d).ok();
 }
 
+/// K-CLI-03 (auditul Kamikaze): `instantaneu -o` pe un link simbolic il
+/// inlocuia cu un fisier; un temporar cu nume fix pus ca link era urmat,
+/// deci se scria in fisierul altcuiva.
+#[cfg(unix)]
+#[test]
+fn instantaneu_nu_inlocuieste_un_link_si_nu_scrie_prin_temporar() {
+    let d = dir("k-cli-03");
+    let inst = d.join("inst.json");
+    scrie_instantaneu(&inst);
+    let victima = d.join("victima.txt");
+    std::fs::write(&victima, "neatins").unwrap();
+    let link = d.join("link.json");
+    std::os::unix::fs::symlink(&victima, &link).unwrap();
+    let i = inst.to_str().unwrap();
+    let o = ruleaza(&["instantaneu", "--sursa", i, "-o", link.to_str().unwrap()]);
+    assert!(!o.status.success(), "{}", out(&o));
+    assert!(err(&o).contains("GM-CLI-007"), "{}", err(&o));
+    assert!(std::fs::symlink_metadata(&link)
+        .unwrap()
+        .file_type()
+        .is_symlink());
+    let iesire = d.join("out.json");
+    std::os::unix::fs::symlink(&victima, d.join("out.tmp-gmotion")).unwrap();
+    let o = ruleaza(&["instantaneu", "--sursa", i, "-o", iesire.to_str().unwrap()]);
+    assert!(o.status.success(), "{}", err(&o));
+    assert_eq!(std::fs::read_to_string(&victima).unwrap(), "neatins");
+    std::fs::remove_dir_all(&d).ok();
+}
+
 #[test]
 fn esecurile_dau_cod_nenul_si_scriu_pe_erori() {
     let d = dir("esecuri");

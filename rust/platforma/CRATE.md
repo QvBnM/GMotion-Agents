@@ -1,6 +1,6 @@
 # gmotion-platforma
 
-<!-- api-hash: 98b1dd855760e5e7 -->
+<!-- api-hash: bd3c1e4097602489 -->
 
 ## Rol
 
@@ -23,7 +23,7 @@ unei unelte sta in crate-ul uneltei.
 
 | Zona | Ce ofera |
 |---|---|
-| `cai` | `director_date`, `director_sesiuni(modul)`, `cale_configurare`, `director_jurnale` |
+| `cai` | `director_date`, `director_sesiuni(modul)`, `cale_configurare`, `director_jurnale`; `scrie_atomic` (singurul loc care scrie fisierele GMotion: temporar exclusiv, refuz pe link sau fisier special, K-CLI-03) |
 | `retea` | `port_deschis(gazda, port, timeout) -> bool`: o conexiune TCP pe oricare adresa a gazdei; numele care nu se rezolva e `GM-PLAT-016`, nu „inchis" (etapa 38) |
 | `protejare` | `protejeaza`, `deprotejeaza`, `e_criptat` |
 | `sesiune` | `Sesiune` (`adauga_baze` — bazele comparate se adauga, nu se inlocuiesc), `Sesiuni::pentru_modul(m)` (si `in_director(m, dir)`, pentru teste fara variabile de mediu) cu `salveaza`, `incarca(server, referinta)`, `sterge(server, referinta)`, `redenumeste(server, referinta, nume)` (numele dat de om nu intra in cheie: redenumirea nu muta sesiunea si nu pierde progresul), `pune_deoparte(server, referinta)` (o sesiune ilizibila se muta in `.corupt-<marcaj>.dat.bak`, nu se scrie peste ea, F-A15), `lista`; `slug`, `slug_sesiune(server, referinta)`, `server_normalizat` (`SRV`, `srv`, `SRV,1433` = acelasi server; o sesiune sub forma exacta veche se muta singura) |
