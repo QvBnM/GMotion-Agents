@@ -523,6 +523,10 @@ impl SursaObiecte for SursaSqlServer {
         cod: &str,
         setari: Option<Setari>,
     ) -> Rezultat<VerificareServer> {
+        // inainte de orice conexiune: codul nu pleaca daca isi schimba modul
+        if let Some(comanda) = schimba_modul_fara_efecte(cod) {
+            return Err(Eroare::VerificareCuModSchimbat { comanda });
+        }
         self.conexiune = None;
         self.conectare(baza)?;
         let rez = self.verifica_pe_conexiune(baza, cod, setari);
@@ -774,6 +778,44 @@ fn evenimente_din_randuri(randuri: &[Row], baza: &str) -> Rezultat<Vec<Eveniment
     out.sort();
     out.dedup();
     Ok(out)
+}
+
+/// `SET NOEXEC` / `PARSEONLY` / `FMTONLY` in codul de verificat (doar in cod,
+/// nu in comentarii sau siruri, dupa `gmotion_core::lexer`), ca text:
+/// trimis dupa `SET NOEXEC ON`, ar reactiva executia (K-PLATFORMA-19). Si in
+/// lista (`SET NOCOUNT, NOEXEC OFF`).
+fn schimba_modul_fara_efecte(cod: &str) -> Option<String> {
+    use gmotion_core::lexer::{segmente, Fel};
+    let mut cuvinte: Vec<String> = Vec::new();
+    for s in segmente(cod) {
+        if s.fel == Fel::Cod {
+            cuvinte.extend(
+                cod[s.start..s.sfarsit]
+                    .split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '@'))
+                    .filter(|w| !w.is_empty())
+                    .map(str::to_ascii_lowercase),
+            );
+        } else if !matches!(s.fel, Fel::ComentariuLinie | Fel::ComentariuBloc) {
+            // un sir sau un nume intrerupe lista unui `SET`
+            cuvinte.push(String::new());
+        }
+    }
+    for (i, w) in cuvinte.iter().enumerate() {
+        // `SET @x = ...` e atribuire, nu optiune
+        if w != "set" || cuvinte.get(i + 1).is_some_and(|o| o.starts_with('@')) {
+            continue;
+        }
+        for o in cuvinte[i + 1..]
+            .iter()
+            .take(10)
+            .take_while(|o| !matches!(o.as_str(), "on" | "off" | ""))
+        {
+            if matches!(o.as_str(), "noexec" | "parseonly" | "fmtonly") {
+                return Some(format!("SET {}", o.to_ascii_uppercase()));
+            }
+        }
+    }
+    None
 }
 
 /// Randurile interogarii de obiecte, ca `Obiect`.
@@ -1368,6 +1410,32 @@ mod teste {
         // coloana noua e ultima: indicii celor vechi raman
         let selectul = &q[..q.find(" FROM sys.objects").unwrap()];
         assert!(selectul.trim_end().ends_with("AS bit)"), "{selectul}");
+    }
+
+    /// K-PLATFORMA-19: codul trimis la „Verifica pe server" ruleaza dupa
+    /// `SET NOEXEC ON`; un `SET NOEXEC OFF` (sau `PARSEONLY` / `FMTONLY`) in
+    /// el reactiva executia la jumatatea batch-ului. Se refuza inainte de
+    /// trimitere; in comentarii si siruri nu conteaza.
+    #[test]
+    fn codul_care_schimba_modul_fara_efecte_nu_se_trimite() {
+        for cod in [
+            "SET NOEXEC OFF; CREATE TABLE dbo.gmotion_proba (x INT);",
+            "CREATE PROC p AS\nset parseonly off\nDROP TABLE t",
+            "SET NOCOUNT, NOEXEC OFF",
+            "SET FMTONLY OFF",
+            "SET /* x */ NOEXEC OFF",
+        ] {
+            assert!(schimba_modul_fara_efecte(cod).is_some(), "{cod:?}");
+        }
+        for cod in [
+            "CREATE PROC p AS SET NOCOUNT ON; SELECT 1",
+            "-- SET NOEXEC OFF\nSELECT 1",
+            "SELECT 'SET NOEXEC OFF'",
+            "SELECT noexec FROM t",
+            "SET @x = 1 SELECT noexec FROM t",
+        ] {
+            assert!(schimba_modul_fara_efecte(cod).is_none(), "{cod:?}");
+        }
     }
 
     #[test]

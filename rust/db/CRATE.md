@@ -1,6 +1,6 @@
 # gmotion-db
 
-<!-- api-hash: 33a61e0a7d57a2b6 -->
+<!-- api-hash: 3890079df6b95fe4 -->
 
 ## Rol
 
@@ -38,11 +38,11 @@ se testeaza fara SQL Server.
 | `obiecte_multe(baze, progres)` | bucla cu raportare de progres; prima eroare opreste citirea |
 | `stare_upgrade(baza) -> StareUpgrade` | colatia serverului si a bazei, extended property `LicensingServer` (`class = 0`), triggerele DML cu activ / dezactivat si evenimentele `First` / `Last` (`TriggerDml`, `EvenimentTrigger`). Implicit `GM-DB-017`; instantaneul o are in campul optional `stari_upgrade` |
 | `evenimente_ddl(baza) -> Vec<EvenimentDdl>` | perechile distincte obiect / program din `dbo.InstallationDataDDLEvents` (tabela de audit CharismaERP); tabela sau o coloana lipsa = lista goala, nu eroare. Implicit gol; instantaneul le are in campul optional `evenimente` (etapa 37) |
-| `verifica_cod(baza, cod, setari) -> VerificareServer` | trimite codul **fara efecte**: `SET PARSEONLY ON` (sintaxa), apoi `SET NOEXEC ON` (compilarea), cu `ANSI_NULLS` / `QUOTED_IDENTIFIER` ale obiectului; inainte de cod, un `SELECT 1` trebuie sa nu intoarca nimic, altfel codul nu se trimite (`GM-DB-013`); conexiune proaspata, aruncata dupa. Implicit (instantaneu): `GM-DB-012`. `MesajServer` = numarul, mesajul si linia erorii (etapa 26) |
+| `verifica_cod(baza, cod, setari) -> VerificareServer` | trimite codul **fara efecte**: `SET PARSEONLY ON` (sintaxa), apoi `SET NOEXEC ON` (compilarea), cu `ANSI_NULLS` / `QUOTED_IDENTIFIER` ale obiectului; inainte de cod, un `SELECT 1` trebuie sa nu intoarca nimic, altfel codul nu se trimite (`GM-DB-013`); cu `SET NOEXEC` / `PARSEONLY` / `FMTONLY` in cod, deloc (`GM-DB-018`); conexiune proaspata, aruncata dupa. Implicit (instantaneu): `GM-DB-012`. `MesajServer` = numarul, mesajul si linia erorii (etapa 26) |
 
 ### Tipuri
 
-`EvenimentDdl` (`obiect`, `program`; etapa 37), `StareUpgrade` / `TriggerDml` / `EvenimentTrigger` (etapa 38), `Obiect` (`schema`, `nume`, `tip`, `definitie`, `modificat` = `sys.objects.modify_date` si `creat` = `sys.objects.create_date` (etapa 27), ca `AAAA-LL-ZZ HH:MM:SS`, optionale in instantaneu, `semnat` = are `ADD SIGNATURE` (`sys.crypt_properties`, K-DEPLOY-13; `false` in instantaneele vechi), plus `id()` = `schema.nume`),
+`EvenimentDdl` (`obiect`, `program`; etapa 37), `StareUpgrade` / `TriggerDml` / `EvenimentTrigger` (etapa 38), `Obiect` (`schema`, `nume`, `tip`, `definitie`, `modificat` = `sys.objects.modify_date` si `creat` = `sys.objects.create_date` (etapa 27), ca `AAAA-LL-ZZ HH:MM:SS`, optionale in instantaneu, `semnat` (`ADD SIGNATURE`), plus `id()` = `schema.nume`),
 `Tinta` (server + port optional), `Autentificare` (`Sql` sau `Integrata`),
 `Instanta` (cu `implicita` si `cluster`, din `IsClustered`), `InfoServer`.
 
