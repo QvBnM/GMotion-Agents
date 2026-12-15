@@ -151,3 +151,21 @@ fn instructiunea_neterminata_nu_e_patratica() {
         assert!(s.blocuri.len() > 100, "{prefix}: {}", s.blocuri.len());
     }
 }
+
+/// K-CORE-11: `structura::verifica` numara liniile fiecarei probleme de la
+/// inceputul textului: patratic in numarul de probleme (100 KB de paranteze
+/// neinchise: 33 s). Functia nu numara pasi, deci garda e pe timp, cu o
+/// marja de peste 100 de ori fata de forma liniara (sub 0,1 s aici).
+#[test]
+fn structura_nu_e_patratica_in_probleme() {
+    let text = "(\n".repeat(50_000);
+    let start = std::time::Instant::now();
+    let p = gmotion_core::structura::verifica(&text);
+    let durata = start.elapsed();
+    assert_eq!(p.len(), 50_000);
+    assert_eq!(p.last().map(|x| x.linie), Some(50_000));
+    assert!(
+        durata < std::time::Duration::from_secs(5),
+        "structura::verifica pe 50.000 de probleme: {durata:?}"
+    );
+}

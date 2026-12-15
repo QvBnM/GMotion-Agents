@@ -97,7 +97,10 @@ impl core::fmt::Display for Problema {
 /// Fara fals pozitiv pe obiectele reale din
 /// `referinta/instantanee/testsimilitudine.json`: pazit de `tests/structura.rs`.
 pub fn verifica(text: &str) -> Vec<Problema> {
-    let linie_la = |poz: usize| text[..poz.min(text.len())].matches('\n').count() + 1;
+    // indexul capetelor de linie, cautat binar: numarate de la inceput la
+    // fiecare problema, 50.000 de probleme costau zeci de secunde (K-CORE-11)
+    let capete = crate::script::randuri_noi(text);
+    let linie_la = |poz: usize| crate::script::linia(&capete, poz.min(text.len()));
     let mut probleme = Vec::new();
 
     // cuvintele si parantezele din cod, cu pozitia lor; ce e in siruri si

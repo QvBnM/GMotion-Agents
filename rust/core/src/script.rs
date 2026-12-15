@@ -309,7 +309,8 @@ fn e_temporar(nume: &str) -> bool {
 }
 
 /// Pozitiile caracterelor `\n` din text, in ordine: indexul pentru [`linia`].
-fn randuri_noi(text: &str) -> Vec<usize> {
+/// Il folosesc si `structura` (K-CORE-11).
+pub(crate) fn randuri_noi(text: &str) -> Vec<usize> {
     text.bytes()
         .enumerate()
         .filter(|&(_, b)| b == b'\n')
@@ -470,7 +471,7 @@ fn fara_sqlcmd(text: &str) -> String {
 /// Inainte se numarau `\n`-urile de la inceputul textului la fiecare jeton:
 /// patratic, minute intregi pe un script de 50.000 de `INSERT` (stres,
 /// 2026-12-06).
-fn linia(randuri_noi: &[usize], poz: usize) -> usize {
+pub(crate) fn linia(randuri_noi: &[usize], poz: usize) -> usize {
     randuri_noi.partition_point(|&p| p < poz) + 1
 }
 
