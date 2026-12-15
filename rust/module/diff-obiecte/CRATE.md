@@ -1,6 +1,6 @@
 # gmotion-modul-diff-obiecte
 
-<!-- api-hash: 2ad9b0241d9035e8 -->
+<!-- api-hash: dcd7c34a9d8cc1e4 -->
 
 ## Rol
 
@@ -98,6 +98,8 @@ Numerele sunt citate din cod si teste; nu se renumeroteaza.
    egal cu afisarea tintei **se pastreaza** (decizia „pastreaza tinta"; doar
    `reset` o sterge), dar nu intra in script (`de_deployat_cu_tinte`). Un bloc se scrie doar prin
    `gmotion_core::aplica_blocuri`, cu acelasi `uneste_cursor` ca editorul.
+   `aplica_blocuri_la` nu pune nimic (`None`) cand blocul n-are ce aduce din
+   sursa: decizia „pastreaza tinta" n-o ia o aplicare (K-CLI-01).
 8e. **Un obiect e ori revizuit, ori omis.**
 
 **Iesiri si sesiune**

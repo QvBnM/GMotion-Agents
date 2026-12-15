@@ -1260,10 +1260,16 @@ impl Aplicatie {
                 let uneste = self.uneste_cursorul;
                 let altundeva = loc.is_some();
                 let schimbat = self.schimba_textul(|e, r, a, b| {
+                    // `aplica_blocuri_la` nu pune nimic cand blocul n-are ce
+                    // aduce din sursa; `schimba_textul` vede asta (K-CLI-01)
                     match loc {
-                        None => e.aplica_blocuri(r, a, b, uneste, &[bloc]),
-                        Some(l) => e.aplica_blocuri_la(r, a, b, uneste, &[bloc], l),
-                    };
+                        None => {
+                            e.aplica_blocuri(r, a, b, uneste, &[bloc]);
+                        }
+                        Some(l) => {
+                            e.aplica_blocuri_la(r, a, b, uneste, &[bloc], l);
+                        }
+                    }
                 });
                 // lasat in alt loc decat cel sugerat: editorul spune asta si
                 // cum se revine (Mihai, 2026-11-25: „daca pun un bloc unde nu

@@ -2181,6 +2181,95 @@ fn aplica_gol_e_eroare() {
     }
 }
 
+/// Instantaneu pentru K-CLI-01 / K-CLI-02 (auditul Kamikaze 2026-12-14):
+/// in `dbo.p`, diferenta 1 e modificata (`SELECT 2` / `SELECT 3`), diferenta
+/// 2 exista doar in Modificata (`DELETE`); `dbo.q` difera si el, ca deploy-ul
+/// sa aiba ce scrie si cand `dbo.p` lipseste.
+fn scrie_instantaneu_editare(cale: &Path) {
+    let json = r#"{"versiune":1,"server":"S","creat":"","nota":"","baze":{
+      "R":[{"schema":"dbo","nume":"p","tip":"P","definitie":"CREATE PROCEDURE dbo.p AS\nBEGIN\n  SELECT 1;\n  SELECT 2;\nEND"},
+           {"schema":"dbo","nume":"q","tip":"P","definitie":"CREATE PROCEDURE dbo.q AS\nSELECT 10"}],
+      "C":[{"schema":"dbo","nume":"p","tip":"P","definitie":"CREATE PROCEDURE dbo.p AS\nBEGIN\n  SELECT 1;\n  SELECT 3;\n  DELETE FROM t WHERE x = 1;\nEND"},
+           {"schema":"dbo","nume":"q","tip":"P","definitie":"CREATE PROCEDURE dbo.q AS\nSELECT 11"}]}}"#;
+    std::fs::write(cale, json).unwrap();
+}
+
+/// K-CLI-01: `--aplica N --la L` pe o diferenta care exista doar in
+/// Modificata n-are nimic de adus din martor. Inainte salva textul Modificatei
+/// ca text final, cu iesire 0, iar `deploy` scotea apoi obiectul din script
+/// fara niciun semn.
+#[test]
+fn aplica_la_pe_o_diferenta_doar_in_modificata_e_eroare() {
+    let d = dir("aplica-la-adaugat");
+    let inst = d.join("inst.json");
+    scrie_instantaneu_editare(&inst);
+    let date = d.join("date");
+    let i = inst.to_str().unwrap();
+    let ed = |extra: &[&str]| {
+        let mut a = vec![
+            "editare",
+            "--sursa",
+            i,
+            "--referinta",
+            "R",
+            "--baza",
+            "C",
+            "--obiect",
+            "dbo.p",
+        ];
+        a.extend_from_slice(extra);
+        ruleaza_in(&a, Some(&date))
+    };
+    for la in ["2", "5"] {
+        let o = ed(&["--aplica", "2", "--la", la]);
+        assert!(!o.status.success(), "--la {la}: {}", err(&o));
+        assert!(err(&o).contains("GM-CLI-001"), "--la {la}: {}", err(&o));
+    }
+    // nimic salvat: textul final nu exista
+    let mut a = vec!["--json"];
+    let o = {
+        a.extend([
+            "editare",
+            "--sursa",
+            i,
+            "--referinta",
+            "R",
+            "--baza",
+            "C",
+            "--obiect",
+            "dbo.p",
+        ]);
+        ruleaza_in(&a, Some(&date))
+    };
+    let v: serde_json::Value = serde_json::from_str(&out(&o)).unwrap();
+    assert_eq!(v["editat"], false, "{v}");
+
+    // deploy-ul il scrie pe dbo.p cu codul din martor
+    let iesire = d.join("out");
+    let o = ruleaza_in(
+        &[
+            "deploy",
+            "--sursa",
+            i,
+            "--referinta",
+            "R",
+            "-d",
+            iesire.to_str().unwrap(),
+        ],
+        Some(&date),
+    );
+    assert!(o.status.success(), "{}", err(&o));
+    let sql = std::fs::read_to_string(iesire.join("C.sql")).unwrap();
+    assert!(sql.contains("dbo.p"), "dbo.p lipseste din deploy:\n{sql}");
+    assert!(sql.contains("SELECT 2;"), "{sql}");
+
+    // fara `--la`, aceeasi diferenta sterge `DELETE` (neschimbat)
+    let o = ed(&["--aplica", "2", "--arata-final"]);
+    assert!(o.status.success(), "{}", err(&o));
+    assert!(!out(&o).contains("DELETE"), "{}", out(&o));
+    std::fs::remove_dir_all(&d).ok();
+}
+
 /// Auditul 2026-11-23: argumentele de server cu `--sursa` sunt eroare, nu
 /// ignorate; un text final in UTF-16 (PowerShell) se citeste; `--goleste
 /// --json` spune ce a facut; un instantaneu facut din alt instantaneu tine

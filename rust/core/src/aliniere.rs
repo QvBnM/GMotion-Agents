@@ -619,13 +619,19 @@ fn linii_dreapta_bloc(a: &Aliniere, b: usize) -> Option<(usize, usize)> {
 /// Ca [`aplica_blocuri`], dar blocurile merg unde le-a lasat omul (`loc`),
 /// nu unde spune plasarea: tragerea pe alt loc decat cel sugerat. Liniile
 /// blocurilor vin din stanga, in ordine, ca linii originale.
+///
+/// `None` cand niciun bloc din `blocuri` n-are ce aduce din stanga (blocuri
+/// care exista doar in dreapta, sau niciun bloc): nu s-a aplicat nimic, iar
+/// apelantul trebuie sa stie asta. Un `text_dreapta` intors ca rezultat era
+/// salvat drept text final, si deploy-ul scotea apoi obiectul din script
+/// fara niciun semn (K-CLI-01 din `cercetare/audit-kamikaze-2026-12-14`).
 pub fn aplica_blocuri_la(
     text_stanga: &str,
     text_dreapta: &str,
     uneste_cursor: bool,
     blocuri: &[usize],
     loc: Loc,
-) -> String {
+) -> Option<String> {
     let a = aliniaza_cu(text_stanga, text_dreapta, uneste_cursor);
     let original_st = linii_originale(text_stanga);
     let original_dr = linii_originale(text_dreapta);
@@ -639,7 +645,7 @@ pub fn aplica_blocuri_la(
     ordonate.sort_unstable();
     ordonate.dedup();
     if ordonate.is_empty() {
-        return text_dreapta.to_string();
+        return None;
     }
     let aduse: Vec<&str> = ordonate
         .iter()
@@ -668,7 +674,7 @@ pub fn aplica_blocuri_la(
     if text_dreapta.ends_with('\n') && !rez.ends_with('\n') {
         rez.push('\n');
     }
-    rez
+    Some(rez)
 }
 
 /// Textul din dreapta, cu blocurile pentru care `aplica` spune `true` luate
@@ -907,7 +913,7 @@ mod teste {
             .expect("blocul PRINT");
         // pe linia goala (index 2): se insereaza inaintea ei
         assert_eq!(loc_la_linie(&a, 2), Loc::Insereaza(2));
-        let rez = aplica_blocuri_la(st, dr, false, &[nou], Loc::Insereaza(2));
+        let rez = aplica_blocuri_la(st, dr, false, &[nou], Loc::Insereaza(2)).unwrap();
         assert_eq!(
             rez,
             "CREATE PROC dbo.p AS\nSELECT 1;\nPRINT 'nou';\n\nSELECT 2;"
@@ -915,13 +921,16 @@ mod teste {
         // pe SELECT 2 (index 3): il inlocuieste
         let loc = loc_la_linie(&a, 3);
         assert!(matches!(loc, Loc::Inlocuieste(_)), "{loc:?}");
-        let rez = aplica_blocuri_la(st, dr, false, &[nou], loc);
+        let rez = aplica_blocuri_la(st, dr, false, &[nou], loc).unwrap();
         assert_eq!(rez, "CREATE PROC dbo.p AS\nSELECT 1;\n\nPRINT 'nou';");
         // la sfarsit
-        let rez = aplica_blocuri_la(st, dr, false, &[nou], Loc::Insereaza(99));
+        let rez = aplica_blocuri_la(st, dr, false, &[nou], Loc::Insereaza(99)).unwrap();
         assert!(rez.ends_with("SELECT 2;\nPRINT 'nou';"), "{rez}");
-        // fara blocuri: dreapta neatinsa
-        assert_eq!(aplica_blocuri_la(st, dr, false, &[], Loc::Insereaza(1)), dr);
+        // fara blocuri: nimic aplicat, si se spune
+        assert_eq!(
+            aplica_blocuri_la(st, dr, false, &[], Loc::Insereaza(1)),
+            None
+        );
     }
 
     #[test]
@@ -929,7 +938,10 @@ mod teste {
         let st = "CREATE PROC p AS\nSELECT 1\n";
         let dr = "CREATE PROC p AS\nSELECT 2\n";
         assert_eq!(aplica_blocuri(st, dr, false, &[]), dr);
-        assert_eq!(aplica_blocuri_la(st, dr, false, &[], Loc::Insereaza(0)), dr);
+        assert_eq!(
+            aplica_blocuri_la(st, dr, false, &[], Loc::Insereaza(0)),
+            None
+        );
     }
 
     /// A3 din `cercetare/audit-qa-2026-11-22.md`: un `\r\n` dintr-un sir
@@ -944,12 +956,14 @@ mod teste {
         let rez = aplica_blocuri(&st, &dr, false, &a.diferente());
         assert_eq!(rez, st);
         let ultim = a.diff.len() - 1;
-        let rez = aplica_blocuri_la(&st, &dr, false, &[ultim], Loc::Insereaza(0));
+        let rez = aplica_blocuri_la(&st, &dr, false, &[ultim], Loc::Insereaza(0)).unwrap();
         assert!(rez.contains("'a\r\nb'"), "{rez:?}");
     }
 
     /// A2 din `cercetare/audit-qa-2026-11-22.md`: un bloc care exista doar in
-    /// dreapta, tras peste alt bloc, nu-l sterge.
+    /// dreapta, tras peste alt bloc, nu-l sterge. K-CLI-01 (auditul Kamikaze
+    /// 2026-12-14): si spune ca n-a aplicat nimic, in loc sa intoarca dreapta
+    /// ca rezultat, pe care `cli` o salva drept text final.
     #[test]
     fn un_bloc_doar_in_dreapta_tras_peste_altul_nu_sterge_nimic() {
         let st = "CREATE PROC dbo.p AS\nSELECT 1;\nSELECT 2;\nSELECT 3;";
@@ -960,7 +974,12 @@ mod teste {
             .expect("DELETE doar in dreapta");
         let loc = loc_la_linie(&a, 4);
         assert!(matches!(loc, Loc::Inlocuieste(_)), "{loc:?}");
-        assert_eq!(aplica_blocuri_la(st, dr, false, &[doar_dreapta], loc), dr);
+        assert_eq!(aplica_blocuri_la(st, dr, false, &[doar_dreapta], loc), None);
+        let pe_gol = Loc::Insereaza(0);
+        assert_eq!(
+            aplica_blocuri_la(st, dr, false, &[doar_dreapta], pe_gol),
+            None
+        );
     }
 
     #[test]
