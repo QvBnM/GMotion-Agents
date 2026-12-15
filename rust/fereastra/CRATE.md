@@ -31,7 +31,7 @@ metodele unei componente Slint, `din(&aplicatie)`, `new()` si `ECRAN`.
 | Element | Ce face |
 |---|---|
 | `Aplicatie`, `AreAplicatie` | shell-ul: ecranele, bara laterala (`ZonaUi`), bara de titlu (`BaraTitlu`), monitorul de cadre (`Cadre`), tema si limba |
-| `FereastraConectare`, `incarca_conectare` | conectarea: doua carduri (Before, After), bazele, recentele |
+| `FereastraConectare`, `incarca_conectare`, `pune_etape` | conectarea: doua carduri (Before, After), bazele, recentele; etapele compararii in panoul de progres |
 | `FereastraLista`, `incarca_lista`, `AntetLista` | lista: file de stare, cautare, filtre, coloane care pleaca la latime mica |
 | `EditorDiferente`, `incarca_editor`, `AntetEditor` | editorul cu doua panouri, coloana / arborele, taburile |
 | `FereastraDeploy`, `incarca_deploy`, `umple_deploy` | planul de deploy: pasii, scriptul si revenirea pasului ales |
@@ -39,11 +39,13 @@ metodele unei componente Slint, `din(&aplicatie)`, `new()` si `ECRAN`.
 | `FereastraCurand`, `FereastraIntrare` | zona care nu exista inca; intrarea (intro-ul D) |
 | `incarca_detalii`, `PanouDetalii` | panoul de detalii din lista |
 | `incarca_previzualizare`, `goleste_previzualizarea`, `randuri_doar_diferente` | previzualizarea obiectului selectat |
+| `previzualizare_ui`, `loc_ui`, `loc_din_ui` | previzualizarea la hover din editor; locul unui bloc tras, dus si adus din Slint (`core::Loc`) |
+| `StareEditare` | ce faci cu obiectul deschis (textul final, ghidat), separat de `AntetEditor` |
 | `incarca_harta`, `rand_din_harta`, `leaga_harta` | harta in fereastra; calculul e in `harta` |
 | `incarca_coloana_lista`, `taburi_ui`, `incarca_taburi`, `TabUi` | coloana din editor, taburile |
 | `incarca_editarea`, `leaga_editarea`, `linii_editare_ui` | editarea de mana, cu sintaxa cat scrii |
 | `incarca_kit`, `KitAfisat`, `incarca_banda_script` | Kit SQL: cardul After si banda de deasupra listei |
-| `incarca_jurnal`, `linie_jurnal`, `linie_jurnal_vizibila`, `text_jurnal`, `LINII_JURNAL` | panoul de jurnal din bara |
+| `incarca_jurnal`, `linie_jurnal`, `linie_jurnal_vizibila`, `text_jurnal`, `LinieJurnal`, `LINII_JURNAL` | panoul de jurnal din bara |
 | `Sfat`, `BaraDerulare`, `Rotitor`, `EticRol`, `Antet`, `Zona`, `Interior`, `Sapat`, `CampText` (in `comune.slint`) | componentele comune |
 | globalul `Actualizare`, `PanouActualizare`, `StareActualizare`, `text_actualizare` | actualizarea: butonul din bara, panoul de instalare |
 

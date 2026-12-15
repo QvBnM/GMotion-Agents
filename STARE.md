@@ -6,8 +6,7 @@
 >
 > Ordinea de pornire e in `CLAUDE.md`, sectiunea 0.
 
-**Actualizat:** 2026-12-15 · etapa 49 ACTIVA (`etape/49-resize-fluid.md`), sacadarea la resize; etapa 48 AMANATA (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · branch `claude/kamikaze-mare-deploy` (PR spre `main`)
-(etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
+**Actualizat:** 2026-12-15 · etapa 49 ACTIVA (`etape/49-resize-fluid.md`), sacadarea la resize; etapa 48 AMANATA (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
 **Poarta:** verde, 1060 teste, wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
 
 > **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`
@@ -146,6 +145,12 @@ au primit raspuns pe 2026-11-19: vezi `JURNAL.md`.
 ## Capcane active
 
 Lucruri care te-ar face sa gresesti chiar acum, daca nu le stii:
+
+- **Doua sesiuni pe aceeasi gasire (2026-12-15).** api-hash si K-CLI-02 au
+  fost reparate de doua ori in paralel (PR #5 unit, PR #6 inchis). Inainte
+  de o gasire din audit: `unelte/ultima-versiune.sh` si PR-urile deschise
+  (`gh api repos/QvBnM/GMotion-Agents/pulls`), si intreaba daca alta
+  sesiune o are.
 
 - **Tintele wasm32 / windows-msvc** lipsesc dintr-un container nou:
   `rustup target add wasm32-unknown-unknown x86_64-pc-windows-msvc`, altfel

@@ -36,8 +36,9 @@ contractul.
 | `Aplicatie::{panou_detalii, impact_obiect, dependente_obiect, nota_obiect}`, `PanouDetalii` | panoul de detalii din lista |
 | `Aplicatie::{taburi, arbore, cu_taburi, mesaj_tab}`, `MesajTab`, `StareColoana`, `taburi_in_sesiune`, `taburi_din_sesiune` | taburile, arborele si coloana din editor |
 | `Aplicatie::{lucrari_detalii, pune_detalii, pune_detalii_multe}`, `LucruDetalii` | detaliile calculate pe alt fir, dupa cheie |
-| `Aplicatie::{cu_vederea, cu_vederea_implicita, cu_ecranul, preia_starea, deschide_cheia, revizuire_de_salvat}` | recomparare, unirea cu sesiunea, deschiderea unui obiect |
-| `Aplicatie::{plan, decizii_cazute, marcheaza_deployate, id_comparare, amprenta_texte_finale, refuzat_in_plan, randuri_vizibile, exporta_csv}` | planul de deploy si exportul |
+| `Aplicatie::{cu_vederea, cu_vederea_implicita, cu_ecranul, cu_restrangerea, preia_starea, deschide_cheia, revizuire_de_salvat}` | recomparare, unirea cu sesiunea, deschiderea unui obiect |
+| `Aplicatie::{plan, decizii_cazute, marcheaza_deployate, id_comparare, amprenta_texte_finale, refuzat_in_plan, randuri_vizibile, exporta_csv, tinte}` | planul de deploy si exportul |
+| `Aplicatie::{fara_deploy, deploy_oprit}` | After e un script (Kit SQL): deploy-ul nu se deschide |
 
 **Binarul (`stare`, `deploy`, `pornire`, `offline`).**
 
