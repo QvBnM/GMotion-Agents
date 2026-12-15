@@ -1,6 +1,6 @@
 # gmotion-modul-diff-obiecte
 
-<!-- api-hash: 84b0560b104bf748 -->
+<!-- api-hash: d7a0bed139d65c09 -->
 
 ## Rol
 
@@ -121,7 +121,7 @@ Numerele sunt citate din cod si teste; nu se renumeroteaza.
 | `GM-MOD-003` scripturile nu se scriu (drepturi, disc); `010` director negol | `deploy.rs` |
 | `GM-MOD-005` exportul CSV | `export.rs` |
 | `GM-MOD-006/007` eroare de la platforma / date; codul original ramane in text | `eroare.rs` |
-| `GM-MOD-008/009/011/013..017/019` obiectul nu se poate scrie in siguranta | `deploy.rs` (`problema`) |
+| `GM-MOD-008/009/011/013..017/019/020` obiectul nu se poate scrie in siguranta | `deploy.rs` (`problema`) |
 | `GM-MOD-012` baza sau referinta s-a schimbat de la plan | `plan.rs` |
 | `GM-MOD-018` decizie salvata cazuta | `Editari::cazute`, `Revizuire::omise_cazute`; ridicata din `cli` |
 | Obiect „modificat" care se deschide identic | `core/src/segmentare.rs`: lista si editorul cheama acelasi motor |

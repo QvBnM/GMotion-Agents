@@ -102,7 +102,7 @@ pub fn segmente(text: &str) -> Vec<Segment> {
     rez
 }
 
-/// Sfarsitul comentariului bloc care incepe la `i` (`/*`), cu imbricare, si
+/// Sfarsitul comentariului bloc care incepe la `i`, cu imbricare, si
 /// daca se inchide inainte de capatul textului.
 fn sfarsit_comentariu_bloc(b: &[u8], i: usize) -> (usize, bool) {
     let n = b.len();
@@ -124,7 +124,7 @@ fn sfarsit_comentariu_bloc(b: &[u8], i: usize) -> (usize, bool) {
 
 /// Linia (de la 1) pe care incepe un comentariu bloc care nu se mai inchide,
 /// sau `None`. `sqlcmd` si SSMS nu taie batch-ul pe un `GO` din comentariu,
-/// deci un `/*` neinchis intr-un obiect inghite in script tot ce urmeaza:
+/// deci un comentariu bloc neinchis intr-un obiect inghite tot ce urmeaza:
 /// `GO`-ul lui, garzile, obiectele de dupa (K-DEPLOY-3).
 pub fn comentariu_neinchis(text: &str) -> Option<usize> {
     let ultim = segmente(text).pop()?;
@@ -156,6 +156,48 @@ fn pana_la_inchidere(b: &[u8], mut j: usize, inchidere: u8) -> usize {
 /// mai multe linii, deci aici se raporteaza orice linie `GO`, indiferent de
 /// context, cu exceptia comentariilor bloc. Numerele de linie sunt 1-based.
 pub fn linii_go(text: &str) -> Vec<usize> {
+    linii_unde(text, e_linie_go)
+}
+
+/// Liniile (de la 1) pe care `sqlcmd` le-ar lua drept comanda (`:r`, `:!!`,
+/// `:setvar`, `!!`, `EXIT`, `QUIT`, `ED`, `RESET`), in afara comentariilor
+/// bloc, ca la `GO`, plus orice linie cu `$(`: `sqlcmd` inlocuieste variabila
+/// oriunde, si in siruri si comentarii. Intr-un obiect de deployat, prima
+/// ar rula pe masina omului, a doua ar schimba codul in tacere (K-DEPLOY-4).
+pub fn linii_sqlcmd(text: &str) -> Vec<usize> {
+    let mut rez = linii_unde(text, e_comanda_sqlcmd);
+    for (nr, linie) in text.split('\n').enumerate() {
+        if linie.contains("$(") {
+            rez.push(nr + 1);
+        }
+    }
+    rez.sort_unstable();
+    rez.dedup();
+    rez
+}
+
+/// O linie (fara capete de linie) pe care `sqlcmd` o executa ca si comanda:
+/// `:` urmat de o litera sau `!`, `!!`, ori `ED` / `RESET` / `QUIT` / `EXIT`
+/// ca prim cuvant (la acestea `:` e optional).
+pub(crate) fn e_comanda_sqlcmd(linie: &str) -> bool {
+    let t = linie.trim_start();
+    if let Some(rest) = t.strip_prefix(':') {
+        return rest.starts_with(|c: char| c.is_ascii_alphabetic() || c == '!');
+    }
+    if t.starts_with("!!") {
+        return true;
+    }
+    let cuvant: String = t.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
+    let dupa = t[cuvant.len()..].chars().next();
+    ["ed", "reset", "quit", "exit"]
+        .iter()
+        .any(|c| cuvant.eq_ignore_ascii_case(c))
+        && dupa.is_none_or(|c| c.is_whitespace() || c == '(')
+}
+
+/// Liniile (de la 1) cu o bucata care satisface `potrivire`, in afara
+/// comentariilor bloc: ce citeste `sqlcmd` ca separator sau comanda.
+fn linii_unde(text: &str, potrivire: fn(&str) -> bool) -> Vec<usize> {
     // comentariile bloc, in ordine: pozitiile liniilor cresc, deci un cursor
     // le parcurge o singura data (inainte, `any` pe toate la fiecare linie:
     // 1,1 s pe 50.000 de linii, P7 din auditul QA)
@@ -182,7 +224,7 @@ pub fn linii_go(text: &str) -> Vec<usize> {
         let mut poz_bucata = poz;
         let mut gasit = false;
         for bucata in linie.split(['\r', '\u{85}', '\u{2028}', '\u{2029}']) {
-            if !gasit && e_linie_go(bucata) && !in_comentariu_bloc(poz_bucata) {
+            if !gasit && potrivire(bucata) && !in_comentariu_bloc(poz_bucata) {
                 gasit = true;
             }
             poz_bucata += bucata.len() + 1;
@@ -302,6 +344,26 @@ mod teste {
             feluri("\"a\"\"b\"")[0],
             (Fel::IdentificatorGhilimele, "\"a\"\"b\"")
         );
+    }
+
+    #[test]
+    fn comenzile_si_variabilele_sqlcmd_se_vad_cu_linia() {
+        let t =
+            "SELECT 1\n:r a.sql\n  :!! dir\n!!dir\nEXIT(SELECT 1)\nquit\nSELECT '$(X)'\nSELECT 2";
+        assert_eq!(linii_sqlcmd(t), vec![2, 3, 4, 5, 6, 7]);
+        // in comentariu bloc comanda nu e comanda; variabila se inlocuieste oricum
+        assert_eq!(linii_sqlcmd("/*\n:r a.sql\nExit cand\n$(X) */"), vec![4]);
+        for t in [
+            "SELECT * FROM ::fn_x()",
+            "SELECT 1 AS exitcode",
+            "EXITS",
+            "SELECT '$' + '('",
+            "SELECT 1 -- :r",
+        ] {
+            assert!(linii_sqlcmd(t).is_empty(), "{t:?}");
+        }
+        // CR singur sau U+2028 e capat de linie si pentru comenzi
+        assert_eq!(linii_sqlcmd("SELECT 1\r:!! dir"), vec![1]);
     }
 
     #[test]

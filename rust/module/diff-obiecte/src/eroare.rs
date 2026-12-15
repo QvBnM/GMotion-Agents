@@ -87,6 +87,11 @@ pub enum Eroare {
     #[error("[GM-MOD-019] codul lui {obiect} are un comentariu `/*` care nu se inchide (linia {linie}); in script ar inghiti tot ce urmeaza: GO-ul obiectului, garda care opreste la eroare si obiectele de dupa. Inchide comentariul cu `*/` in textul final")]
     ComentariuNeinchis { obiect: String, linie: usize },
 
+    /// K-DEPLOY-4: `sqlcmd -b` executa liniile de comanda si inlocuieste
+    /// `$(X)` oriunde, si in siruri.
+    #[error("[GM-MOD-020] codul lui {obiect} are o comanda sau o variabila sqlcmd (liniile {linii}): `:r`, `:!!`, `!!`, `EXIT`, `QUIT` la inceput de linie, sau `$(` oriunde. sqlcmd ar executa comanda pe masina care ruleaza scriptul, iar variabila ar fi inlocuita si in siruri. Rescrie linia (un sir `'$' + '('` in loc de `'$('`) sau deployeaza obiectul de mana")]
+    ComandaSqlcmd { obiect: String, linii: String },
+
     /// Garda vede si tinta, si referinta; `schimbari` numeste fiecare obiect
     /// aparut, disparut sau modificat.
     #[error("[GM-MOD-012] baza s-a schimbat de la comparare, deci deploy-ul nu se scrie: {schimbari}. Compara din nou si revizuieste ce s-a schimbat")]
@@ -115,6 +120,7 @@ impl Eroare {
             Eroare::TipSchimbat { .. } => "GM-MOD-017",
             Eroare::DecizieCazuta { .. } => "GM-MOD-018",
             Eroare::ComentariuNeinchis { .. } => "GM-MOD-019",
+            Eroare::ComandaSqlcmd { .. } => "GM-MOD-020",
         }
     }
 }
@@ -193,6 +199,10 @@ mod teste {
                     obiect: "o".into(),
                     linie: 1,
                 },
+                Eroare::ComandaSqlcmd { .. } => Eroare::ComandaSqlcmd {
+                    obiect: "o".into(),
+                    linii: "1".into(),
+                },
             }
         }
         let toate = [
@@ -243,6 +253,10 @@ mod teste {
             Eroare::ComentariuNeinchis {
                 obiect: "o".into(),
                 linie: 1,
+            },
+            Eroare::ComandaSqlcmd {
+                obiect: "o".into(),
+                linii: "1".into(),
             },
         ];
         // fiecare varianta din lista se regaseste in `exemplu`: daca enum-ul

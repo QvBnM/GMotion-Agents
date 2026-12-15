@@ -448,17 +448,15 @@ fn alter_tabel(j: &[Jeton], mut i: usize) -> Option<String> {
     }
 }
 
-/// Textul cu liniile de comanda `sqlcmd` (`:r`, `:setvar`, `:on error`...)
-/// inlocuite cu spatii, octet cu octet: pozitiile si liniile raman aceleasi.
+/// Textul cu liniile de comanda `sqlcmd` (`:r`, `:setvar`, `:on error`...,
+/// aceeasi regula ca `lexer::linii_sqlcmd`) inlocuite cu spatii, octet cu octet: pozitiile si liniile raman aceleasi.
 fn fara_sqlcmd(text: &str) -> String {
     let mut rez = String::with_capacity(text.len());
     for (k, l) in text.split('\n').enumerate() {
         if k > 0 {
             rez.push('\n');
         }
-        let t = l.trim_start();
-        let comanda = t.starts_with(':') && t[1..].starts_with(|c: char| c.is_ascii_alphabetic());
-        if comanda {
+        if crate::lexer::e_comanda_sqlcmd(l) {
             rez.extend(std::iter::repeat_n(' ', l.len()));
         } else {
             rez.push_str(l);

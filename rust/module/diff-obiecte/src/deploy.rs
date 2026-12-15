@@ -574,15 +574,27 @@ fn verifica_capul(o: &DeDeployat) -> Rezultat<()> {
     })
 }
 
-/// `GM-MOD-019`: un `/*` neinchis inghite restul scriptului (K-DEPLOY-3).
+/// `GM-MOD-019`: un comentariu bloc neinchis inghite restul scriptului (K-DEPLOY-3).
+/// `GM-MOD-020`: o comanda sau o variabila `sqlcmd` (K-DEPLOY-4).
 fn cod_inchis(obiect: &str, cod: &str) -> Rezultat<()> {
-    match gmotion_core::lexer::comentariu_neinchis(cod) {
-        Some(linie) => Err(Eroare::ComentariuNeinchis {
+    if let Some(linie) = gmotion_core::lexer::comentariu_neinchis(cod) {
+        return Err(Eroare::ComentariuNeinchis {
             obiect: obiect.to_string(),
             linie,
-        }),
-        None => Ok(()),
+        });
     }
+    let linii = gmotion_core::lexer::linii_sqlcmd(cod);
+    if !linii.is_empty() {
+        return Err(Eroare::ComandaSqlcmd {
+            obiect: obiect.to_string(),
+            linii: linii
+                .iter()
+                .map(|l| l.to_string())
+                .collect::<Vec<_>>()
+                .join(", "),
+        });
+    }
+    Ok(())
 }
 
 /// Un text final care n-ar trece de deploy, spus **cand se scrie**, nu abia la
@@ -2994,6 +3006,42 @@ mod teste {
             Some("GM-MOD-011")
         );
         std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// K-DEPLOY-4 (auditul Kamikaze): scriptul e pentru `sqlcmd -b`, care
+    /// executa o linie de comanda (`:!!`, `:r`, `:EXIT`, `!!`, `EXIT`...) si
+    /// inlocuieste `$(X)` oriunde, si in siruri. Se refuza inainte de scriere.
+    #[test]
+    fn comenzile_si_variabilele_sqlcmd_sunt_refuzate() {
+        for cod in [
+            "CREATE PROCEDURE dbo.p AS\n:!! del /q C:\\date\\*\nSELECT 1",
+            "CREATE PROCEDURE dbo.p AS\n  :r C:\\alt.sql\nSELECT 1",
+            "CREATE PROCEDURE dbo.p AS\n:EXIT\nSELECT 1",
+            "CREATE PROCEDURE dbo.p AS\n!! dir\nSELECT 1",
+            "CREATE PROCEDURE dbo.p AS\nexit(SELECT 1)\nSELECT 1",
+            "CREATE PROCEDURE dbo.p AS\nQUIT\nSELECT 1",
+            "CREATE PROCEDURE dbo.p AS SELECT '$(USERNAME)'",
+            "CREATE PROCEDURE dbo.p AS SELECT 1 -- $(PATH)",
+        ] {
+            assert_eq!(
+                problema(&o("dbo.p", cod)).map(|e| e.cod()),
+                Some("GM-MOD-020"),
+                "{cod:?}"
+            );
+            assert_eq!(
+                verifica_text_final("dbo.p", "P", cod).map_err(|e| e.cod()),
+                Err("GM-MOD-020"),
+                "{cod:?}"
+            );
+        }
+        for cod in [
+            "CREATE PROCEDURE dbo.p AS SELECT '$' + '(x)'",
+            "CREATE PROCEDURE dbo.p AS\n/* :r nu e comanda aici\nExit cand ... */\nSELECT 1",
+            "CREATE PROCEDURE dbo.p AS\nSELECT * FROM ::fn_helpcollations()",
+            "CREATE PROCEDURE dbo.p AS\nSELECT 1 AS exitcode",
+        ] {
+            assert!(problema(&o("dbo.p", cod)).is_none(), "{cod:?}");
+        }
     }
 
     /// K-DEPLOY-3 (auditul Kamikaze): un `/*` neinchis inghitea in fisier
