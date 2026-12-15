@@ -2894,6 +2894,10 @@ fn actualizare(publ: &Path, args: &[&str]) -> Output {
         .expect("binarul gmotion exista")
 }
 
+// release-ul de proba e servit prin `file://` si semnat cu cheia de proba:
+// doar build-ul de depanare le accepta (in release vezi
+// `actualizare_in_release_refuza_file_si_cheia_de_proba`)
+#[cfg(debug_assertions)]
 #[test]
 fn actualizare_verifica_nu_schimba_nimic() {
     let (publ, exe) = release_fals("act-verifica", b"nou", b"nou");
@@ -2910,6 +2914,10 @@ fn actualizare_verifica_nu_schimba_nimic() {
     }
 }
 
+// release-ul de proba e servit prin `file://` si semnat cu cheia de proba:
+// doar build-ul de depanare le accepta (in release vezi
+// `actualizare_in_release_refuza_file_si_cheia_de_proba`)
+#[cfg(debug_assertions)]
 #[test]
 fn actualizare_forteaza_inlocuieste_si_json_e_curat() {
     let (publ, exe) = release_fals("act-forteaza", b"nou", b"nou");
@@ -2922,6 +2930,10 @@ fn actualizare_forteaza_inlocuieste_si_json_e_curat() {
     assert_eq!(std::fs::read(&exe).unwrap(), b"nou");
 }
 
+// release-ul de proba e servit prin `file://` si semnat cu cheia de proba:
+// doar build-ul de depanare le accepta (in release vezi
+// `actualizare_in_release_refuza_file_si_cheia_de_proba`)
+#[cfg(debug_assertions)]
 #[test]
 fn actualizare_cu_exe_altul_decat_cel_publicat_nu_atinge_nimic() {
     let (publ, exe) = release_fals("act-sha", b"NOU", b"nou");
@@ -2933,6 +2945,10 @@ fn actualizare_cu_exe_altul_decat_cel_publicat_nu_atinge_nimic() {
     assert_eq!(std::fs::read_dir(exe.parent().unwrap()).unwrap().count(), 1);
 }
 
+// release-ul de proba e servit prin `file://` si semnat cu cheia de proba:
+// doar build-ul de depanare le accepta (in release vezi
+// `actualizare_in_release_refuza_file_si_cheia_de_proba`)
+#[cfg(debug_assertions)]
 #[test]
 fn actualizare_cu_manifest_stricat_sau_lipsa_iese_cu_eroare() {
     let (publ, exe) = release_fals("act-manifest", b"nou", b"nou");
@@ -2950,6 +2966,21 @@ fn actualizare_cu_manifest_stricat_sau_lipsa_iese_cu_eroare() {
     let o = actualizare(&publ, &["--verifica"]);
     assert!(!o.status.success());
     assert!(err(&o).contains("GM-PLAT-012"), "{}", err(&o));
+    assert_eq!(std::fs::read(&exe).unwrap(), b"vechi");
+}
+
+/// In profilul release (cel publicat) `file://` si cheia de proba din mediu
+/// nu se accepta: binarul refuza si nu atinge nimic (K-LIVRARE-20 ruleaza
+/// testele si in release).
+#[cfg(not(debug_assertions))]
+#[test]
+fn actualizare_in_release_refuza_file_si_cheia_de_proba() {
+    let (publ, exe) = release_fals("act-release", b"nou", b"nou");
+    let dir_app = exe.parent().unwrap().to_str().unwrap().to_string();
+    let o = actualizare(&publ, &["--forteaza", "--director", &dir_app]);
+    assert!(!o.status.success());
+    assert!(err(&o).contains("GM-PLAT-012"), "{}", err(&o));
+    assert!(err(&o).contains("https://"), "{}", err(&o));
     assert_eq!(std::fs::read(&exe).unwrap(), b"vechi");
 }
 
