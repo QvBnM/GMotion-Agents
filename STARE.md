@@ -6,8 +6,7 @@
 >
 > Ordinea de pornire e in `CLAUDE.md`, sectiunea 0.
 
-**Actualizat:** 2026-12-15 · etapa 49 ACTIVA (`etape/49-resize-fluid.md`), sacadarea la resize; etapa 48 AMANATA (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · branch `claude/gmotion-ultima-2026-12-14`
-(acelasi commit ca `claude/friendly-darwin-c20mql`, adus pe varf pe 2026-12-07; etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
+**Actualizat:** 2026-12-15 · etapa 49 ACTIVA (`etape/49-resize-fluid.md`), sacadarea la resize; etapa 48 AMANATA (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
 **Poarta:** verde, 1042 teste, wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
 
 > **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`
@@ -82,8 +81,10 @@ K-CLI-01 si K-CLI-02 reparate (2026-12-15, README-ul auditului).
 **Astept de la Mihai:** in editor, un bloc tras peste o linie identica in
 ambele texte (antetul, o instructiune neschimbata) se insereaza inaintea ei
 (chenar verde), nu o mai inlocuieste; peste o diferenta, o inlocuieste.
-**Urmatorul pas:** gasirile MARE pe zone si pasul 5 din plan (corpusul de
-caracterizare), cand il da Mihai. **Capcane:** `core::aplica_blocuri_la`
+**Urmatorul pas:** gasirile MARE pe zone **le lucreaza alta sesiune**
+(2026-12-15, spus de Mihai): nu se iau in paralel; ce repara ea se noteaza in
+README-ul auditului. Apoi pasul 5 din plan (corpusul de caracterizare), cand
+il da Mihai. **Capcane:** `core::aplica_blocuri_la`
 intoarce `Option` (`None` = nimic aplicat, nu se pune text final); locul unui
 bloc lasat se ia doar din `core::loc_al_randului`. `unelte/api-hash.sh` scoate
 acum doar elementele marcate `#[cfg(test)]` (inainte taia fisierul la primul),
@@ -128,6 +129,12 @@ au primit raspuns pe 2026-11-19: vezi `JURNAL.md`.
 ## Capcane active
 
 Lucruri care te-ar face sa gresesti chiar acum, daca nu le stii:
+
+- **Doua sesiuni pe aceeasi gasire (2026-12-15).** api-hash si K-CLI-02 au
+  fost reparate de doua ori in paralel (PR #5 unit, PR #6 inchis). Inainte
+  de o gasire din audit: `unelte/ultima-versiune.sh` si PR-urile deschise
+  (`gh api repos/QvBnM/GMotion-Agents/pulls`), si intreaba daca alta
+  sesiune o are.
 
 - **Tintele wasm32 / windows-msvc** lipsesc dintr-un container nou:
   `rustup target add wasm32-unknown-unknown x86_64-pc-windows-msvc`, altfel
