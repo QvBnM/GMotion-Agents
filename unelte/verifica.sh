@@ -186,43 +186,57 @@ fi
 # Nimic nu depinde la dreapta, si niciun modul nu depinde de alt modul.
 # `app` e deasupra tuturor: el compune ferestrele cu modulele.
 titlu "directia dependentelor"
-python3 - <<'PY'
-import os, re, sys, glob
+# Din `cargo metadata`, adica dupa ce citeste Cargo, nu dupa text: regex-urile
+# de dinainte scapau o cheie intre ghilimele (`"gmotion-app" = ...`), una
+# indentata, `package = 'gmotion-app'` cu apostrof si
+# `[dependencies."gmotion-app"]` (audit Kamikaze, K-LIVRARE-10; dupa D-6).
+# `dependencies[].name` e numele pachetului si la o redenumire; intra toate
+# felurile (normale, dev, build) si toate tintele.
+dep_json="$(mktemp)"; dep_err="$(mktemp)"
+if ! command -v cargo >/dev/null; then
+  sare "directia dependentelor" "cargo nu e instalat"
+elif ! cargo metadata --manifest-path rust/Cargo.toml --format-version 1 --no-deps --locked \
+       > "$dep_json" 2> "$dep_err"; then
+  cade "directia dependentelor: cargo metadata a cazut"
+  sed 's/^/      /' "$dep_err" | head -10
+else
+python3 - "$dep_json" <<'PY'
+import json, os, sys
 
 NIVEL = {"gmotion-core": 0, "gmotion-db": 1, "gmotion-platforma": 2,
          "gmotion-cli": 4, "gmotion-fereastra": 4, "gmotion-app": 5}
 probleme = []
 
-for cale in glob.glob("rust/**/Cargo.toml", recursive=True):
-    txt = open(cale, encoding="utf-8").read()
-    if "[workspace]" in txt and "[package]" not in txt:
-        continue
-    m = re.search(r'^name\s*=\s*"([^"]+)"', txt, re.M)
-    if not m:
-        continue
-    nume = m.group(1)
-    e_modul = os.sep + "module" + os.sep in cale
-    nivel = 3 if e_modul else NIVEL.get(nume)
-    if nivel is None:
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+membri = set(d["workspace_members"])
+pachete = [p for p in d["packages"] if p["id"] in membri]
+module = {p["name"] for p in pachete
+          if os.sep + "module" + os.sep in p["manifest_path"] or "/module/" in p["manifest_path"]}
+
+def nivel(nume):
+    return 3 if nume in module else NIVEL.get(nume)
+
+for p in pachete:
+    nume = p["name"]
+    if nivel(nume) is None:
         probleme.append(f"{nume}: crate necunoscut, adauga-l in unelte/verifica.sh si in ARHITECTURA.md")
         continue
-    # `gmotion-x = ...`, `[dependencies.gmotion-x]` si redenumirea cu
-    # `package = "gmotion-x"` (auditul 2026-11-23: ultimele doua scapau)
-    deps = set(re.findall(r'^(gmotion-[a-z0-9-]+)\s*[=.]', txt, re.M))
-    deps |= set(re.findall(r'^\[[^]]*dependencies\.(gmotion-[a-z0-9-]+)\]', txt, re.M))
-    deps |= set(re.findall(r'package\s*=\s*"(gmotion-[a-z0-9-]+)"', txt))
-    for dep in sorted(deps):
-        e_modul_dep = dep not in NIVEL
-        nivel_dep = 3 if e_modul_dep else NIVEL[dep]
-        if nivel_dep >= nivel:
+    for dep in sorted({x["name"] for x in p["dependencies"] if x["name"].startswith("gmotion-")}):
+        nivel_dep = nivel(dep)
+        if nivel_dep is None:
+            probleme.append(f"{nume} -> {dep}: crate necunoscut")
+            continue
+        if nivel_dep >= nivel(nume):
             probleme.append(f"{nume} -> {dep}: dependinta la dreapta sau laterala")
-        if e_modul and e_modul_dep:
+        if nume in module and dep in module:
             probleme.append(f"{nume} -> {dep}: un modul nu depinde de alt modul; muta in platforma")
 
 if probleme:
     print("\n".join(probleme)); sys.exit(1)
 PY
-if [ $? -eq 0 ]; then pas "directia dependentelor"; else cade "directia dependentelor"; fi
+  if [ $? -eq 0 ]; then pas "directia dependentelor"; else cade "directia dependentelor"; fi
+fi
+rm -f "$dep_json" "$dep_err"
 
 # ---------------------------------------------------------------- 6b. MSRV
 # `rust-version` spunea 1.74, iar dependentele cereau de mult mai mult: `db` si
