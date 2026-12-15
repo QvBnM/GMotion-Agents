@@ -793,6 +793,16 @@ pub fn compune_plasat(
         .filter(|&b| a.diff.get(b).is_some_and(|d| d.tip == TipDiferenta::Sters))
         .collect();
     aplicate.extend(din_grup);
+    // un bloc mutat se aplica impreuna cu perechea lui: adus la locul din
+    // stanga, e scos din locul din dreapta. Doar una din parti dubla blocul
+    // (un `END` mutat dadea doua `END` la un `BEGIN`, K-CORE-9)
+    let perechi: Vec<usize> = aplicate
+        .iter()
+        .filter(|&&b| a.diff[b].tip == TipDiferenta::Mutat)
+        .filter_map(|&b| a.diff[b].mutat_cu)
+        .filter(|&m| m < a.diff.len())
+        .collect();
+    aplicate.extend(perechi);
     aplicate.sort_unstable();
     aplicate.dedup();
 
@@ -874,6 +884,45 @@ pub fn compune_plasat(
 #[cfg(test)]
 mod teste {
     use super::*;
+
+    /// K-CORE-9: „Aplica" pe un bloc mutat il scoate si din locul lui din
+    /// dreapta. Inainte, `END`-ul mutat (corpul `WHILE`-ului cuprinde o
+    /// instructiune in plus) se insera la noul loc fara sa-l scoata pe cel
+    /// vechi: doua `END` la un `BEGIN`, dupa un singur Aplica.
+    #[test]
+    fn aplica_pe_un_bloc_mutat_nu_il_dubleaza() {
+        let st =
+            "CREATE PROC dbo.p AS\nWHILE @i < 3\nBEGIN\nSET @i = @i + 1\nEND\nSELECT @i\nPRINT @i";
+        let dr =
+            "CREATE PROC dbo.p AS\nWHILE @i < 3\nBEGIN\nSET @i = @i + 1\nSELECT @i\nEND\nPRINT @i";
+        let a = aliniaza(st, dr);
+        let dif = a.diferente();
+        assert!(!dif.is_empty());
+        for &b in &dif {
+            let rez = aplica_blocuri(st, dr, false, &[b]);
+            let end = rez.lines().filter(|l| l.trim() == "END").count();
+            assert_eq!(end, 1, "Aplica pe blocul {b}: {rez:?}");
+        }
+        // toate aplicate: textul stangii
+        let rez = aplica_blocuri(st, dr, false, &dif);
+        assert_eq!(
+            crate::normalizeaza(&rez),
+            crate::normalizeaza(st),
+            "{rez:?}"
+        );
+        // dreapta stricata (`BEGIN CATCH` / `END TRY` inversate): Aplica pe
+        // prima diferenta, repetat, converge, nu mai adauga `END TRY`
+        let st = "BEGIN TRY\nSELECT 1\nEND TRY\nBEGIN CATCH\nSELECT 2\nEND CATCH";
+        let mut dr = "BEGIN TRY\nSELECT 1\nBEGIN CATCH\nEND TRY\nSELECT 2\nEND CATCH".to_string();
+        for pas in 0..4 {
+            let dif = aliniaza(st, &dr).diferente();
+            let Some(&b) = dif.first() else { break };
+            dr = aplica_blocuri(st, &dr, false, &[b]);
+            let end_try = dr.lines().filter(|l| l.trim() == "END TRY").count();
+            assert_eq!(end_try, 1, "pasul {pas}: {dr:?}");
+        }
+        assert!(aliniaza(st, &dr).diferente().is_empty(), "{dr:?}");
+    }
 
     fn bloc_cu_tip(a: &Aliniere, tip: TipDiferenta) -> usize {
         a.diferente()
