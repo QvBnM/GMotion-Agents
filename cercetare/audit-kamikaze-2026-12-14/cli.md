@@ -82,6 +82,7 @@ ciudat.
 - Ce se intampla: `timeout 10 gmotion baze --sursa /dev/zero` -> rc=137, kernelul a omorat un proces din lipsa de memorie (memorie comuna cu alti agenti). Un FIFO ca `--sursa` sau `--parola-fisier` atarna la nesfarsit (rc=124 la timeout).
 - Reproducere: `timeout 10 gmotion baze --sursa /dev/zero; echo $?` -> 137 (si notificarea OOM)
 - Ce ar trebui: refuz pentru ce nu e fisier obisnuit (`metadata().is_file()`) si o limita de marime (instantaneu cateva sute de MB, parola 4 KiB, plan cativa MB).
+- Reparat: b87ac07 (`db::citeste_octeti`: doar fisiere obisnuite, cu limita: instantaneu 512 MiB, text 128 MiB, plan 64 MiB, parola 4 KiB).
 
 ### K-CLI-06: Lucru pierdut la rulari `revizuire` concurente: 20 de bife, 9 raman, toate cu iesire 0
 - Gravitate: MEDIU (pierdere de date)
@@ -94,6 +95,7 @@ ciudat.
   gmotion --json revizuire --sursa conc.json --referinta R  ->  "revizuite": 9 din 20
   ```
 - Ce ar trebui: lacat pe fisierul de sesiune (sau aceeasi unire in trei cai ca in fereastra), si re-citire inainte de scriere.
+- Reparat: 40d8d1a (`Sesiuni::blocheaza`, lacat exclusiv al sistemului tinut de `cli` de la recitirea sesiunii pana dupa salvare; fereastra nu-l ia inca).
 
 ### K-CLI-07: Iesire pierduta cu cod 0: in mod text o scriere esuata pe stdout nu schimba codul de iesire; cu stdout inchis nici `--json` nu esueaza
 - Gravitate: MEDIU
@@ -102,6 +104,7 @@ ciudat.
 - Ce se intampla: `gmotion compara ... > /dev/full` -> „Eroare la scrierea iesirii: No space left on device", dar rc=0. O rulare programata cu redirectare pe un disc plin raporteaza succes cu un fisier gol. `gmotion --json compara ... >&-` -> rc=0, nimic scris (invarianta 1 si 3).
 - Reproducere: `gmotion compara --sursa base.json --referinta Referinta > /dev/full; echo $?` -> 0 ; `gmotion --json compara ... >&-; echo $?` -> 0
 - Ce ar trebui: prima eroare de scriere (alta decat teava rupta) sa fie tinuta minte si sa dea cod nenul la final.
+- Reparat: cd0754c (prima eroare de scriere pe stdout se tine minte si da GM-CLI-011; `>&-` nu se poate prinde: Rust redeschide iesirea pe `/dev/null` la pornire).
 
 ### K-CLI-08: Panica (101; 134 in release cu `panic = "abort"`) pe teava rupta: trei `println!` ramase in `editare` si toate `eprintln!`
 - Gravitate: MEDIU (regresie partiala N7)
@@ -122,6 +125,7 @@ ciudat.
   ```
   (In plus, mesajul serverului de la `--pe-server` si `p` din `probleme` ies fara `fara_control`.)
 - Ce ar trebui: `scrie!` in loc de `println!`; un `eroare!` echivalent pentru stderr care nu da panica (`let _ = writeln!(stderr)`).
+- Reparat: b9e1346 (`scrie!` si `eroare!` nou in loc de `println!`/`eprintln!`; un test cade daca reapar in `src`).
 
 ### K-CLI-09: Injectie de optiuni in `curl` prin `GMOTION_ACTUALIZARE_URL` (lipseste `--`); orice schema acceptata, si `http://` fara TLS
 - Gravitate: MIC (cere controlul mediului)
@@ -135,6 +139,7 @@ ciudat.
   -> [GM-PLAT-013] ... missing field `commit`  (manifestul din upd/, citit prin configurarea injectata)
   ```
 - Ce ar trebui: `c.arg("--").arg(url)` (sau `--url`), si doar `https://` si `file://` acceptate; `--proto =https,file`.
+- Reparat deja de K-PLATFORMA-3 `f281137` (doar `https://`, `file://` numai in depanare) si de `5c35bfc` (`--url`, `--proto =https,file`); reprobat pe binar: `-K...` si `http://` dau GM-PLAT-012. Nimic de facut aici.
 
 ### K-CLI-10: Fisierul de parola scris de PowerShell 5.1 cu `>` (UTF-16LE cu BOM) e refuzat cu un mesaj neclar; UTF-16 fara BOM trece ca parola cu NUL-uri
 - Gravitate: MIC
@@ -143,6 +148,7 @@ ciudat.
 - Ce se intampla: `"parola" > p.txt` in PowerShell 5.1 scrie UTF-16LE cu BOM -> „[GM-CLI-002] nu pot citi parola din p.txt: stream did not contain valid UTF-8". UTF-16 fara BOM (`S\0e\0c\0`) e acceptat ca parola cu NUL-uri si da apoi „login refuzat" fara explicatie.
 - Reproducere: `printf '\xff\xfeS\x00e\x00c\x00\n\x00' > pw16bom.txt; gmotion baze --server 127.0.0.1 --port 1 --utilizator sa --parola-fisier pw16bom.txt`
 - Ce ar trebui: acelasi decodor `text_din_octeti`, si refuz la caractere de control in parola.
+- Reparat: e4165b4 (`--parola-fisier` prin `text_din_octeti`; parola cu caractere de control refuzata cu GM-CLI-002).
 
 ### K-CLI-11: Planul cu BOM (sau UTF-16) e refuzat, desi instantaneul si `--din-fisier` le accepta
 - Gravitate: MIC
@@ -151,6 +157,7 @@ ciudat.
 - Ce se intampla: un `plan.json` deschis si salvat in PowerShell (`Set-Content -Encoding UTF8`) sau Notepad vechi da „[GM-CLI-004] planul ... nu e valid: expected value at line 1 column 1"; in UTF-16: „stream did not contain valid UTF-8".
 - Reproducere: `printf '\xef\xbb\xbf' > pbom.json; cat p.json >> pbom.json; gmotion deploy --sursa base.json --referinta Referinta --plan pbom.json -d dp`
 - Ce ar trebui: `gmotion_db::text_din_octeti`, ca peste tot.
+- Reparat: 64207ba (`deploy --plan` prin `text_din_octeti`).
 
 ### K-CLI-12: Erorile lui clap ocolesc contractul: in engleza, fara cod GM, fara JSON sub `--json`, cod 2
 - Gravitate: MIC
@@ -159,6 +166,7 @@ ciudat.
 - Ce se intampla: `gmotion --json compara --sursa base.json` -> „error: the following required arguments were not provided: --referinta" pe stderr, nu `{"eroare":{"cod":...}}`. La fel pentru subcomanda necunoscuta, argument dublat, `--aplica -1`, `--la 18446744073709551616`. Pe o eroare de I/O cu `--json`, `cod` e `null` („No space left on device", fara GM-CLI-007).
 - Reproducere: `gmotion --json compara --sursa base.json; echo $?` -> text, rc=2
 - Ce ar trebui: `Argumente::try_parse()` si eroarea impachetata ca GM-CLI-001 (text si JSON); scrierea esuata pe stdout cu cod propriu.
+- Reparat: c5ed50a (`try_parse`, GM-CLI-001 si JSON sub `--json`; textul lui clap ramane in engleza, codul de iesire ramane 2).
 
 ### K-CLI-13: Argumente contradictorii sau goale acceptate tacut
 - Gravitate: MIC
@@ -172,6 +180,7 @@ ciudat.
   - `editare --baza R` cand R e martorul: GM-PLAT-010 („a primit referinta setata, 0 baze de comparat"), nu un mesaj de om.
 - Reproducere: `gmotion revizuire --sursa base.json --referinta Referinta --marcheaza dbo.pClienti --omite dbo.pClienti` -> „Omise: 1", rc=0
 - Ce ar trebui: GM-CLI-001 pe acelasi obiect in doua actiuni, pe utilizator gol, port 0, `--pe-server` fara `--server` (verificat in `main` inainte de citire).
+- Reparat: 4876619 (toate inainte de citire; `--pe-server` pe instantaneu pastreaza GM-DB-012).
 
 ### K-CLI-14: Caractere bidi si de latime zero din nume trec in terminal (spoofing, tabel decalat)
 - Gravitate: MIC
@@ -180,6 +189,7 @@ ciudat.
 - Ce se intampla: un obiect `p<U+202E>gnp.exe` sau o baza `Ref<U+202E>` din instantaneu (instantaneele circula intre oameni) intoarce vizual restul randului; `zw<U+200B>sp` arata ca `zwsp`; coloanele se decaleaza (latimea se numara pe `chars()`).
 - Reproducere: `weird.json` (nume cu U+202E, U+200B); `gmotion compara --sursa weird.json --referinta $'Ref<U+202E>' | cat -v` -> `dbo.pM-bM-^@M-.gnp.exe` iar coloana TIP decalata
 - Ce ar trebui: si categoria Cf (U+200B..U+200F, U+202A..U+202E, U+2066..U+2069, U+FEFF) inlocuita cu `?` in `fara_control`/`celula`; `valideaza_baza` sa refuze bidi.
+- Reparat: ef64048 (Unicode Cf inlocuite cu `?` la afisare; `valideaza_baza` refuza bidi).
 
 ### K-CLI-15: Potrivirea numelor e inconsecventa intre comenzi
 - Gravitate: MIC
@@ -188,6 +198,7 @@ ciudat.
 - Ce se intampla: `diferente/revizuire/impact --obiect DBO.PCLIENTI` merg (fara majuscule), dar `--referinta referinta` -> GM-CLI-005, `--baze client1` -> GM-DB-005 (pe SQL Server numele de baze nu tin cont de majuscule in colatia obisnuita), `--before-obiect c:A:B.P` -> GM-CLI-005. `[dbo].[pClienti]` (copiat din SSMS) si `pClienti` fara schema nu sunt gasite. `impact --obiect dbo.nope` spune „nu difera", desi obiectul nu exista (`diferente` spune corect „nu exista").
 - Reproducere: `gmotion compara --sursa base.json --referinta Referinta --baze client1` -> `[GM-DB-005] baza client1 nu exista pe SRV-TEST`
 - Ce ar trebui: aceeasi regula peste tot (`acelasi_nume`), parantezele drepte acceptate, si mesajul „nu exista" vs „nu difera" ca la `diferente`.
+- Reparat: 9f6165b (bazele rezolvate la numele exact din sursa, si in cheia sesiunii; `[dbo].[p]` acceptat; `impact` spune „nu exista"). Numele fara schema (`pClienti`) tot nu se gaseste.
 
 ### K-CLI-16: `compara-texte` pe 50.000 de linii: cost supraliniar
 - Gravitate: MIC
@@ -196,6 +207,7 @@ ciudat.
 - Ce se intampla (debug, 100 de linii schimbate la fiecare 500): 6.250 linii 2,5 s; 12.500 6,3 s; 25.000 18,5 s; 50.000 64 s (77 s cu `--detalii`). Fiecare dublare costa x2,5 -> x3,5, deci tinde spre patratic. `diferente` pe acelasi obiect: 45 s; `editare --aplica 1 --la 3`: 112 s. Fara panici, iesire corecta.
 - Reproducere: generatorul din raport (linii `SELECT i AS c FROM T{i%97} WHERE x = i;`, fiecare a 500-a cu `y =`); `gmotion compara-texte --before big_b.sql --after big_a.sql`
 - Ce ar trebui: de masurat in release; daca raportul se pastreaza, de cautat bucla patratica (P7 din auditul 2026-11-22 numea `linii_go`, `linii_ignorate`, `reaseaza`).
+- Nereparat: masurat in release (2026-12-15): 6.250 linii 0,21 s; 12.500 0,57 s; 25.000 2,2 s; 50.000 10,1 s (11,6 s cu `--detalii`). Timpul e tot in `scor_similaritate` (recursia Ratcliff-Obershelp din `seqmatch::blocuri`: cea mai lunga potrivire e aleasa cea mai din stanga, deci fiecare nivel reia aproape tot intervalul, O(N x blocuri)). Un hash mai rapid in automat a castigat doar 6%; o reparatie exacta cere alt algoritm in motorul de paritate.
 
 ### K-CLI-17: Mesaje care spun altceva decat se intampla
 - Gravitate: COSMETIC
@@ -211,6 +223,7 @@ ciudat.
   - `compara --detalii`: linia se termina cu spatii cand coloana NOTE e goala.
 - Reproducere: `gmotion compara --sursa base.json --referinta Referinta` -> „Gata. 3 obiecte in Before: ..."
 - Ce ar trebui: termenii CLI-ului in mesajele modulului (sau termeni neutri), ordinea mesajelor dupa verificari, `creat` pastrat.
+- Reparat: b035365 (progresul si GM-MOD-* cu „martor (Before)"/„modificate (After)", data capturii pastrata, ordinea mesajelor la `deploy --plan`, `--la` fara `1..=`, obiectul ales la `compara-texte`, fara spatii la capat).
 
 ---
 
