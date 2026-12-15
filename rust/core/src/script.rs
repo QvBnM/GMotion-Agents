@@ -514,6 +514,74 @@ fn e_cte(j: &[Jeton], i: usize) -> Option<String> {
     (e_cuvant(j.get(k), "as") && e_semn(j.get(k + 1), "(")).then(|| t.text.to_ascii_lowercase())
 }
 
+/// Unde se termina instructiunea unui `WITH`, de la numele primului CTE
+/// (`i`): dupa definitii (`c AS (...)`, despartite prin virgula) vine
+/// instructiunea care le foloseste; ea se termina la primul `;` de nivel 0
+/// sau la inceputul altei instructiuni de nivel 0. Un `MERGE` se termina
+/// doar la `;` (il cere T-SQL): ramurile lui (`THEN DELETE`) sunt tot ale
+/// lui. Fara capat, sfarsitul batch-ului. Inainte, CTE-ul traia pana la
+/// `GO` si ascundea tabelul real cu acelasi nume (K-CORE-5).
+fn sfarsit_cte(j: &[Jeton], i: usize) -> usize {
+    // sare peste o paranteza echilibrata care incepe la `k`
+    let peste = |mut k: usize| {
+        let mut adancime = 0usize;
+        while k < j.len() {
+            if e_semn(j.get(k), "(") {
+                adancime += 1;
+            } else if e_semn(j.get(k), ")") {
+                adancime = adancime.saturating_sub(1);
+                if adancime == 0 {
+                    return k + 1;
+                }
+            }
+            k += 1;
+        }
+        k
+    };
+    // definitiile: nume [(coloane)] AS (...) [, ...]
+    let mut k = i;
+    loop {
+        k += 1;
+        if e_semn(j.get(k), "(") {
+            k = peste(k);
+        }
+        if !e_cuvant(j.get(k), "as") {
+            return j.len();
+        }
+        k = peste(k + 1);
+        if e_semn(j.get(k), ",") {
+            k += 1;
+            continue;
+        }
+        break;
+    }
+    // instructiunea care le foloseste
+    let merge = e_cuvant(j.get(k), "merge");
+    let mut adancime = 0usize;
+    for (p, t) in j.iter().enumerate().skip(k + 1) {
+        if e_semn(Some(t), "(") {
+            adancime += 1;
+        } else if e_semn(Some(t), ")") {
+            adancime = adancime.saturating_sub(1);
+        } else if adancime == 0 {
+            if e_semn(Some(t), ";") {
+                return p;
+            }
+            let incepe = e_unul(
+                Some(t),
+                &[
+                    "insert", "update", "delete", "merge", "drop", "create", "alter", "truncate",
+                    "exec", "execute", "declare", "if", "while", "begin", "end", "print", "return",
+                ],
+            ) || (e_cuvant(Some(t), "with") && !e_semn(j.get(p + 1), "("));
+            if incepe && !merge {
+                return p;
+            }
+        }
+    }
+    j.len()
+}
+
 /// Numele care se termina la jetonul `sf` (inclusiv), citit inapoi:
 /// partile si indicele primului jeton.
 fn nume_inapoi(j: &[Jeton], sf: usize) -> Option<(Vec<String>, usize)> {
@@ -572,6 +640,9 @@ struct Cititor<'a> {
     /// Numele CTE-urilor din batch-ul curent (`WITH c AS (...)`): un
     /// `UPDATE c` nu atinge un obiect cu numele asta.
     cte: std::collections::HashSet<String>,
+    /// Jetonul (in batch-ul curent) unde se termina instructiunea CTE-urilor
+    /// din `cte`: de acolo numele lor sunt iar tabele (K-CORE-5).
+    cte_pana: usize,
     /// Jetonul de dupa un `SET ... ON|OFF` din batch-ul curent: acolo incepe
     /// o instructiune noua, deci `ON`-ul dinainte nu e `ON DELETE` (K-CORE-1).
     dupa_set: Option<usize>,
@@ -690,7 +761,15 @@ impl Cititor<'_> {
                 i += 1;
                 continue;
             }
+            // un CTE traieste doar in instructiunea lui (K-CORE-5)
+            if i >= self.cte_pana {
+                self.cte.clear();
+            }
             if let Some(nume) = e_cte(&j, i) {
+                if e_cuvant(i.checked_sub(1).and_then(|p| j.get(p)), "with") {
+                    self.cte.clear();
+                    self.cte_pana = sfarsit_cte(&j, i);
+                }
                 self.cte.insert(nume);
             }
             if let Some(dupa) = self.transfer(&j, i, linie_de(i), conditionat) {
@@ -871,10 +950,12 @@ impl Cititor<'_> {
         let linie = linie_de(k);
         let sesiune = self.sesiune.clone();
         let cte = std::mem::take(&mut self.cte);
+        let cte_pana = self.cte_pana;
         self.text(&continut, linie, conditionat);
         // sesiunea dinamica nu schimba sesiunea scriptului
         self.sesiune = sesiune;
         self.cte = cte;
+        self.cte_pana = cte_pana;
         let mut dupa = k + 1;
         if e_semn(j.get(dupa), "+") {
             self.rez.avertizari.push((
@@ -1355,6 +1436,7 @@ pub fn analizeaza(script: &str) -> Script {
         rez: &mut rez,
         sesiune: Sesiune::default(),
         cte: Default::default(),
+        cte_pana: 0,
         dupa_set: None,
     };
     c.text(script, 1, false);
@@ -1795,6 +1877,40 @@ mod teste {
         assert!(r
             .iter()
             .all(|i| !i.actiune.e_definitie() || i.detaliu.is_some()));
+    }
+
+    /// K-CORE-5: un CTE traieste doar in instructiunea lui. Numele lui
+    /// ramanea pana la `GO`, deci un `DELETE` ulterior pe tabelul real cu
+    /// acelasi nume era sarit.
+    #[test]
+    fn cte_ul_nu_ascunde_tabelul_dupa_instructiunea_lui() {
+        let nume = |s: &str| -> Vec<(&'static str, String)> {
+            instructiuni(s)
+                .iter()
+                .map(|i| (i.actiune.cod(), i.nume.clone()))
+                .collect()
+        };
+        // cu `;`
+        assert_eq!(
+            nume("WITH Clienti AS (SELECT 1 AS x)\nSELECT * FROM Clienti;\nDELETE FROM Clienti;"),
+            [("DELETE", "Clienti".to_string())]
+        );
+        // fara `;`: instructiunea CTE-ului se termina la urmatoarea
+        assert_eq!(
+            nume("WITH c AS (SELECT 1 AS x)\nSELECT * FROM c\nDELETE FROM c"),
+            [("DELETE", "c".to_string())]
+        );
+        // in instructiunea lui, CTE-ul ramane CTE (si cu mai multe)
+        assert!(
+            nume("WITH a AS (SELECT 1 x), c AS (SELECT * FROM a)\nUPDATE c SET x = 2").is_empty()
+        );
+        assert!(nume("WITH c AS (SELECT 1 x)\nDELETE FROM c WHERE x IN (SELECT 1)").is_empty());
+        // MERGE: ramurile lui sunt tot instructiunea CTE-ului
+        assert!(nume(
+            "WITH c AS (SELECT 1 x)\nMERGE c USING (SELECT 1 y) s ON 1 = 1\nWHEN MATCHED THEN DELETE\nWHEN NOT MATCHED THEN INSERT (x) VALUES (1);"
+        )
+        .iter()
+        .all(|(_, n)| n != "c"));
     }
 
     #[test]
