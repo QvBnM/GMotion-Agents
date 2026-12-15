@@ -949,6 +949,10 @@ export component FereastraLista inherits Rectangle {
     in property <float> progres-fractie;      // 0..1
     in property <[CategorieUi]> categorii;
     in property <[TipUi]> tipuri;
+    // aceleasi tipuri, ca text, pentru meniul care le tine cand cipurile nu
+    // incap (K-UI-6)
+    in property <[string]> nume-tipuri;
+    out property <bool> cipuri-incap: zona-tipuri.width >= masura-cipuri.preferred-width - 0.5px;
     in property <[TipUi]> baze;
     in property <bool> mai-multe-baze;
     in property <int> baza-activa: -1;
@@ -1421,13 +1425,45 @@ export component FereastraLista inherits Rectangle {
                         alege(i) => { root.alege-baza(i); }
                     }
                 }
-                for t[i] in root.tipuri: VerticalLayout {
-                    alignment: center;
-                    Filtru {
-                        text: t.nume;
-                        numar: t.numar;
-                        activ: root.tip-activ == i;
-                        apasat => { root.alege-tipul(root.tip-activ == i ? -1 : i); }
+                // tipurile: cipuri cat incap toate; altfel un meniu. Cedeaza
+                // locul inaintea butoanelor de actiune (K-UI-6: cu cinci
+                // tipuri, „Harta", „Recompara" si „..." ieseau din fereastra).
+                // `masura-cipuri` sta in afara layout-ului si spune cat le
+                // trebuie; zona lor nu-si citeste copiii, deci nu face bucla.
+                zona-tipuri := Rectangle {
+                    min-width: meniu-tipuri.preferred-width;
+                    preferred-width: masura-cipuri.preferred-width;
+                    max-width: masura-cipuri.preferred-width;
+                    horizontal-stretch: 1;
+                    masura-cipuri := HorizontalLayout {
+                        x: 0;
+                        width: 0px;
+                        visible: false;
+                        spacing: 8px;
+                        for t[i] in root.tipuri: Filtru { text: t.nume; numar: t.numar; }
+                    }
+                    if root.cipuri-incap: HorizontalLayout {
+                        x: 0;
+                        width: parent.width;
+                        spacing: 8px;
+                        for t[i] in root.tipuri: VerticalLayout {
+                            alignment: center;
+                            Filtru {
+                                text: t.nume;
+                                numar: t.numar;
+                                activ: root.tip-activ == i;
+                                apasat => { root.alege-tipul(root.tip-activ == i ? -1 : i); }
+                            }
+                        }
+                    }
+                    meniu-tipuri := MeniuFiltru {
+                        x: 0;
+                        y: (parent.height - self.height) / 2;
+                        visible: !root.cipuri-incap;
+                        eticheta: Texte.toate-tipurile;
+                        optiuni: root.nume-tipuri;
+                        ales: root.tip-activ;
+                        alege(i) => { root.alege-tipul(i); }
                     }
                 }
                 VerticalLayout { alignment: center; Rectangle { width: 1px; height: 20px; background: Tema.linie; } }

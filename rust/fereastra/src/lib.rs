@@ -2156,6 +2156,9 @@ pub fn incarca_lista(ui: &FereastraLista, antet: &AntetLista, lista: &model_list
         incarca_harta(ui, lista.selectat());
     }
     ui.set_categorii(ModelRc::new(VecModel::from(categorii)));
+    // meniul tipurilor, cand cipurile nu incap (K-UI-6)
+    let nume_tipuri: Vec<SharedString> = tipuri.iter().map(|t| t.nume.clone()).collect();
+    ui.set_nume_tipuri(ModelRc::new(VecModel::from(nume_tipuri)));
     ui.set_tipuri(ModelRc::new(VecModel::from(tipuri)));
 
     match lista.obiect_selectat() {
@@ -4078,6 +4081,56 @@ mod teste {
                     "{latime}x{inaltime}, panou {}: tabelul are {reala} px, numele se taie pe {calculata}",
                     if deschise { "deschis" } else { "inchis" }
                 );
+    /// Cu cinci tipuri, randul de unelte tot incape: tipurile trec intr-un
+    /// meniu inaintea butoanelor de actiune, care au prioritate („Harta",
+    /// „Recompara", „..." ieseau din fereastra la 1366 cu bara lata si la
+    /// minimul ferestrei; K-UI-6, auditul Kamikaze 2026-12-14). Latimile sunt
+    /// ale ecranului listei: fereastra fara bara laterala.
+    #[test]
+    fn randul_de_unelte_incape_cu_multe_tipuri() {
+        let w = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        let _ = slint::platform::set_platform(Box::new(Platforma(w.clone())));
+        let ui = FereastraLista::new().expect("fereastra de test");
+        aplica_tema(&ui, Mod::Luminos);
+        let o = |i: usize, tip: &str| model_lista::Obiect {
+            nume: format!("obiect_{i}"),
+            tip: tip.into(),
+            ..lista_de_proba().obiecte()[0].clone()
+        };
+        let obiecte: Vec<_> = ["P", "V", "FN", "TR", "IF", "TF"]
+            .iter()
+            .enumerate()
+            .flat_map(|(k, t)| (0..120 * (k + 1)).map(move |i| o(k * 1000 + i, t)))
+            .collect();
+        let lista = model_lista::Lista::noua(obiecte);
+        ui.show().expect("fereastra se arata");
+        for limba in [texte::Limba::Romana, texte::Limba::Engleza] {
+            aplica_limba(&ui, limba);
+            incarca_lista(&ui, &antet_lista(), &lista);
+            // 900 - 64, 1280 - 252, 1366 - 252, 1440 - 252, 1920 - 252
+            for latime in [836u32, 1028, 1114, 1188, 1668] {
+                ui.window().set_size(slint::PhysicalSize::new(latime, 700));
+                w.request_redraw();
+                let mut buf = vec![
+                    slint::platform::software_renderer::PremultipliedRgbaColor::default();
+                    (latime * 700) as usize
+                ];
+                w.draw_if_needed(|rd| {
+                    rd.render(&mut buf, latime as usize);
+                });
+                let capat = ui.get_capat_antet();
+                assert!(
+                    capat > 0.0 && capat <= latime as f32 - 16.0 + 0.5,
+                    "{limba:?} {latime}: „...\" se termina la {capat} px"
+                );
+                // la minimul ferestrei tipurile sunt in meniu; pe un ecran
+                // lat, cipuri
+                if latime == 836 {
+                    assert!(!ui.get_cipuri_incap(), "{limba:?} {latime}: meniu");
+                }
+                if latime == 1668 {
+                    assert!(ui.get_cipuri_incap(), "{limba:?} {latime}: cipuri");
+                }
             }
         }
     }
