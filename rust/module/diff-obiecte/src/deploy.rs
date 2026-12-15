@@ -846,13 +846,18 @@ fn scrie_script(cale: &Path, continut: &str) -> Rezultat<()> {
 /// `CREATE OR ALTER` pe baza **curenta** — master, referinta, sau, cu „un
 /// singur fisier", baza anterioara. Deci se verifica explicit (F-D1 din
 /// auditul QA).
+///
+/// Comparatia e binara (`Latin1_General_BIN2`), nu in colatia bazei curente:
+/// pe un server cu colatie CS, cu `prod` curenta si `PROD` cazut la `USE`,
+/// o colatie CI a lui `prod` dadea egal si garda tacea (K-DEPLOY-12). Numele
+/// vine din lista serverului, deci e exact.
 fn du_te_in_baza(baza: &str) -> String {
     // numele intra ca **argument** al lui RAISERROR, nu in mesaj: un `%` din
     // numele bazei ar fi altfel citit ca specificator de format
     let nume = baza.replace('\'', "''");
     format!(
         "USE {};\nGO\n\
-         IF DB_NAME() <> N'{nume}'\n\
+         IF DB_NAME() COLLATE Latin1_General_BIN2 <> N'{nume}'\n\
          BEGIN\n    \
              RAISERROR(N'GMotion: nu s-a putut intra in baza %s; nu se executa nimic.', 16, 1, N'{nume}');\n    \
              SET NOEXEC ON;\n\
@@ -2479,6 +2484,16 @@ mod teste {
             assert!(
                 t[poz_use + verificare..].contains(&format!("N'{baza}'")),
                 "se verifica numele bazei"
+            );
+            // K-DEPLOY-12: comparatia e binara, nu in colatia bazei curente
+            // (pe un server CS, dupa `prod`, `USE [PROD]` cazut trecea de o
+            // garda CI)
+            assert!(
+                t[poz_use..].contains(&format!(
+                    "IF DB_NAME() COLLATE Latin1_General_BIN2 <> N'{baza}'"
+                )),
+                "garda binara:\n{}",
+                &t[poz_use..]
             );
         }
         std::fs::remove_dir_all(&d).ok();
