@@ -318,12 +318,23 @@ impl<'a, T: Eq + Hash> SequenceMatcher<'a, T> {
 
     /// Blocurile care se potrivesc, coalescate, cu terminatorul `(la, lb, 0)`.
     pub fn matching_blocks(&self) -> Vec<(usize, usize, usize)> {
+        self.blocuri(u64::MAX)
+            .expect("fara buget, cautarea nu se opreste")
+    }
+
+    /// Ca [`SequenceMatcher::matching_blocks`], dar se opreste (`None`) cand
+    /// pasii facuti ([`SequenceMatcher::operatii`]) trec de `buget`: pe
+    /// secvente lungi cu elemente repetate, cautarea e patratica (K-CORE-10).
+    fn blocuri(&self, buget: u64) -> Option<Vec<(usize, usize, usize)>> {
         let (la, lb) = (self.a.len(), self.b.len());
         let mut coada: Vec<(usize, usize, usize, usize)> = vec![(0, la, 0, lb)];
         let mut potriviri: Vec<(usize, usize, usize)> = Vec::new();
 
         // LIFO, ca in implementarea existenta; ordinea nu conteaza, se sorteaza oricum
         while let Some((alo, ahi, blo, bhi)) = coada.pop() {
+            if self.operatii() > buget {
+                return None;
+            }
             let (i, j, k) = self.find_longest_match(alo, ahi, blo, bhi);
             if k > 0 {
                 potriviri.push((i, j, k));
@@ -356,14 +367,21 @@ impl<'a, T: Eq + Hash> SequenceMatcher<'a, T> {
             out.push((i1, j1, k1));
         }
         out.push((la, lb, 0));
-        out
+        Some(out)
     }
 
     pub fn opcodes(&self) -> Vec<Opcode> {
+        self.opcodes_cu_buget(u64::MAX)
+            .expect("fara buget, cautarea nu se opreste")
+    }
+
+    /// Ca [`SequenceMatcher::opcodes`], sau `None` daca cautarea trece de
+    /// `buget` pasi: cine cheama alege ce face atunci (K-CORE-10).
+    pub fn opcodes_cu_buget(&self, buget: u64) -> Option<Vec<Opcode>> {
         let mut i = 0usize;
         let mut j = 0usize;
         let mut ans: Vec<Opcode> = Vec::new();
-        for (ai, bj, size) in self.matching_blocks() {
+        for (ai, bj, size) in self.blocuri(buget)? {
             let tag = if i < ai && j < bj {
                 Some(Tag::Replace)
             } else if i < ai {
@@ -394,7 +412,7 @@ impl<'a, T: Eq + Hash> SequenceMatcher<'a, T> {
                 });
             }
         }
-        ans
+        Some(ans)
     }
 
     /// `2 * potriviri / (len(a) + len(b))`, cu 1.0 pentru doua secvente goale.
@@ -420,6 +438,20 @@ mod teste {
         let sm = SequenceMatcher::new(&a, &a);
         assert_eq!(sm.find_longest_match(0, 10, 0, 10), (0, 0, 3));
         assert_eq!(sm.find_longest_match(7, 9, 0, 3).2, 0);
+    }
+
+    /// K-CORE-10: cu buget, cautarea se opreste (`None`) cand trece de el;
+    /// fara sa treaca, da exact `opcodes`.
+    #[test]
+    fn opcodes_cu_buget_se_opresc_la_buget() {
+        let a: Vec<u32> = (0..2000).map(|i| (i * 7) % 13).collect();
+        let b: Vec<u32> = (0..2000).map(|i| (i * 5) % 11).collect();
+        let sm = SequenceMatcher::new(&a, &b);
+        assert!(sm.opcodes_cu_buget(10).is_none());
+        let sm = SequenceMatcher::new(&a, &b);
+        let toate = sm.opcodes();
+        let sm = SequenceMatcher::new(&a, &b);
+        assert_eq!(sm.opcodes_cu_buget(u64::MAX), Some(toate));
     }
 
     #[test]

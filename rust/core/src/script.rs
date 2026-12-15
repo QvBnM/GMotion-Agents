@@ -182,6 +182,9 @@ struct Jeton {
     fel: FelJeton,
     /// Pentru identificatori: interiorul, fara paranteze si fara dublari.
     text: String,
+    /// Identificator intre ghilimele (`"..."`): cu `QUOTED_IDENTIFIER OFF`
+    /// e un sir (K-CORE-4).
+    ghilimele: bool,
     start: usize,
     sfarsit: usize,
 }
@@ -206,6 +209,7 @@ fn jetoane(text: &str) -> Vec<Jeton> {
         let jeton = |fel, text: String| Jeton {
             fel,
             text,
+            ghilimele: s.fel == Fel::IdentificatorGhilimele,
             start: s.start,
             sfarsit: s.sfarsit,
         };
@@ -233,6 +237,7 @@ fn jetoane(text: &str) -> Vec<Jeton> {
                     rez.push(Jeton {
                         fel,
                         text: text[start..sf].to_string(),
+                        ghilimele: false,
                         start,
                         sfarsit: sf,
                     });
@@ -309,7 +314,8 @@ fn e_temporar(nume: &str) -> bool {
 }
 
 /// Pozitiile caracterelor `\n` din text, in ordine: indexul pentru [`linia`].
-fn randuri_noi(text: &str) -> Vec<usize> {
+/// Il folosesc si `structura` (K-CORE-11).
+pub(crate) fn randuri_noi(text: &str) -> Vec<usize> {
     text.bytes()
         .enumerate()
         .filter(|&(_, b)| b == b'\n')
@@ -452,16 +458,34 @@ fn alter_tabel(j: &[Jeton], mut i: usize) -> Option<String> {
 /// Textul cu liniile de comanda `sqlcmd` (`:r`, `:setvar`, `:on error`...,
 /// aceeasi regula ca `lexer::linii_sqlcmd`) inlocuite cu spatii, octet cu octet: pozitiile si liniile raman aceleasi.
 fn fara_sqlcmd(text: &str) -> String {
+    use crate::lexer::{segmente, Fel};
+    // o linie dintr-un sir sau comentariu pe mai multe linii nu e comanda:
+    // golita, isi pierdea apostroful de inchidere (K-CORE-6)
+    let necod: Vec<(usize, usize)> = segmente(text)
+        .into_iter()
+        .filter(|s| s.fel != Fel::Cod)
+        .map(|s| (s.start, s.sfarsit))
+        .collect();
+    let mut cursor = 0usize;
     let mut rez = String::with_capacity(text.len());
+    let mut poz = 0usize;
     for (k, l) in text.split('\n').enumerate() {
         if k > 0 {
             rez.push('\n');
         }
-        if crate::lexer::e_comanda_sqlcmd(l) {
+        let inceput = poz + (l.len() - l.trim_start().len());
+        while necod.get(cursor).is_some_and(|&(_, sf)| sf <= inceput) {
+            cursor += 1;
+        }
+        let in_cod = !necod
+            .get(cursor)
+            .is_some_and(|&(st, sf)| st < inceput && inceput < sf);
+        if in_cod && crate::lexer::e_comanda_sqlcmd(l) {
             rez.extend(std::iter::repeat_n(' ', l.len()));
         } else {
             rez.push_str(l);
         }
+        poz += l.len() + 1;
     }
     rez
 }
@@ -470,7 +494,7 @@ fn fara_sqlcmd(text: &str) -> String {
 /// Inainte se numarau `\n`-urile de la inceputul textului la fiecare jeton:
 /// patratic, minute intregi pe un script de 50.000 de `INSERT` (stres,
 /// 2026-12-06).
-fn linia(randuri_noi: &[usize], poz: usize) -> usize {
+pub(crate) fn linia(randuri_noi: &[usize], poz: usize) -> usize {
     randuri_noi.partition_point(|&p| p < poz) + 1
 }
 
@@ -511,6 +535,74 @@ fn e_cte(j: &[Jeton], i: usize) -> Option<String> {
         k += 1;
     }
     (e_cuvant(j.get(k), "as") && e_semn(j.get(k + 1), "(")).then(|| t.text.to_ascii_lowercase())
+}
+
+/// Unde se termina instructiunea unui `WITH`, de la numele primului CTE
+/// (`i`): dupa definitii (`c AS (...)`, despartite prin virgula) vine
+/// instructiunea care le foloseste; ea se termina la primul `;` de nivel 0
+/// sau la inceputul altei instructiuni de nivel 0. Un `MERGE` se termina
+/// doar la `;` (il cere T-SQL): ramurile lui (`THEN DELETE`) sunt tot ale
+/// lui. Fara capat, sfarsitul batch-ului. Inainte, CTE-ul traia pana la
+/// `GO` si ascundea tabelul real cu acelasi nume (K-CORE-5).
+fn sfarsit_cte(j: &[Jeton], i: usize) -> usize {
+    // sare peste o paranteza echilibrata care incepe la `k`
+    let peste = |mut k: usize| {
+        let mut adancime = 0usize;
+        while k < j.len() {
+            if e_semn(j.get(k), "(") {
+                adancime += 1;
+            } else if e_semn(j.get(k), ")") {
+                adancime = adancime.saturating_sub(1);
+                if adancime == 0 {
+                    return k + 1;
+                }
+            }
+            k += 1;
+        }
+        k
+    };
+    // definitiile: nume [(coloane)] AS (...) [, ...]
+    let mut k = i;
+    loop {
+        k += 1;
+        if e_semn(j.get(k), "(") {
+            k = peste(k);
+        }
+        if !e_cuvant(j.get(k), "as") {
+            return j.len();
+        }
+        k = peste(k + 1);
+        if e_semn(j.get(k), ",") {
+            k += 1;
+            continue;
+        }
+        break;
+    }
+    // instructiunea care le foloseste
+    let merge = e_cuvant(j.get(k), "merge");
+    let mut adancime = 0usize;
+    for (p, t) in j.iter().enumerate().skip(k + 1) {
+        if e_semn(Some(t), "(") {
+            adancime += 1;
+        } else if e_semn(Some(t), ")") {
+            adancime = adancime.saturating_sub(1);
+        } else if adancime == 0 {
+            if e_semn(Some(t), ";") {
+                return p;
+            }
+            let incepe = e_unul(
+                Some(t),
+                &[
+                    "insert", "update", "delete", "merge", "drop", "create", "alter", "truncate",
+                    "exec", "execute", "declare", "if", "while", "begin", "end", "print", "return",
+                ],
+            ) || (e_cuvant(Some(t), "with") && !e_semn(j.get(p + 1), "("));
+            if incepe && !merge {
+                return p;
+            }
+        }
+    }
+    j.len()
 }
 
 /// Numele care se termina la jetonul `sf` (inclusiv), citit inapoi:
@@ -571,6 +663,9 @@ struct Cititor<'a> {
     /// Numele CTE-urilor din batch-ul curent (`WITH c AS (...)`): un
     /// `UPDATE c` nu atinge un obiect cu numele asta.
     cte: std::collections::HashSet<String>,
+    /// Jetonul (in batch-ul curent) unde se termina instructiunea CTE-urilor
+    /// din `cte`: de acolo numele lor sunt iar tabele (K-CORE-5).
+    cte_pana: usize,
     /// Jetonul de dupa un `SET ... ON|OFF` din batch-ul curent: acolo incepe
     /// o instructiune noua, deci `ON`-ul dinainte nu e `ON DELETE` (K-CORE-1).
     dupa_set: Option<usize>,
@@ -689,7 +784,16 @@ impl Cititor<'_> {
                 i += 1;
                 continue;
             }
+            self.comanda_periculoasa(&j, i, linie_de(i));
+            // un CTE traieste doar in instructiunea lui (K-CORE-5)
+            if i >= self.cte_pana {
+                self.cte.clear();
+            }
             if let Some(nume) = e_cte(&j, i) {
+                if e_cuvant(i.checked_sub(1).and_then(|p| j.get(p)), "with") {
+                    self.cte.clear();
+                    self.cte_pana = sfarsit_cte(&j, i);
+                }
                 self.cte.insert(nume);
             }
             if let Some(dupa) = self.transfer(&j, i, linie_de(i), conditionat) {
@@ -734,6 +838,9 @@ impl Cititor<'_> {
                 continue;
             }
             let Some((actiune, mut fel, dupa_fel)) = antet(&j, i) else {
+                if e_cuvant(Some(t), "alter") {
+                    self.fel_neurmarit(&j, i, linie_de(i));
+                }
                 i += 1;
                 continue;
             };
@@ -834,34 +941,64 @@ impl Cititor<'_> {
         linie_de: &dyn Fn(usize) -> usize,
         conditionat: bool,
     ) -> Option<usize> {
-        if !e_unul(j.get(i), &["exec", "execute"]) {
+        let e_sp = |p: &[String]| {
+            p.last()
+                .is_some_and(|x| x.eq_ignore_ascii_case("sp_executesql"))
+        };
+        let exec = e_unul(j.get(i), &["exec", "execute"]);
+        // `sp_executesql N'...'` fara `EXEC`, ca prima instructiune din batch
+        let fara_exec = !exec && i == 0 && citeste_nume(j, i).is_some_and(|(p, _)| e_sp(&p));
+        if !exec && !fara_exec {
             return None;
         }
-        let mut k = i + 1;
-        let paranteza = e_semn(j.get(k), "(");
+        let mut k = if exec { i + 1 } else { i };
+        // `EXEC @r = sp_executesql ...`: codul de retur
+        if exec && j.get(k).is_some_and(|t| t.text.starts_with('@')) && e_semn(j.get(k + 1), "=") {
+            k += 2;
+        }
+        let paranteza = exec && e_semn(j.get(k), "(");
         if paranteza {
             k += 1;
         } else {
             let (parti, dupa) = citeste_nume(j, k)?;
-            if !parti
-                .last()
-                .is_some_and(|p| p.eq_ignore_ascii_case("sp_executesql"))
-            {
+            if !e_sp(&parti) {
                 return None;
             }
             k = dupa;
-            if e_cuvant(j.get(k), "@statement") && e_semn(j.get(k + 1), "=") {
+            // parametrul se numeste `@stmt`; `@statement` ramane, din istorie
+            if e_unul(j.get(k), &["@stmt", "@statement"]) && e_semn(j.get(k + 1), "=") {
                 k += 2;
             }
         }
         if e_cuvant(j.get(k), "n") {
             k += 1;
         }
-        let Some(sir) = j.get(k).filter(|t| t.fel == FelJeton::Sir) else {
-            if j.get(k).is_some_and(|t| t.text.starts_with('@')) {
+        // `"..."` e sir doar cu `QUOTED_IDENTIFIER OFF`; necunoscut (`sqlcmd`
+        // il are implicit OFF): se citeste, cu avertizare
+        let qi = self.sesiune.quoted_identifier;
+        let in_ghilimele = j
+            .get(k)
+            .is_some_and(|t| t.fel == FelJeton::Identificator && t.ghilimele);
+        if in_ghilimele && qi != Some(false) {
+            self.rez.avertizari.push((
+                linie_de(i),
+                if qi == Some(true) {
+                    "SQL dinamic intre ghilimele: cu QUOTED_IDENTIFIER ON e un nume, nu se executa; verifica-l de mana".into()
+                } else {
+                    "SQL dinamic intre ghilimele: se executa doar cu QUOTED_IDENTIFIER OFF (implicit in sqlcmd)".into()
+                },
+            ));
+        }
+        let e_sir = |t: &&Jeton| t.fel == FelJeton::Sir || (in_ghilimele && qi != Some(true));
+        let Some(sir) = j.get(k).filter(e_sir) else {
+            if !in_ghilimele {
                 self.rez.avertizari.push((
                     linie_de(i),
-                    "SQL dinamic din variabila: ce creeaza nu se vede de aici".into(),
+                    if j.get(k).is_some_and(|t| t.text.starts_with('@')) {
+                        "SQL dinamic din variabila: ce creeaza nu se vede de aici".into()
+                    } else {
+                        "SQL dinamic care nu se poate citi de aici: ce creeaza nu se vede".into()
+                    },
                 ));
             }
             return Some(k);
@@ -870,10 +1007,12 @@ impl Cititor<'_> {
         let linie = linie_de(k);
         let sesiune = self.sesiune.clone();
         let cte = std::mem::take(&mut self.cte);
+        let cte_pana = self.cte_pana;
         self.text(&continut, linie, conditionat);
         // sesiunea dinamica nu schimba sesiunea scriptului
         self.sesiune = sesiune;
         self.cte = cte;
+        self.cte_pana = cte_pana;
         let mut dupa = k + 1;
         if e_semn(j.get(dupa), "+") {
             self.rez.avertizari.push((
@@ -1306,12 +1445,68 @@ impl Cititor<'_> {
     }
 
     /// `DROP <fel> [IF EXISTS] nume[, nume]`. Intoarce pozitia de dupa.
+    /// `DROP` / `ALTER` pe ceva ce analiza nu urmareste (`DATABASE`, `USER`,
+    /// `LOGIN`): avertizare, nu tacere (K-CORE-7). Ce tine de un tabel
+    /// (`ALTER TABLE t DROP COLUMN`, `ALTER COLUMN`, indecsi) nu.
+    fn fel_neurmarit(&mut self, j: &[Jeton], i: usize, linie: usize) {
+        const AL_TABELULUI: &[&str] = &[
+            "column",
+            "constraint",
+            "index",
+            "statistics",
+            "period",
+            "system_versioning",
+            "fulltext",
+        ];
+        let Some(fel) = j.get(i + 1).filter(|t| t.fel == FelJeton::Cuvant) else {
+            return;
+        };
+        if AL_TABELULUI
+            .iter()
+            .any(|c| fel.text.eq_ignore_ascii_case(c))
+        {
+            return;
+        }
+        self.rez.avertizari.push((
+            linie,
+            format!(
+                "{} {}: analiza nu urmareste ce atinge; verifica-l de mana",
+                j[i].text.to_ascii_uppercase(),
+                fel.text.to_ascii_uppercase()
+            ),
+        ));
+    }
+
+    /// Comenzi care nu ating un obiect, dar strica: `xp_cmdshell` (comanda in
+    /// shell-ul serverului), `SHUTDOWN`, `KILL`, `RESTORE` (K-CORE-7).
+    fn comanda_periculoasa(&mut self, j: &[Jeton], i: usize, linie: usize) {
+        let t = &j[i];
+        if t.fel != FelJeton::Cuvant {
+            return;
+        }
+        let ce = if t.text.eq_ignore_ascii_case("xp_cmdshell") {
+            "xp_cmdshell ruleaza o comanda in shell-ul serverului"
+        } else {
+            // cuvinte rezervate in T-SQL: in cod nu pot fi altceva
+            match t.text.to_ascii_lowercase().as_str() {
+                "shutdown" => "SHUTDOWN opreste serverul",
+                "kill" => "KILL opreste o sesiune",
+                "restore" => "RESTORE suprascrie o baza din backup",
+                _ => return,
+            }
+        };
+        self.rez
+            .avertizari
+            .push((linie, format!("{ce}; verifica-l de mana")));
+    }
+
     fn drop(&mut self, j: &[Jeton], i: usize, linie: usize, conditionat: bool) -> usize {
         let Some(fel) = j
             .get(i + 1)
             .filter(|t| t.fel == FelJeton::Cuvant)
             .and_then(|t| FelObiect::din_cuvant(&t.text))
         else {
+            self.fel_neurmarit(j, i, linie);
             return i + 1;
         };
         let mut k = i + 2;
@@ -1354,6 +1549,7 @@ pub fn analizeaza(script: &str) -> Script {
         rez: &mut rez,
         sesiune: Sesiune::default(),
         cte: Default::default(),
+        cte_pana: 0,
         dupa_set: None,
     };
     c.text(script, 1, false);
@@ -1794,6 +1990,133 @@ mod teste {
         assert!(r
             .iter()
             .all(|i| !i.actiune.e_definitie() || i.detaliu.is_some()));
+    }
+
+    /// K-CORE-5: un CTE traieste doar in instructiunea lui. Numele lui
+    /// ramanea pana la `GO`, deci un `DELETE` ulterior pe tabelul real cu
+    /// acelasi nume era sarit.
+    #[test]
+    fn cte_ul_nu_ascunde_tabelul_dupa_instructiunea_lui() {
+        let nume = |s: &str| -> Vec<(&'static str, String)> {
+            instructiuni(s)
+                .iter()
+                .map(|i| (i.actiune.cod(), i.nume.clone()))
+                .collect()
+        };
+        // cu `;`
+        assert_eq!(
+            nume("WITH Clienti AS (SELECT 1 AS x)\nSELECT * FROM Clienti;\nDELETE FROM Clienti;"),
+            [("DELETE", "Clienti".to_string())]
+        );
+        // fara `;`: instructiunea CTE-ului se termina la urmatoarea
+        assert_eq!(
+            nume("WITH c AS (SELECT 1 AS x)\nSELECT * FROM c\nDELETE FROM c"),
+            [("DELETE", "c".to_string())]
+        );
+        // in instructiunea lui, CTE-ul ramane CTE (si cu mai multe)
+        assert!(
+            nume("WITH a AS (SELECT 1 x), c AS (SELECT * FROM a)\nUPDATE c SET x = 2").is_empty()
+        );
+        assert!(nume("WITH c AS (SELECT 1 x)\nDELETE FROM c WHERE x IN (SELECT 1)").is_empty());
+        // MERGE: ramurile lui sunt tot instructiunea CTE-ului
+        assert!(nume(
+            "WITH c AS (SELECT 1 x)\nMERGE c USING (SELECT 1 y) s ON 1 = 1\nWHEN MATCHED THEN DELETE\nWHEN NOT MATCHED THEN INSERT (x) VALUES (1);"
+        )
+        .iter()
+        .all(|(_, n)| n != "c"));
+    }
+
+    /// K-CORE-6: o linie care incepe cu `:` in interiorul unui sir nu e o
+    /// comanda sqlcmd. Golita, isi pierdea apostroful de inchidere, iar sirul
+    /// inghitea restul scriptului, cu tot cu `DROP TABLE`.
+    #[test]
+    fn linia_cu_doua_puncte_dintr_un_sir_nu_se_goleste() {
+        let r = instructiuni("PRINT 'x\n:a' DROP TABLE dbo.Clienti");
+        assert_eq!(
+            r.iter()
+                .map(|i| (i.actiune.cod(), i.nume.as_str()))
+                .collect::<Vec<_>>(),
+            [("DROP", "Clienti")]
+        );
+        // la fel intr-un comentariu bloc
+        let r = instructiuni("/* x\n:a */ DROP TABLE dbo.Clienti");
+        assert_eq!(r.len(), 1);
+        // o comanda in cod ramane golita
+        let r = analizeaza(":r .\\a.sql\nCREATE PROC dbo.p AS SELECT 1");
+        assert_eq!(r.instructiuni.len(), 1);
+    }
+
+    /// K-CORE-7: comenzile distructive care nu ating un obiect urmarit
+    /// (baza, utilizatori, `xp_cmdshell`, `SHUTDOWN`) treceau fara urma:
+    /// previzualizarea spunea „nimic deosebit".
+    #[test]
+    fn comenzile_distructive_din_afara_obiectelor_dau_avertizare() {
+        let r = analizeaza(
+            "DROP DATABASE Productie\nALTER DATABASE B SET SINGLE_USER\nDROP USER u\nDROP LOGIN l\nEXEC xp_cmdshell 'del c:\\*'\nGO\nSHUTDOWN\nKILL 52\nRESTORE DATABASE B FROM DISK = 'x'\nEXEC master..xp_cmdshell 'dir'",
+        );
+        let linii: Vec<usize> = r.avertizari.iter().map(|(l, _)| *l).collect();
+        assert_eq!(linii, [1, 2, 3, 4, 5, 7, 8, 9, 10], "{:?}", r.avertizari);
+        assert!(
+            r.avertizari[0].1.contains("DROP DATABASE"),
+            "{:?}",
+            r.avertizari
+        );
+        assert!(
+            r.avertizari[4].1.contains("xp_cmdshell"),
+            "{:?}",
+            r.avertizari
+        );
+        // ce tine de un tabel nu e avertizare
+        let r = analizeaza(
+            "ALTER TABLE dbo.t DROP CONSTRAINT c\nALTER TABLE dbo.t ALTER COLUMN x INT\nALTER TABLE dbo.t DROP COLUMN y\nDROP INDEX ix ON dbo.t\nDROP STATISTICS dbo.t.s",
+        );
+        assert!(r.avertizari.is_empty(), "{:?}", r.avertizari);
+    }
+
+    /// K-CORE-4: formele uzuale de SQL dinamic trec prin analiza, nu pe
+    /// langa ea: `sp_executesql` fara `EXEC` la inceput de batch, `EXEC @r =`,
+    /// parametrul `@stmt` (cel real; `@statement` nu exista) si sirul in
+    /// ghilimele cu `QUOTED_IDENTIFIER OFF`.
+    #[test]
+    fn formele_uzuale_de_sql_dinamic_se_citesc() {
+        for s in [
+            "GO\nsp_executesql N'DROP TABLE dbo.Clienti'",
+            "sp_executesql N'DROP TABLE dbo.Clienti'",
+            "EXEC @r = sp_executesql N'DROP TABLE dbo.Clienti'",
+            "EXEC sp_executesql @stmt = N'DROP TABLE dbo.Clienti'",
+            "EXECUTE dbo.sp_executesql @statement = N'DROP TABLE dbo.Clienti'",
+            "SET QUOTED_IDENTIFIER OFF\nGO\nEXEC(\"DROP TABLE dbo.Clienti\")",
+            "SET QUOTED_IDENTIFIER OFF\nGO\nEXEC sp_executesql \"DROP TABLE dbo.Clienti\"",
+        ] {
+            let r = analizeaza(s);
+            assert_eq!(
+                r.instructiuni
+                    .iter()
+                    .map(|i| (i.actiune.cod(), i.nume.as_str()))
+                    .collect::<Vec<_>>(),
+                [("DROP", "Clienti")],
+                "{s:?}: {:?}",
+                r.avertizari
+            );
+            assert!(
+                !r.avertizari.iter().any(|(_, w)| w.contains("variabila")),
+                "{s:?}: {:?}",
+                r.avertizari
+            );
+        }
+        // QUOTED_IDENTIFIER necunoscut (`sqlcmd` il are implicit OFF): se
+        // citeste, cu avertizare; ON: e un nume, nu SQL, dar nici tacere
+        let r = analizeaza("EXEC(\"DROP TABLE dbo.Clienti\")");
+        assert_eq!(r.instructiuni.len(), 1);
+        assert!(!r.avertizari.is_empty(), "{:?}", r.avertizari);
+        let r = analizeaza("SET QUOTED_IDENTIFIER ON\nGO\nEXEC(\"DROP TABLE dbo.Clienti\")");
+        assert!(r.instructiuni.is_empty());
+        assert!(!r.avertizari.is_empty(), "{:?}", r.avertizari);
+        // ce nu se intelege nu trece tacut
+        let r = analizeaza("EXEC sp_executesql @sql_sus");
+        assert!(!r.avertizari.is_empty());
+        let r = analizeaza("EXEC (CONCAT('DROP ', 'TABLE x'))");
+        assert!(!r.avertizari.is_empty(), "{:?}", r.avertizari);
     }
 
     #[test]

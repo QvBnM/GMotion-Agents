@@ -1,6 +1,6 @@
 # gmotion-core
 
-<!-- api-hash: 10a824b2addda798 -->
+<!-- api-hash: d9f5de886d83ce2e -->
 
 ## Rol
 
@@ -72,6 +72,8 @@ Numerele sunt citate din cod si teste; nu se renumeroteaza.
 4. `split_statements` nu taie in interiorul unui literal, al unui comentariu
    bloc, al unei paranteze deschise sau al unui `CASE`.
 4b. **Granitele le da `lexer`**, si in segmentare: nu exista al doilea lexer.
+    Comentariul `--` se inchide la `\n` si la capetele fara `\n` (CR singur,
+    NEL, U+2028, U+2029), ca `GO` in `linii_go` (K-CORE-8).
 4c. **Un bloc e o instructiune intreaga si nimic in plus.** `BEGIN` si `END` au
    blocuri proprii (afara de corpul unui `IF` / `WHILE` / `ELSE`); o
    instructiune neterminata nu se rupe. O diferenta aplicata singura nu
