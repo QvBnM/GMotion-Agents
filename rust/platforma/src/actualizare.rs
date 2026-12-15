@@ -304,12 +304,27 @@ impl Descarcator for Curl {
 }
 
 /// URL-ul de baza: [`VAR_URL`] daca e pus, altfel [`URL_IMPLICIT`].
-pub fn url_baza() -> String {
-    std::env::var(VAR_URL)
+///
+/// Doar `https://` (si `file://` in build-ul de depanare, pentru probe
+/// locale); alta schema se refuza pe nume. Inainte, un `http://` trecea
+/// tacut pana la curl (K-PLATFORMA-3).
+pub fn url_baza() -> Rezultat<String> {
+    let Some(u) = std::env::var(VAR_URL)
         .ok()
         .map(|u| u.trim().trim_end_matches('/').to_string())
         .filter(|u| !u.is_empty())
-        .unwrap_or_else(|| URL_IMPLICIT.to_string())
+    else {
+        return Ok(URL_IMPLICIT.to_string());
+    };
+    let are = |schema: &str| u.get(..schema.len()) == Some(schema);
+    if are("https://") || (cfg!(debug_assertions) && are("file://")) {
+        Ok(u)
+    } else {
+        Err(Eroare::ActualizareDescarcare {
+            url: u,
+            detaliu: format!("{VAR_URL} accepta doar adrese https://"),
+        })
+    }
 }
 
 /// Aduce manifestul publicat, ii verifica semnatura cu cheia aplicatiei

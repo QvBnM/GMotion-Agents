@@ -422,11 +422,20 @@ fn url_ul_de_baza_vine_din_mediu() {
     let _l = LACAT.lock().unwrap_or_else(|e| e.into_inner());
     use gmotion_platforma::actualizare::{url_baza, URL_IMPLICIT, VAR_URL};
     std::env::set_var(VAR_URL, "file:///tmp/rel/ ");
-    assert_eq!(url_baza(), "file:///tmp/rel");
+    assert_eq!(url_baza().unwrap(), "file:///tmp/rel");
+    std::env::set_var(VAR_URL, "https://oglinda.example/rel");
+    assert_eq!(url_baza().unwrap(), "https://oglinda.example/rel");
     std::env::set_var(VAR_URL, "");
-    assert_eq!(url_baza(), URL_IMPLICIT);
+    assert_eq!(url_baza().unwrap(), URL_IMPLICIT);
+    // K-PLATFORMA-3: alta schema decat https (si `file` la depanare) se
+    // refuza pe nume, nu trece pana la curl
+    for rau in ["http://exemplu.invalid/x", "ftp://x/y", "HTTP://x", "x/y"] {
+        std::env::set_var(VAR_URL, rau);
+        let e = url_baza().unwrap_err().to_string();
+        assert!(e.contains("https"), "{rau:?}: {e}");
+    }
     std::env::remove_var(VAR_URL);
-    assert_eq!(url_baza(), URL_IMPLICIT);
+    assert_eq!(url_baza().unwrap(), URL_IMPLICIT);
 }
 
 #[test]

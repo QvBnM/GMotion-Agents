@@ -1956,7 +1956,7 @@ pub fn actualizare(
     };
 
     let curenta = act::versiune_curenta();
-    let baza = act::url_baza();
+    let baza = act::url_baza().map_err(|e| e.to_string())?;
     let m = act::citeste_manifest(&act::Curl, &baza).map_err(|e| e.to_string())?;
     let verdict = act::compara(&curenta, &m);
     let (cod_verdict, explicatie) = match &verdict {
