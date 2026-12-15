@@ -570,6 +570,9 @@ struct Cititor<'a> {
     /// Numele CTE-urilor din batch-ul curent (`WITH c AS (...)`): un
     /// `UPDATE c` nu atinge un obiect cu numele asta.
     cte: std::collections::HashSet<String>,
+    /// Jetonul de dupa un `SET ... ON|OFF` din batch-ul curent: acolo incepe
+    /// o instructiune noua, deci `ON`-ul dinainte nu e `ON DELETE` (K-CORE-1).
+    dupa_set: Option<usize>,
 }
 
 impl Cititor<'_> {
@@ -669,6 +672,7 @@ impl Cititor<'_> {
         let mut i = 0usize;
         let mut conditionat = conditionat_extern;
         self.cte.clear();
+        self.dupa_set = None;
         while i < j.len() {
             let t = &j[i];
             // ce urmeaza dupa un `IF` / `WHILE` poate sa nu ruleze
@@ -693,6 +697,7 @@ impl Cititor<'_> {
                 continue;
             }
             if let Some(dupa) = self.sesiune_din(&j, i) {
+                self.dupa_set = Some(dupa);
                 i = dupa;
                 continue;
             }
@@ -765,7 +770,8 @@ impl Cititor<'_> {
     }
 
     /// `USE baza`, `SET ANSI_NULLS ON`, `SET QUOTED_IDENTIFIER OFF`,
-    /// `SET ANSI_NULLS, QUOTED_IDENTIFIER ON`.
+    /// `SET ANSI_NULLS, QUOTED_IDENTIFIER ON`; orice alt `SET <optiuni> ON|OFF`
+    /// si `SET IDENTITY_INSERT <tabel> ON|OFF` se consuma, fara efect.
     fn sesiune_din(&mut self, j: &[Jeton], i: usize) -> Option<usize> {
         if e_cuvant(j.get(i), "use") {
             let (parti, dupa) = citeste_nume(j, i + 1)?;
@@ -775,6 +781,11 @@ impl Cititor<'_> {
         }
         if !e_cuvant(j.get(i), "set") {
             return None;
+        }
+        // `SET IDENTITY_INSERT dbo.T ON`: optiunea are un nume de tabel
+        if e_cuvant(j.get(i + 1), "identity_insert") {
+            let (_, dupa) = citeste_nume(j, i + 2)?;
+            return e_unul(j.get(dupa), &["on", "off"]).then_some(dupa + 1);
         }
         let mut k = i + 1;
         let mut optiuni = Vec::new();
@@ -1064,8 +1075,11 @@ impl Cititor<'_> {
     fn date(&mut self, j: &[Jeton], i: usize, linie: usize, conditionat: bool) -> Option<usize> {
         // `ON DELETE CASCADE`, `FOR UPDATE OF`, `WHEN MATCHED THEN UPDATE`
         // (clauza unui MERGE): nu sunt instructiuni proprii
+        // `ON`-ul unui `SET NOCOUNT ON` scris fara `;` nu e o clauza: dupa el
+        // incepe o instructiune (K-CORE-1)
         let inainte = i.checked_sub(1).and_then(|p| j.get(p));
-        if e_unul(inainte, &["on", "for", "then"]) || e_semn(inainte, ",") {
+        let clauza = e_unul(inainte, &["on", "for", "then"]) || e_semn(inainte, ",");
+        if clauza && self.dupa_set != Some(i) {
             return None;
         }
         let (cod, mut k) = if e_cuvant(j.get(i), "insert") {
@@ -1332,6 +1346,7 @@ pub fn analizeaza(script: &str) -> Script {
         rez: &mut rez,
         sesiune: Sesiune::default(),
         cte: Default::default(),
+        dupa_set: None,
     };
     c.text(script, 1, false);
     rez.avertizari.sort();
@@ -1591,6 +1606,52 @@ mod teste {
                 ("ALTER", "F", true),
             ]
         );
+    }
+
+    /// K-CORE-1 (auditul Kamikaze): garda pentru `ON DELETE CASCADE` se uita
+    /// doar la jetonul dinainte, deci `ON`-ul de la capatul unui `SET ... ON`
+    /// scris fara `;` ascundea instructiunea urmatoare.
+    #[test]
+    fn instructiunea_de_dupa_set_on_fara_punct_si_virgula_se_vede() {
+        for (s, cod, nume) in [
+            (
+                "SET NOCOUNT ON\nDELETE FROM dbo.Clienti",
+                "DELETE",
+                "Clienti",
+            ),
+            (
+                "SET IDENTITY_INSERT dbo.T ON\nINSERT INTO dbo.T (id) VALUES (1)",
+                "INSERT",
+                "T",
+            ),
+            (
+                "SET XACT_ABORT ON\nTRUNCATE TABLE dbo.Facturi",
+                "TRUNCATE",
+                "Facturi",
+            ),
+            (
+                "SET NOCOUNT ON\nMERGE dbo.A AS t USING s ON 1 = 1 WHEN MATCHED THEN DELETE;",
+                "MERGE",
+                "A",
+            ),
+            (
+                "SET NOCOUNT ON\nUPDATE x SET a = 1 FROM dbo.A x",
+                "UPDATE",
+                "A",
+            ),
+            (
+                "SET ANSI_NULLS, QUOTED_IDENTIFIER OFF\nDELETE dbo.B",
+                "DELETE",
+                "B",
+            ),
+        ] {
+            let r = instructiuni(s);
+            let scurt: Vec<_> = r
+                .iter()
+                .map(|i| (i.actiune.cod(), i.nume.as_str()))
+                .collect();
+            assert_eq!(scurt, vec![(cod, nume)], "{s:?}");
+        }
     }
 
     #[test]
