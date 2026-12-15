@@ -148,6 +148,7 @@ fn comparare_diff_deploy_export() {
             tip: r.tip.clone(),
             cod,
             setari: referinta[&r.obiect].setari,
+            amprenta_server: None,
         });
     }
     assert_eq!(sarite, 1);

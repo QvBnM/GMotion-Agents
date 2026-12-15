@@ -1,6 +1,6 @@
 # gmotion-modul-diff-obiecte
 
-<!-- api-hash: cdda2a55987e6b60 -->
+<!-- api-hash: 531471fb7e72a7dd -->
 
 ## Rol
 
@@ -77,6 +77,10 @@ Numerele sunt citate din cod si teste; nu se renumeroteaza.
    `QUOTED_IDENTIFIER`) din referinta; necunoscute -> `ON`/`ON`.
 6c'. **Dupa fiecare obiect, scriptul se opreste daca acela a cazut**, si in
    deploy, si in revenire. **Neprobat inca pe SQL Server.**
+6c''. **Inainte de fiecare obiect, scriptul verifica tinta la rulare**
+   (`HASHBYTES` pe `OBJECT_DEFINITION`): versiunea de la plan, lipsa daca e
+   nou, sau cea deployata; altfel se opreste (K-DEPLOY-1). La fel revenirea.
+   Amprenta tintei e `DeDeployat::amprenta_server`. **Neprobat pe SQL Server.**
 6d. **Obiectele unei baze se scriu dupa dependente**; ciclurile nu pierd obiecte.
    Si dupa codul de pe server cand ruleaza (tinta la deploy, deployatul la
    revenire): un obiect legat acolo cu `SCHEMABINDING` se schimba inaintea

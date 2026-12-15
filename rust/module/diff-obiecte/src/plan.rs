@@ -425,6 +425,7 @@ impl Plan {
                     &p.obiect,
                 ),
                 setari: o.setari,
+                amprenta_server: None,
             });
         }
         Ok(pe_baza)
@@ -450,6 +451,7 @@ impl Plan {
                     tip: o.tip.clone(),
                     cod: aplica_create_or_alter(&o.definitie, &p.obiect),
                     setari: o.setari,
+                    amprenta_server: Some(gmotion_core::hashbytes_sha256(&o.definitie)),
                 }),
                 None => PasRevenire::Sterge(DeDeployat {
                     obiect: p.obiect.clone(),
@@ -459,6 +461,7 @@ impl Plan {
                         .map(|o| aplica_create_or_alter(&o.definitie, &p.obiect))
                         .unwrap_or_default(),
                     setari: None,
+                    amprenta_server: None,
                 }),
             };
             pe_baza.entry(p.baza.clone()).or_default().push(pas);

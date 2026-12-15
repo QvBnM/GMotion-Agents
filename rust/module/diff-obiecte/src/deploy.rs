@@ -42,6 +42,10 @@ pub struct DeDeployat {
     /// Setarile cu care a fost creat obiectul in referinta. `None`: necunoscute
     /// (instantaneu vechi) — se scrie `ON`/`ON`, ca SSMS.
     pub setari: Option<gmotion_db::Setari>,
+    /// `HASHBYTES('SHA2_256', ...)` al definitiei din tinta, neatinse
+    /// ([`gmotion_core::hashbytes_sha256`]); doar la [`PasRevenire::Reface`].
+    /// Din ea, scriptul verifica la rulare ca obiectul e cel de la plan.
+    pub amprenta_server: Option<String>,
 }
 
 /// Un pas din scriptul de revenire.
@@ -612,6 +616,7 @@ pub fn verifica_text_final(obiect: &str, tip: &str, text: &str) -> Rezultat<()> 
         tip: tip.to_string(),
         cod: text.to_string(),
         setari: None,
+        amprenta_server: None,
     })?;
     cod_inchis(obiect, text)?;
     let linii = gmotion_core::lexer::linii_go(text);
@@ -888,6 +893,62 @@ fn bloc(o: &DeDeployat) -> String {
     text.push_str(&crlf("\nGO\n"));
     text.push_str(&opreste_daca_a_cazut(&o.obiect));
     text
+}
+
+/// Blocul unui obiect de deploy, precedat de garda de rulare cand se stie
+/// ce e in tinta (`revenire`).
+fn bloc_pazit(
+    o: &DeDeployat,
+    baza: &str,
+    revenire: Option<&BTreeMap<String, Vec<PasRevenire>>>,
+) -> String {
+    let pas = revenire.and_then(|r| r.get(baza)).and_then(|pasi| {
+        pasi.iter().find(|p| match p {
+            PasRevenire::Reface(t) | PasRevenire::Sterge(t) => t.obiect == o.obiect,
+        })
+    });
+    let garda = match pas {
+        Some(PasRevenire::Reface(t)) => t
+            .amprenta_server
+            .as_deref()
+            .map(|h| garda_pe_server(&o.obiect, Some(h), &o.cod)),
+        Some(PasRevenire::Sterge(_)) => Some(garda_pe_server(&o.obiect, None, &o.cod)),
+        None => None,
+    };
+    format!("{}{}", garda.unwrap_or_default(), bloc(o))
+}
+
+/// Inainte de un obiect: pe server trebuie sa fie versiunea de la plan
+/// (`la_plan`, amprenta `HASHBYTES`; `None`: obiectul lipsea) sau cea pe care
+/// o scrie deploy-ul (`deployat`, cu sau fara capat de linie inainte de
+/// `GO`), altfel scriptul se opreste ca la [`opreste_daca_a_cazut`].
+///
+/// Garda pe amprenta din plan ruleaza cand se **scrie** fisierul; scriptul
+/// poate rula zile mai tarziu, iar un hotfix facut intre timp era suprascris
+/// fara semn, si revenirea il pierdea si ea (K-DEPLOY-1). Versiunea deployata
+/// e acceptata ca scriptul sa se poata relua dupa o oprire, iar revenirea sa
+/// mearga si dupa un deploy partial. Un obiect lipsa da `0x` (din `ISNULL`).
+/// **Neprobat inca pe SQL Server.**
+fn garda_pe_server(obiect: &str, la_plan: Option<&str>, deployat: &str) -> String {
+    let h = gmotion_core::hashbytes_sha256;
+    let acceptate = [
+        la_plan.unwrap_or("").to_string(),
+        h(deployat),
+        h(&format!("{deployat}\r\n")),
+    ]
+    .iter()
+    .map(|a| format!("0x{a}"))
+    .collect::<Vec<_>>()
+    .join(", ");
+    crlf(&format!(
+        "IF ISNULL(HASHBYTES('SHA2_256', OBJECT_DEFINITION(OBJECT_ID(N'{}'))), 0x) NOT IN ({acceptate})\n\
+         BEGIN\n    \
+             RAISERROR(N'GMotion: %s s-a schimbat pe server de la plan; restul scriptului nu se mai executa. Compara din nou.', 16, 1, N'{}');\n    \
+             SET NOEXEC ON;\n\
+         END\nGO\n",
+        nume_calificat(obiect).replace('\'', "''"),
+        obiect.replace('\'', "''")
+    ))
 }
 
 /// Dupa fiecare obiect: daca batch-ul lui a cazut, restul scriptului nu se
@@ -1439,12 +1500,26 @@ fn text_revenire(
          {GARDA_VERSIUNE}{}",
         du_te_in_baza(baza)
     ));
+    // pe server e atunci codul deployat (sau, dupa un deploy oprit la
+    // jumatate, cel de dinainte): altceva opreste revenirea (K-DEPLOY-1)
+    let deployat = |o: &DeDeployat| {
+        deployate
+            .iter()
+            .find(|d| d.obiect == o.obiect)
+            .map(|d| d.cod.as_str())
+    };
     for i in ordine_dupa_dependente(&sterse, &[]).into_iter().rev() {
+        if let Some(cod) = deployat(&sterse[i]) {
+            text.push_str(&garda_pe_server(&sterse[i].obiect, None, cod));
+        }
         text.push_str(&sterge(&sterse[i]));
     }
-    // pe server e atunci codul deployat
     for i in ordine_dupa_dependente(&reface, deployate) {
-        text.push_str(&bloc(&reface[i]));
+        let o = &reface[i];
+        if let (Some(h), Some(cod)) = (o.amprenta_server.as_deref(), deployat(o)) {
+            text.push_str(&garda_pe_server(&o.obiect, Some(h), cod));
+        }
+        text.push_str(&bloc(o));
     }
     text.push_str(&crlf(SFARSIT_SCRIPT));
     text
@@ -1520,7 +1595,11 @@ fn fisiere_deploy(
                     );
                     adauga(
                         nume,
-                        format!("{}{}", antet(baza, referinta, acum, true), bloc(o)),
+                        format!(
+                            "{}{}",
+                            antet(baza, referinta, acum, true),
+                            bloc_pazit(o, baza, revenire)
+                        ),
                     );
                 }
             }
@@ -1540,7 +1619,7 @@ fn fisiere_deploy(
                     );
                     let mut text = antet(baza, referinta, acum, true);
                     for o in grup {
-                        text.push_str(&bloc(o));
+                        text.push_str(&bloc_pazit(o, baza, revenire));
                     }
                     adauga(nume, text);
                 }
@@ -1553,7 +1632,7 @@ fn fisiere_deploy(
                 // fisier: altfel al doilea set ar rula pe baza anterioara
                 text.push_str(&antet(baza, referinta, acum, false));
                 for o in obiecte {
-                    text.push_str(&bloc(o));
+                    text.push_str(&bloc_pazit(o, baza, revenire));
                 }
                 text.push_str("\r\n");
             }
@@ -1563,7 +1642,7 @@ fn fisiere_deploy(
             for (baza, obiecte) in pe_baza {
                 let mut text = antet(baza, referinta, acum, pe_baza.len() > 1);
                 for o in obiecte {
-                    text.push_str(&bloc(o));
+                    text.push_str(&bloc_pazit(o, baza, revenire));
                 }
                 adauga(slug(baza), text);
             }
@@ -1835,18 +1914,21 @@ mod teste {
                     tip: "P".into(),
                     cod: "CREATE OR ALTER PROCEDURE dbo.pA AS SELECT 1".into(),
                     setari: None,
+                    amprenta_server: None,
                 },
                 DeDeployat {
                     obiect: "dbo.vB".into(),
                     tip: "V".into(),
                     cod: "CREATE OR ALTER VIEW dbo.vB AS SELECT 2".into(),
                     setari: None,
+                    amprenta_server: None,
                 },
                 DeDeployat {
                     obiect: "dbo.pC".into(),
                     tip: "P".into(),
                     cod: "CREATE OR ALTER PROCEDURE dbo.pC AS SELECT 3".into(),
                     setari: None,
+                    amprenta_server: None,
                 },
             ],
         );
@@ -1857,6 +1939,7 @@ mod teste {
                 tip: "P".into(),
                 cod: "CREATE OR ALTER PROCEDURE dbo.pA AS SELECT 1".into(),
                 setari: None,
+                amprenta_server: None,
             }],
         );
         m
@@ -1868,6 +1951,7 @@ mod teste {
             tip: "P".into(),
             cod: cod.into(),
             setari: None,
+            amprenta_server: None,
         }
     }
 
@@ -2193,6 +2277,7 @@ mod teste {
                 tip: "P".into(),
                 cod: format!("CREATE PROCEDURE dbo.p{i} AS SELECT {i}"),
                 setari: None,
+                amprenta_server: None,
             })
             .collect();
         let m = BTreeMap::from([("Client".to_string(), obiecte)]);
@@ -2444,6 +2529,7 @@ mod teste {
                 tip: "P".into(),
                 cod: "CREATE PROCEDURE dbo.p AS SELECT 1".into(),
                 setari: None,
+                amprenta_server: None,
             }],
         );
         let r = scrie(&d, "Ref", &m, ModImpartire::PerBaza, 0, "a").unwrap();
@@ -2473,6 +2559,7 @@ mod teste {
             tip: tip.into(),
             cod: cod.into(),
             setari: None,
+            amprenta_server: None,
         };
         for (tip, cod) in [
             ("P", "DELETE FROM dbo.Facturi"),
@@ -2518,6 +2605,7 @@ mod teste {
                 ansi_nulls: true,
                 quoted_identifier: qi,
             }),
+            amprenta_server: None,
         }
     }
 
@@ -2870,6 +2958,7 @@ mod teste {
             tip: "P".into(),
             cod: cod.into(),
             setari: None,
+            amprenta_server: None,
         };
         assert!(verifica_capul(&o).is_ok());
         assert!(
@@ -2912,6 +3001,7 @@ mod teste {
                     tip: "P".into(),
                     cod: "CREATE PROCEDURE dbo.p AS SELECT 1".into(),
                     setari: None,
+                    amprenta_server: None,
                 }],
             );
             scrie(&baza.join(cerut), "Ref", &m, ModImpartire::PerBaza, 0, "a").unwrap();
@@ -3082,6 +3172,72 @@ mod teste {
             problema(&o("dbo.p", "  ")).map(|e| e.cod()),
             Some("GM-MOD-011")
         );
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// K-DEPLOY-1 (auditul Kamikaze): garda pe amprenta tintei ruleaza cand se
+    /// scrie fisierul; scriptul poate rula zile mai tarziu si suprascria un
+    /// hotfix fara semn. Acum fiecare obiect e verificat si la rulare: pe
+    /// server trebuie sa fie versiunea de la plan (sau sa lipseasca, daca e
+    /// nou) ori cea deployata (scriptul se poate relua, revenirea merge si
+    /// dupa un deploy partial). Altfel RAISERROR si NOEXEC: se opreste tot.
+    #[test]
+    fn scriptul_verifica_la_rulare_ca_tinta_e_cea_de_la_plan() {
+        let f_vechi = "CREATE FUNCTION dbo.F() RETURNS INT AS BEGIN RETURN 1 END";
+        let f_nou = "CREATE OR ALTER FUNCTION dbo.F() RETURNS INT AS BEGIN RETURN 2 END";
+        let p_nou = "CREATE OR ALTER PROCEDURE dbo.P AS SELECT 1";
+        let h = gmotion_core::hashbytes_sha256;
+        let deploy = BTreeMap::from([(
+            "Client1".to_string(),
+            vec![
+                dd("dbo.F", "FN", f_nou, true),
+                dd("dbo.P", "P", p_nou, true),
+            ],
+        )]);
+        let mut f_tinta = dd(
+            "dbo.F",
+            "FN",
+            &aplica_create_or_alter(f_vechi, "dbo.F"),
+            true,
+        );
+        f_tinta.amprenta_server = Some(h(f_vechi));
+        let rev = BTreeMap::from([(
+            "Client1".to_string(),
+            vec![
+                PasRevenire::Reface(f_tinta),
+                PasRevenire::Sterge(dd("dbo.P", "P", p_nou, true)),
+            ],
+        )]);
+        let d = dir("garda-rulare");
+        let r = scrie_cu_revenire(&d, "Ref", &deploy, &rev, ModImpartire::PerBaza, 0, "t").unwrap();
+        let garda_f = format!(
+            "OBJECT_DEFINITION(OBJECT_ID(N'[dbo].[F]'))), 0x) NOT IN (0x{}, 0x{}, 0x{})",
+            h(f_vechi),
+            h(f_nou),
+            h(&format!("{f_nou}\r\n"))
+        );
+        let garda_p = format!(
+            "OBJECT_DEFINITION(OBJECT_ID(N'[dbo].[P]'))), 0x) NOT IN (0x, 0x{}, 0x{})",
+            h(p_nou),
+            h(&format!("{p_nou}\r\n"))
+        );
+        for (fisier, inainte_de) in [
+            (&r.fisiere[0], ["FUNCTION dbo.F", "PROCEDURE dbo.P"]),
+            (
+                &r.revenire[0],
+                ["RETURN 1 END", "DROP PROCEDURE IF EXISTS [dbo].[P]"],
+            ),
+        ] {
+            let t = std::fs::read_to_string(fisier).unwrap();
+            for (garda, obiect) in [(&garda_f, inainte_de[0]), (&garda_p, inainte_de[1])] {
+                let g = t
+                    .find(garda.as_str())
+                    .unwrap_or_else(|| panic!("{garda}\n{t}"));
+                let o = t.find(obiect).unwrap_or_else(|| panic!("{obiect}\n{t}"));
+                assert!(g < o, "garda inaintea obiectului {obiect}:\n{t}");
+                assert!(t[g..o].contains("SET NOEXEC ON"), "{t}");
+            }
+        }
         std::fs::remove_dir_all(&d).ok();
     }
 
