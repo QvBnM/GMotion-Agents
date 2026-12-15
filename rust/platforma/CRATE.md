@@ -1,6 +1,6 @@
 # gmotion-platforma
 
-<!-- api-hash: d974edbbe074f353 -->
+<!-- api-hash: 091d41b8b0a997d4 -->
 
 ## Rol
 
@@ -111,16 +111,15 @@ publica drept `<nume>/<metoda>`.
 | `GM-PLAT-013` | `versiune.json` stricat, alt format, sau fara exe-ul care ruleaza | release-ul `ultima` pe GitHub |
 | `GM-PLAT-014` | exe cu alta marime / amprenta, sau `versiune.json` cu semnatura care nu se verifica: nu s-a inlocuit nimic | descarcare intrerupta, proxy; semnatura: secretul `GMOTION_CHEIE_SEMNARE` vs `cheie-actualizare.pub` |
 | `GM-PLAT-015` | exe-ul nu poate fi inlocuit: drepturi pe director, `.vechi` inca in folosinta | directorul aplicatiei |
+| `GM-PLAT-017` | exe-ul are alt nume decat cel publicat (`gmotion-ui (1).exe`) | numele fisierului |
 | `GM-PLAT-016` | numele dat la verificarea porturilor nu se rezolva (DNS, greseala de tipar) | `src/retea.rs` |
 
 ### Capcane (mutate din `STARE.md` pe 2026-12-14, ca atare)
 
 - **Un fisier temporar de test cu nume previzibil pica poarta aleator.**
-  `platforma/tests/actualizare.rs` numea fisierul dupa lungimea octetilor, iar
-  doua teste paralele cu date de aceeasi marime isi suprascriau datele; poarta
-  cadea o rulare din cateva zeci, niciodata cand rulai testul singur. Reparat
-  cu un contor atomic in nume (2026-12-05). Daca mai vezi un esec „imposibil"
-  care nu se reproduce izolat, caut-o aici intai.
+  `tests/actualizare.rs` cadea o rulare din cateva zeci (nume dupa marimea
+  datelor); reparat cu un contor atomic (2026-12-05). Un esec „imposibil"
+  care nu se reproduce izolat: caut-o aici intai.
 - **Un test care citeste un fisier de sesiune nu-l citeste ca text.** Pe
   Windows e criptat cu DPAPI, deci `read_to_string` cade cu „stream did not
   contain valid UTF-8" — in test, pe o cale care in produs merge. Se trece

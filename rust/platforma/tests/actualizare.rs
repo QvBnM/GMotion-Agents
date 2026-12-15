@@ -438,6 +438,23 @@ fn exe_ul_care_ruleaza_trebuie_sa_fie_publicat() {
     assert_eq!(e.cod(), "GM-PLAT-013");
 }
 
+/// K-PLATFORMA-6: un exe redenumit de browser (`gmotion-ui (1).exe`) nu e
+/// in manifest; mesajul spune ca numele e de vina, nu release-ul.
+#[test]
+fn exe_ul_redenumit_spune_ca_numele_e_de_vina() {
+    let d = director("redenumit");
+    let m = manifest(&[("gmotion-ui.exe", b"nou-ui")]);
+    let fals = Fals::default().cu("gmotion-ui.exe", b"nou-ui");
+    std::fs::write(d.join("gmotion-ui (1).exe"), b"vechi-ui").unwrap();
+    let e = aplica(&fals, BAZA, &m, &d, "gmotion-ui (1).exe").unwrap_err();
+    assert_eq!(e.cod(), "GM-PLAT-017", "{e}");
+    assert!(fals.cerute.borrow().is_empty(), "nu se descarca nimic");
+    assert_eq!(
+        std::fs::read(d.join("gmotion-ui (1).exe")).unwrap(),
+        b"vechi-ui"
+    );
+}
+
 #[test]
 fn vechiul_care_nu_se_poate_sterge_opreste_inlocuirea() {
     let d = director("inlocuire");

@@ -65,6 +65,9 @@ pub enum Eroare {
 
     #[error("[GM-PLAT-016] numele {gazda} nu se rezolva: {detaliu}")]
     GazdaNerezolvata { gazda: String, detaliu: String },
+
+    #[error("[GM-PLAT-017] acest program se numeste {nume}, iar versiunea publicata are {publicate}: redenumeste-l cu numele publicat si incearca din nou. Nu s-a inlocuit nimic")]
+    ActualizareNumeExe { nume: String, publicate: String },
 }
 
 impl Eroare {
@@ -86,6 +89,7 @@ impl Eroare {
             Eroare::ActualizareVerificare { .. } => "GM-PLAT-014",
             Eroare::ActualizareInlocuire { .. } => "GM-PLAT-015",
             Eroare::GazdaNerezolvata { .. } => "GM-PLAT-016",
+            Eroare::ActualizareNumeExe { .. } => "GM-PLAT-017",
         }
     }
 }
@@ -187,6 +191,10 @@ mod teste {
             Eroare::GazdaNerezolvata {
                 gazda: "g".into(),
                 detaliu: "d".into(),
+            },
+            Eroare::ActualizareNumeExe {
+                nume: "n".into(),
+                publicate: "p".into(),
             },
         ];
         let mut c: Vec<&str> = toate.iter().map(|e| e.cod()).collect();

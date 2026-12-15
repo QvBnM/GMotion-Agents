@@ -437,11 +437,7 @@ pub fn aplica_cu_pasi(
     exe: &str,
     pe_pas: &dyn Fn(PasActualizare<'_>),
 ) -> Rezultat<Inlocuite> {
-    if !m.fisiere.contains_key(exe) {
-        return Err(eroare_manifest(format!(
-            "versiunea publicata nu contine {exe}"
-        )));
-    }
+    let exe = cheie_exe(m, exe, cfg!(windows))?;
     let de_luat: Vec<&String> = m
         .fisiere
         .keys()
@@ -525,6 +521,35 @@ pub fn aplica_cu_pasi(
     }
     pe_pas(PasActualizare::Gata { din });
     Ok(Inlocuite { fisiere })
+}
+
+/// Numele exe-ului care ruleaza, asa cum e cheia lui in manifest.
+///
+/// Pe Windows (`fara_majuscule`) `GMotion-UI.exe` e acelasi fisier cu
+/// `gmotion-ui.exe`, deci se potriveste fara majuscule. Un exe redenumit
+/// (`gmotion-ui (1).exe`, al doilea download din browser) nu se ghiceste:
+/// `GM-PLAT-017` spune ca numele e de vina, nu release-ul (K-PLATFORMA-6).
+/// Un nume publicat de obicei care lipseste din manifest ramane `GM-PLAT-013`.
+fn cheie_exe<'a>(m: &'a Manifest, exe: &str, fara_majuscule: bool) -> Rezultat<&'a str> {
+    let potrivit = m
+        .fisiere
+        .keys()
+        .find(|n| n.as_str() == exe || (fara_majuscule && n.eq_ignore_ascii_case(exe)));
+    if let Some(n) = potrivit {
+        return Ok(n.as_str());
+    }
+    let obisnuit = ["gmotion-ui.exe", "gmotion.exe", "gmotion-ui", "gmotion"]
+        .iter()
+        .any(|n| *n == exe || (fara_majuscule && n.eq_ignore_ascii_case(exe)));
+    if obisnuit {
+        return Err(eroare_manifest(format!(
+            "versiunea publicata nu contine {exe}"
+        )));
+    }
+    Err(Eroare::ActualizareNumeExe {
+        nume: exe.to_string(),
+        publicate: m.fisiere.keys().cloned().collect::<Vec<_>>().join(", "),
+    })
 }
 
 /// Sterge ce a ramas de la o actualizare trecuta (`*.vechi`, `*.nou`) pentru
@@ -675,4 +700,57 @@ fn data_valida(d: &str) -> bool {
 
 fn eroare_manifest(detaliu: String) -> Eroare {
     Eroare::ActualizareManifest { detaliu }
+}
+
+#[cfg(test)]
+mod teste {
+    use super::*;
+
+    fn manifest(nume: &[&str]) -> Manifest {
+        Manifest {
+            format: 1,
+            commit: "b".repeat(40),
+            branch: "main".into(),
+            data: "2026-12-15T10:00:00Z".into(),
+            numar: None,
+            mesaj: String::new(),
+            fisiere: nume
+                .iter()
+                .map(|n| {
+                    (
+                        n.to_string(),
+                        FisierPublicat {
+                            marime: 1,
+                            sha256: "0".repeat(64),
+                            descarca: None,
+                        },
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    /// K-PLATFORMA-6: pe Windows `GMotion-UI.exe` e acelasi fisier cu
+    /// `gmotion-ui.exe`; un nume redenumit spune ca numele e de vina.
+    #[test]
+    fn numele_exe_se_potriveste_fara_majuscule_pe_windows() {
+        let m = manifest(&["gmotion-ui.exe", "gmotion.exe"]);
+        assert_eq!(
+            cheie_exe(&m, "GMotion-UI.exe", true).ok(),
+            Some("gmotion-ui.exe")
+        );
+        assert_eq!(
+            cheie_exe(&m, "gmotion.exe", false).ok(),
+            Some("gmotion.exe")
+        );
+        let e = cheie_exe(&m, "GMotion-UI.exe", false).unwrap_err();
+        assert_eq!(e.cod(), "GM-PLAT-017");
+        let e = cheie_exe(&m, "gmotion-ui (1).exe", true).unwrap_err();
+        assert_eq!(e.cod(), "GM-PLAT-017");
+        assert!(e.to_string().contains("gmotion-ui (1).exe"), "{e}");
+        assert!(e.to_string().contains("gmotion-ui.exe, gmotion.exe"), "{e}");
+        // un nume publicat de obicei, lipsa din manifest: vina e a release-ului
+        let e = cheie_exe(&manifest(&["gmotion.exe"]), "gmotion-ui.exe", true).unwrap_err();
+        assert_eq!(e.cod(), "GM-PLAT-013");
+    }
 }
