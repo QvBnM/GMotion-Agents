@@ -1048,6 +1048,16 @@ fn nume_referite(cod: &str) -> Vec<Vec<String>> {
 /// si impactul estimat il folosesc pe acesta. Numele cu schema se cauta exact;
 /// cel scurt, doar daca e unic in lista (un nume scurt ambiguu nu se leaga).
 pub(crate) fn referinte(obiecte: &[(&str, &str)]) -> Vec<Vec<usize>> {
+    referinte_cu_fel(obiecte)
+        .into_iter()
+        .map(|deps| deps.into_iter().map(|(j, _)| j).collect())
+        .collect()
+}
+
+/// Ca [`referinte`], cu felul legaturii: `true` daca s-a gasit doar prin
+/// numele scurt (`Raport`), deci poate fi un alias sau o coloana, nu un
+/// obiect (K-DEPLOY-9); `false` daca macar o data e calificata (`dbo.Raport`).
+fn referinte_cu_fel(obiecte: &[(&str, &str)]) -> Vec<Vec<(usize, bool)>> {
     use std::collections::HashMap;
     let mut dupa_nume_complet: HashMap<String, usize> = HashMap::new();
     let mut dupa_nume_scurt: HashMap<String, Option<usize>> = HashMap::new();
@@ -1064,9 +1074,12 @@ pub(crate) fn referinte(obiecte: &[(&str, &str)]) -> Vec<Vec<usize>> {
         .iter()
         .enumerate()
         .map(|(i, (_, cod))| {
-            let mut deps: Vec<usize> = Vec::new();
+            let mut deps: Vec<(usize, bool)> = Vec::new();
             for parti in nume_referite(cod) {
-                let gasit = if parti.len() >= 2 {
+                let scurt = parti.len() < 2;
+                let gasit = if scurt {
+                    dupa_nume_scurt.get(&parti[0]).copied().flatten()
+                } else {
                     dupa_nume_complet
                         .get(&format!(
                             "{}.{}",
@@ -1074,12 +1087,11 @@ pub(crate) fn referinte(obiecte: &[(&str, &str)]) -> Vec<Vec<usize>> {
                             parti[parti.len() - 1]
                         ))
                         .copied()
-                } else {
-                    dupa_nume_scurt.get(&parti[0]).copied().flatten()
                 };
                 if let Some(j) = gasit.filter(|&j| j != i) {
-                    if !deps.contains(&j) {
-                        deps.push(j);
+                    match deps.iter_mut().find(|(k, _)| *k == j) {
+                        Some(d) => d.1 &= scurt,
+                        None => deps.push((j, scurt)),
                     }
                 }
             }
@@ -1097,8 +1109,10 @@ pub(crate) fn referinte(obiecte: &[(&str, &str)]) -> Vec<Vec<usize>> {
 /// Dependentele se iau din cod (prin lexer), comparate cu numele obiectelor
 /// din deploy — nu din `sys.sql_expression_dependencies`, ca sa mearga si din
 /// instantanee. La egalitate: functii, view-uri, proceduri, triggere, apoi
-/// ordinea primita. Un ciclu nu pierde obiecte: cele ramase se adauga la
-/// final, in aceeasi ordine, cu avertisment.
+/// ordinea primita. Un ciclu se rupe intai la o legatura facuta doar prin
+/// numele scurt (poate fi un alias de coloana, K-DEPLOY-9); unul doar din
+/// nume calificate nu pierde obiecte: cele ramase se adauga la final, in
+/// aceeasi ordine, cu avertisment.
 ///
 /// `pe_server`: aceleasi obiecte (dupa nume) cum sunt pe server cand ruleaza
 /// scriptul — codul din tinta la deploy, codul deployat la revenire; gol
@@ -1121,13 +1135,21 @@ pub fn ordine_dupa_dependente(obiecte: &[DeDeployat], pe_server: &[DeDeployat]) 
         .iter()
         .map(|o| (o.obiect.as_str(), o.cod.as_str()))
         .collect();
-    let mut urmasi: Vec<Vec<usize>> = vec![Vec::new(); n];
+    // muchiile: (urmas, doar pe nume scurt); `scurte[i]`: cate din intrarile
+    // lui `i` sunt doar pe nume scurt, deci se pot rupe la un ciclu
+    let mut urmasi: Vec<Vec<(usize, bool)>> = vec![Vec::new(); n];
     let mut intrari = vec![0usize; n];
-    let deps_noi = referinte(&perechi);
-    for (i, deps) in deps_noi.iter().enumerate() {
-        for &j in deps {
-            urmasi[j].push(i);
+    let mut scurte = vec![0usize; n];
+    let deps_cu_fel = referinte_cu_fel(&perechi);
+    let deps_noi: Vec<Vec<usize>> = deps_cu_fel
+        .iter()
+        .map(|d| d.iter().map(|&(j, _)| j).collect())
+        .collect();
+    for (i, deps) in deps_cu_fel.iter().enumerate() {
+        for &(j, scurt) in deps {
+            urmasi[j].push((i, scurt));
             intrari[i] += 1;
+            scurte[i] += usize::from(scurt);
         }
     }
     // codul de pe server, pe aceleasi pozitii; gol unde obiectul nu e acolo
@@ -1151,7 +1173,7 @@ pub fn ordine_dupa_dependente(obiecte: &[DeDeployat], pe_server: &[DeDeployat]) 
         for j in deps {
             // inca legat si in codul nou: nicio ordine nu ajuta, ramane cum e
             if !deps_noi[i].contains(&j) {
-                urmasi[i].push(j);
+                urmasi[i].push((j, false));
                 intrari[j] += 1;
             }
         }
@@ -1161,15 +1183,31 @@ pub fn ordine_dupa_dependente(obiecte: &[DeDeployat], pe_server: &[DeDeployat]) 
         .filter(|&i| intrari[i] == 0)
         .map(|i| Reverse((rang(&obiecte[i].tip), i)))
         .collect();
+    let mut intrat = vec![false; n];
+    for Reverse((_, i)) in gata.iter() {
+        intrat[*i] = true;
+    }
     let mut ordine = Vec::with_capacity(n);
-    while let Some(Reverse((_, i))) = gata.pop() {
-        ordine.push(i);
-        for &k in &urmasi[i] {
-            intrari[k] -= 1;
-            if intrari[k] == 0 {
-                gata.push(Reverse((rang(&obiecte[k].tip), k)));
+    loop {
+        while let Some(Reverse((_, i))) = gata.pop() {
+            ordine.push(i);
+            for &(k, scurt) in &urmasi[i] {
+                intrari[k] = intrari[k].saturating_sub(1);
+                scurte[k] = scurte[k].saturating_sub(usize::from(scurt));
+                if intrari[k] == 0 && !intrat[k] {
+                    intrat[k] = true;
+                    gata.push(Reverse((rang(&obiecte[k].tip), k)));
+                }
             }
         }
+        // ciclu: un nume scurt poate fi un alias sau o coloana (K-DEPLOY-9),
+        // deci se rupe intai la un obiect care asteapta doar dupa nume scurte
+        let rupt = (0..n)
+            .filter(|&i| !intrat[i] && intrari[i] == scurte[i])
+            .min_by_key(|&i| (rang(&obiecte[i].tip), i));
+        let Some(i) = rupt else { break };
+        intrat[i] = true;
+        gata.push(Reverse((rang(&obiecte[i].tip), i)));
     }
     if ordine.len() < n {
         let mut pus = vec![false; n];
@@ -2634,6 +2672,48 @@ mod teste {
             }),
             amprenta_server: None,
         }
+    }
+
+    /// K-DEPLOY-9: un alias de coloana egal cu numele scurt al altui obiect
+    /// (`SELECT 1 AS Raport`) nu e o dependenta care sa bata una calificata.
+    /// Facea un ciclu fals, rezolvat pe ordinea primita: `Raport` inaintea
+    /// lui `Baza_v`, deci view-ul cadea pe o baza unde lipseau amandoua.
+    #[test]
+    fn aliasul_cu_nume_de_obiect_nu_inverseaza_ordinea() {
+        let obiecte = [
+            dd(
+                "dbo.Raport",
+                "P",
+                "CREATE PROCEDURE dbo.Raport AS SELECT * FROM dbo.Baza_v",
+                true,
+            ),
+            dd(
+                "dbo.Baza_v",
+                "V",
+                "CREATE VIEW dbo.Baza_v AS SELECT 1 AS Raport",
+                true,
+            ),
+        ];
+        let ordine: Vec<&str> = ordine_dupa_dependente(&obiecte, &[])
+            .into_iter()
+            .map(|i| obiecte[i].obiect.as_str())
+            .collect();
+        assert_eq!(ordine, ["dbo.Baza_v", "dbo.Raport"]);
+        // si cand rangul nu ajuta (doua proceduri)
+        let obiecte = [
+            dd("dbo.A", "P", "CREATE PROCEDURE dbo.A AS EXEC dbo.B", true),
+            dd(
+                "dbo.B",
+                "P",
+                "CREATE PROCEDURE dbo.B AS SELECT 1 AS A",
+                true,
+            ),
+        ];
+        let ordine: Vec<&str> = ordine_dupa_dependente(&obiecte, &[])
+            .into_iter()
+            .map(|i| obiecte[i].obiect.as_str())
+            .collect();
+        assert_eq!(ordine, ["dbo.B", "dbo.A"]);
     }
 
     /// Deploy pe Client1: pA modificat (exista), fNou + vNou noi; vNou
