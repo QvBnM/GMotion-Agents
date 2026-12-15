@@ -144,8 +144,9 @@ pub struct Instructiune {
     /// spatiile de la capete. Doar la module create sau modificate: asta
     /// ajunge in `sys.sql_modules`.
     pub text: Option<String>,
-    /// Baza din ultimul `USE` dinaintea instructiunii; `None` daca scriptul
-    /// n-are `USE` (sau numele bazei e o variabila `sqlcmd`).
+    /// Baza din numele pe 3 parti (`Baza.dbo.T`; pe 4, `Server.Baza`), altfel
+    /// din ultimul `USE` dinaintea instructiunii; `None` daca scriptul n-are
+    /// `USE` (sau numele bazei e o variabila `sqlcmd`).
     pub baza: Option<String>,
     /// `SET ANSI_NULLS` / `SET QUOTED_IDENTIFIER` in vigoare, daca scriptul le
     /// da explicit inainte de instructiune.
@@ -591,6 +592,17 @@ impl Cititor<'_> {
         if nume.is_empty() || e_temporar(&nume) {
             return;
         }
+        // `AltaBaza.dbo.T` / `Srv.AltaBaza.dbo.T`: baza (si serverul) din nume
+        // bat `USE`-ul; altfel operatia aparea pe baza analizata (K-CORE-2)
+        let baza = match parti {
+            [server, baza, _, _] if !baza.is_empty() => Some(if server.is_empty() {
+                baza.clone()
+            } else {
+                format!("{server}.{baza}")
+            }),
+            [baza, _, _] if !baza.is_empty() => Some(baza.clone()),
+            _ => self.sesiune.baza.clone(),
+        };
         self.rez.instructiuni.push(Instructiune {
             actiune,
             fel,
@@ -598,7 +610,7 @@ impl Cititor<'_> {
             nume,
             linie,
             text,
-            baza: self.sesiune.baza.clone(),
+            baza,
             ansi_nulls: self.sesiune.ansi_nulls,
             quoted_identifier: self.sesiune.quoted_identifier,
             conditionat,
@@ -1600,6 +1612,27 @@ mod teste {
                 ("MERGE", "Curs", true),
                 ("TRUNCATE", "Temp", true),
                 ("ALTER", "F", true),
+            ]
+        );
+    }
+
+    /// K-CORE-2 (auditul Kamikaze): baza si serverul din nume nu se pierd.
+    #[test]
+    fn baza_si_serverul_din_nume_bat_use_ul() {
+        let r = instructiuni(
+            "USE B\nGO\nDROP TABLE AltaBaza.dbo.Clienti\nDELETE FROM Srv.AltaBaza.dbo.Facturi\nDELETE FROM X..T\nDELETE FROM dbo.Local",
+        );
+        let baze: Vec<_> = r
+            .iter()
+            .map(|i| (i.nume.as_str(), i.baza.as_deref()))
+            .collect();
+        assert_eq!(
+            baze,
+            vec![
+                ("Clienti", Some("AltaBaza")),
+                ("Facturi", Some("Srv.AltaBaza")),
+                ("T", Some("X")),
+                ("Local", Some("B")),
             ]
         );
     }
