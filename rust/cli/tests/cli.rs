@@ -2270,6 +2270,46 @@ fn aplica_la_pe_o_diferenta_doar_in_modificata_e_eroare() {
     std::fs::remove_dir_all(&d).ok();
 }
 
+/// K-CLI-02: textul iesit din `--aplica` trece prin aceeasi
+/// `verifica_text_final` ca `--din-fisier`. `--aplica 1 --la 1` inlocuia
+/// antetul `CREATE PROCEDURE`, salva textul cu iesire 0, iar deploy-ul cadea
+/// apoi intreg cu GM-MOD-015.
+#[test]
+fn aplica_care_strica_antetul_e_refuzata_pe_loc() {
+    let d = dir("aplica-antet");
+    let inst = d.join("inst.json");
+    scrie_instantaneu_editare(&inst);
+    let date = d.join("date");
+    let i = inst.to_str().unwrap();
+    let ed = |extra: &[&str]| {
+        let mut a = vec![
+            "--json",
+            "editare",
+            "--sursa",
+            i,
+            "--referinta",
+            "R",
+            "--baza",
+            "C",
+            "--obiect",
+            "dbo.p",
+        ];
+        a.extend_from_slice(extra);
+        ruleaza_in(&a, Some(&date))
+    };
+    let o = ed(&["--aplica", "1", "--la", "1"]);
+    assert!(!o.status.success(), "{}", out(&o));
+    assert!(err(&o).contains("GM-MOD-015"), "{}", err(&o));
+    // nimic salvat
+    let o = ed(&[]);
+    let v: serde_json::Value = serde_json::from_str(&out(&o)).unwrap();
+    assert_eq!(v["editat"], false, "{v}");
+    // o aplicare buna trece in continuare
+    let o = ed(&["--aplica", "1"]);
+    assert!(o.status.success(), "{}", err(&o));
+    std::fs::remove_dir_all(&d).ok();
+}
+
 /// Auditul 2026-11-23: argumentele de server cu `--sursa` sunt eroare, nu
 /// ignorate; un text final in UTF-16 (PowerShell) se citeste; `--goleste
 /// --json` spune ce a facut; un instantaneu facut din alt instantaneu tine
