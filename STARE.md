@@ -85,10 +85,11 @@ ambele texte (antetul, o instructiune neschimbata) se insereaza inaintea ei
 **Urmatorul pas:** gasirile MARE pe zone si pasul 5 din plan (corpusul de
 caracterizare), cand il da Mihai. **Capcane:** `core::aplica_blocuri_la`
 intoarce `Option` (`None` = nimic aplicat, nu se pune text final); locul unui
-bloc lasat se ia doar din `core::loc_al_randului`. `unelte/api-hash.sh` taie
-fiecare fisier la primul `#[cfg(test)]`, deci API-ul din `core/aliniere.rs`,
-`core/segmentare.rs`, `fereastra/lib.rs` si `app/monitor.rs` nu intra in
-verificarea CRATE.md (propus ca sarcina separata). **Decizie la Mihai:** K-LIVRARE-13, date
+bloc lasat se ia doar din `core::loc_al_randului`. `unelte/api-hash.sh` scoate
+acum doar elementele marcate `#[cfg(test)]` (inainte taia fisierul la primul),
+deci un `pub` din `mod teste` nu mai cere hash nou, dar API-ul din
+`core/aliniere.rs`, `core/segmentare.rs`, `fereastra/lib.rs` si
+`app/monitor.rs` cere. **Decizie la Mihai:** K-LIVRARE-13, date
 ale clientului in repo-ul public.
 
 ---

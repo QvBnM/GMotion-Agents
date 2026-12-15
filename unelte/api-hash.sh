@@ -13,11 +13,12 @@
 #   linii (pana la `{` sau `;`);
 # - variantele unui `pub enum` si metodele unui `pub trait`;
 # - pentru un binar cu `enum Comanda` (cli), subcomenzile si argumentele.
-# Comentariile nu intra si spatiile se normalizeaza. **`mod teste` intra**: un
-# `pub fn` dintr-un `#[cfg(test)] mod teste` schimba hash-ul, fiindca filtrul e
-# pe linii care incep cu `pub`, nu pe module. Verificat la auditul 2026-11-23,
-# cand comentariul de aici spunea contrariul. Practic: cand adaugi un ajutor de
-# test `pub`, `CRATE.md` cere si el hash nou.
+# Comentariile nu intra si spatiile se normalizeaza. Nu intra nici ce e
+# marcat `#[cfg(test)]`: modulul de teste, un `use` sau un ajutor de test.
+# Se scoate doar elementul marcat, nu restul fisierului: pana pe 2026-12-15
+# fisierul se taia la primul `#[cfg(test)]`, iar un `#[cfg(test)] use` din
+# capul lui `core/src/aliniere.rs` ascundea tot API-ul de dupa el. Proba e in
+# `unelte/verifica.sh`, la pasul CRATE.md.
 set -euo pipefail
 
 crate="${1:?folosire: unelte/api-hash.sh <cale-crate>}"
@@ -33,6 +34,82 @@ linii_out = []
 def fara_comentarii(t):
     t = re.sub(r"/\*.*?\*/", " ", t, flags=re.S)
     return "\n".join(re.sub(r"//.*$", "", l) for l in t.split("\n"))
+
+def sari_literal(t, i):
+    """Daca la `i` incepe un sir, un caracter sau un comentariu, pozitia de
+    dupa el; altfel `None`. Acoladele din ele nu se numara."""
+    if t.startswith("//", i):
+        j = t.find("\n", i)
+        return len(t) if j < 0 else j
+    if t.startswith("/*", i):
+        j = t.find("*/", i + 2)
+        return len(t) if j < 0 else j + 2
+    m = re.match(r'b?r(#*)"', t[i:i + 300])
+    if m and (i == 0 or not (t[i - 1].isalnum() or t[i - 1] == "_")):
+        inchis = '"' + m.group(1)
+        j = t.find(inchis, i + m.end())
+        return len(t) if j < 0 else j + len(inchis)
+    if t[i] == '"':
+        j = i + 1
+        while j < len(t) and t[j] != '"':
+            j += 2 if t[j] == "\\" else 1
+        return j + 1
+    if t[i] == "'":
+        # caracter ('{', '\''), nu durata de viata ('a)
+        if t.startswith("\\", i + 1):
+            j = t.find("'", i + 3)
+            return len(t) if j < 0 else j + 1
+        if i + 2 < len(t) and t[i + 2] == "'":
+            return i + 3
+    return None
+
+def capat_element(t, i):
+    """Capatul elementului care incepe la `i` (dupa atributele lui): `;` la
+    adancime zero, sau acolada care inchide primul `{`."""
+    d = 0
+    while i < len(t):
+        j = sari_literal(t, i)
+        if j is not None:
+            i = j
+            continue
+        c = t[i]
+        if c == "{":
+            d += 1
+        elif c == "}":
+            d -= 1
+            if d == 0:
+                return i + 1
+        elif c == ";" and d == 0:
+            return i + 1
+        i += 1
+    return len(t)
+
+def fara_cfg_test(t):
+    """Scoate fiecare element marcat `#[cfg(test)]` (modulul de teste, un
+    `use`, un ajutor), cu atributele lui, si lasa restul fisierului. Inainte
+    se taia tot de la primul `#[cfg(test)]`: un `#[cfg(test)] use` din capul
+    fisierului ascundea tot API-ul de dupa el."""
+    while True:
+        m = re.search(r"^[ \t]*#\[cfg\(test\)\]", t, re.M)
+        if not m:
+            return t
+        i = m.end()
+        # alte atribute ale aceluiasi element
+        while True:
+            k = re.match(r"\s*#!?\[", t[i:])
+            if not k:
+                break
+            d, j = 0, i + k.end() - 1
+            while j < len(t):
+                if t[j] == "[":
+                    d += 1
+                elif t[j] == "]":
+                    d -= 1
+                    if d == 0:
+                        break
+                j += 1
+            i = j + 1
+        t = t[: m.start()] + t[capat_element(t, i):]
 
 def bloc(text, start):
     """Corpul dintre acolada de la `start` si perechea ei."""
@@ -69,9 +146,7 @@ for radacina, _, fisiere in os.walk(src):
         if not f.endswith(".rs"):
             continue
         text = open(os.path.join(radacina, f), encoding="utf-8").read()
-        m = re.search(r"^\s*#\[cfg\(test\)\]", text, re.M)
-        if m:
-            text = text[: m.start()]
+        text = fara_cfg_test(text)
         text = fara_comentarii(text)
         for m in re.finditer(r"^[ \t]*pub(\s|\()", text, re.M):
             rest = text[m.start():]
