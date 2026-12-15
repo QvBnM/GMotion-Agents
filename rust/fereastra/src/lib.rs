@@ -196,19 +196,22 @@ pub fn text_actualizare(l: texte::Limba, ruleaza: &str, s: &StareActualizare) ->
     format!("{} {ruleaza}\n{ce}", l.alege("Versiunea:", "Version:"))
 }
 
-/// Ajutorul in romana.
+/// Ajutorul in romana. Partile sunt Before si After, ca in restul ferestrei
+/// (`docs/agenti/fereastra.md`); fara butoane care nu mai exista (K-UI-12).
 pub const AJUTOR: &str = "\
 GMotion compara obiectele programabile (proceduri, functii, view-uri, \
-triggere) dintr-o baza martor cu una sau mai multe baze modificate, si \
-scrie scripturile de deploy. Citeste; nu scrie nimic pe server.\n\
+triggere) dintr-o baza Before (starea de dinainte) cu una sau mai multe \
+baze After (starea de dupa), si scrie scripturile de deploy, cu revenire. \
+Citeste; nu scrie nimic pe server.\n\
 \n\
-CONECTARE\n\
-  Alege serverul si baza martor in stanga, serverul si bazele \
-modificate in dreapta. Bifeaza mai multe baze ca sa compari acelasi \
-martor cu toate deodata.\n\
-  Testeaza conexiunea  spune ce raspunde serverul (editie, sistem, cate baze).\n\
-  Comparare offline    doua bucati de cod lipite, fara server.\n\
-  Esc                  anuleaza compararea care ruleaza.\n\
+CONEXIUNI\n\
+  Alege serverul si baza Before in stanga, serverul si bazele After in \
+dreapta. Bifeaza mai multe baze After ca sa le compari pe toate cu acelasi \
+Before deodata.\n\
+  Conecteaza          spune ce raspunde serverul (editie, sistem, cate baze).\n\
+  Ctrl+Enter          porneste compararea.\n\
+  Esc                 anuleaza compararea care ruleaza.\n\
+  Doua bucati de cod, fara server: Comparare offline, din bara din stanga.\n\
 \n\
 LISTA\n\
   Ctrl+J K / sageti  obiectul urmator, anterior\n\
@@ -237,6 +240,10 @@ EDITOR\n\
   Ctrl+Z         anuleaza ultima schimbare a textului final\n\
 \n\
 DEPLOY\n\
+  Esc            inapoi la lista\n\
+  sus / jos      pasul anterior, urmator\n\
+  Space          arata sau ascunde scriptul pasului (cand lista e lunga)\n\
+  Ctrl+F         cauta un pas (cand lista e lunga)\n\
   Planul se verifica inainte de scriere (ca bazele n-au mai fost atinse de \
 la comparare), iar revenirea se scrie inaintea scripturilor.\n\
 \n\
@@ -245,16 +252,18 @@ F1 deschide si inchide fereastra asta. F11 trece pe tot ecranul.";
 /// Ajutorul in engleza; aceleasi taste, aceeasi ordine ca `AJUTOR`.
 pub const AJUTOR_EN: &str = "\
 GMotion compares programmable objects (procedures, functions, views, \
-triggers) in a witness database with one or more modified databases, and \
-writes the deploy scripts. It only reads; it writes nothing on the server.\n\
+triggers) in a Before database (the state before) with one or more After \
+databases (the state after), and writes the deploy scripts, with rollback. \
+It only reads; it writes nothing on the server.\n\
 \n\
-CONNECTION\n\
-  Choose the server and the witness database on the left, the server and the \
-modified databases on the right. Tick several databases to compare the same \
-witness with all of them at once.\n\
-  Test connection      shows what the server answers (edition, system, databases).\n\
-  Offline comparison   two pieces of pasted code, no server.\n\
-  Esc                  cancels the running comparison.\n\
+CONNECTIONS\n\
+  Choose the server and the Before database on the left, the server and the \
+After databases on the right. Tick several After databases to compare all of \
+them with the same Before at once.\n\
+  Connect             shows what the server answers (edition, system, databases).\n\
+  Ctrl+Enter          starts the comparison.\n\
+  Esc                 cancels the running comparison.\n\
+  Two pieces of code, no server: Offline comparison, in the bar on the left.\n\
 \n\
 LIST\n\
   Ctrl+J K / arrows  next, previous object\n\
@@ -283,6 +292,10 @@ EDITOR\n\
   Ctrl+Z         undo the last change to the final text\n\
 \n\
 DEPLOY\n\
+  Esc            back to the list\n\
+  up / down      previous, next step\n\
+  Space          show or hide the script of the step (when the list is long)\n\
+  Ctrl+F         find a step (when the list is long)\n\
   The plan is checked before writing (that the databases were not touched \
 since the comparison), and the rollback is written before the scripts.\n\
 \n\
@@ -3959,6 +3972,42 @@ mod teste {
         assert_eq!(deschideri.get(), 1, "fara dialog, Enter deschide");
     }
 
+    /// Ajutorul vorbeste ca restul ferestrei: Before / After, nu „martor" /
+    /// „modificata" (fereastra.md), nu descrie butoane care nu mai exista si
+    /// are tastele ecranului Deploy (K-UI-12, auditul Kamikaze 2026-12-14).
+    #[test]
+    fn ajutorul_foloseste_before_after_si_are_tastele_deploy() {
+        for (l, text) in [
+            (texte::Limba::Romana, AJUTOR),
+            (texte::Limba::Engleza, AJUTOR_EN),
+        ] {
+            let mic = text.to_lowercase();
+            for interzis in [
+                "martor",
+                "modificat",
+                "witness",
+                "modified database",
+                "testeaza conexiunea",
+                "test connection",
+            ] {
+                assert!(
+                    !mic.contains(interzis),
+                    "{l:?}: ajutorul spune „{interzis}\""
+                );
+            }
+            assert!(text.contains("Before") && text.contains("After"), "{l:?}");
+            let deploy = text.split("DEPLOY").nth(1).expect("sectiunea Deploy");
+            for tasta in ["Esc", "Space", "Ctrl+F"] {
+                assert!(deploy.contains(tasta), "{l:?}: lipseste {tasta} la Deploy");
+            }
+        }
+        assert_eq!(
+            AJUTOR.lines().count(),
+            AJUTOR_EN.lines().count(),
+            "aceleasi randuri in ambele limbi"
+        );
+    }
+
     /// „Despre" si „Configurare" sunt la fel de modale ca Ajutorul: Enter,
     /// Ctrl+I, Ctrl+R si Ctrl+O nu lucreaza pe obiectul de sub ele (K-UI-2,
     /// auditul Kamikaze 2026-12-14).
@@ -4056,6 +4105,12 @@ mod teste {
                 assert!(
                     nume >= 190.0,
                     "{latime}x{inaltime}, panou {}: coloana „Obiect\" are {nume} px",
+                    if deschise { "deschis" } else { "inchis" }
+                );
+            }
+        }
+    }
+
     /// Numele se taie pe mijloc in Rust pe latimea calculata a coloanei; daca
     /// celula reala e mai ingusta, Slint il mai taie o data la capat si se
     /// pierde exact sufixul care deosebea obiectele (`..._obj00050` ->
@@ -4094,6 +4149,10 @@ mod teste {
                     "{latime}x{inaltime}, panou {}: tabelul are {reala} px, numele se taie pe {calculata}",
                     if deschise { "deschis" } else { "inchis" }
                 );
+            }
+        }
+    }
+
     /// Cu cinci tipuri, randul de unelte tot incape: tipurile trec intr-un
     /// meniu inaintea butoanelor de actiune, care au prioritate („Harta",
     /// „Recompara", „..." ieseau din fereastra la 1366 cu bara lata si la
@@ -5766,6 +5825,8 @@ mod teste {
         assert!(inainte != ui.get_previzualizare(), "alt obiect, recalculat");
         goleste_previzualizarea(&ui);
         assert_eq!(ui.get_previzualizare().row_count(), 0);
+    }
+
     /// Lista goala spune de ce e goala: nimic de comparat, totul identic,
     /// sau filtrele ascund obiectele. Sfatul cu cautarea doar in ultimul caz
     /// (K-UI-8, auditul Kamikaze 2026-12-14).
