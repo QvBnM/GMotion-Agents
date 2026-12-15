@@ -1,6 +1,6 @@
 # gmotion-modul-diff-obiecte
 
-<!-- api-hash: bbc3e6f8eedc0f62 -->
+<!-- api-hash: 8d056e075baec9af -->
 
 ## Rol
 

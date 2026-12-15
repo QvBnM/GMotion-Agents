@@ -222,7 +222,11 @@ pub fn instantaneu(
     let lista_baze = match baze_cerute {
         Some(b) => lista(b),
         None => {
-            format.progres("Nu s-au dat baze: iau toate bazele de pe server.");
+            format.progres(if args.sursa.is_some() {
+                "Nu s-au dat baze: iau toate bazele din instantaneu."
+            } else {
+                "Nu s-au dat baze: iau toate bazele de pe server."
+            });
             s.baze().map_err(|e| e.to_string())?
         }
     };
@@ -247,7 +251,13 @@ pub fn instantaneu(
         })
         .map_err(|e| e.to_string())?;
 
-    let mut inst = Instantaneu::nou(eticheta, acum());
+    // un instantaneu facut din altul pastreaza data capturii: altfel copia
+    // parea luata acum de pe server (K-CLI-17)
+    let creat = match &args.sursa {
+        Some(c) => Instantaneu::citeste(c).map_err(|e| e.to_string())?.creat,
+        None => acum(),
+    };
+    let mut inst = Instantaneu::nou(eticheta, creat);
     inst.nota = nota.to_string();
     let mut total = 0usize;
     for (baza, obiecte) in citite {
@@ -371,11 +381,24 @@ fn ruleaza_comparare(
         .map(|(baza, obiecte)| (baza, modul::pregateste(&obiecte)))
         .collect();
 
-    let comparare = modul::compara(referinta, &ref_obiecte, &altele, |p| {
-        if p.gata {
-            format.progres(&p.mesaj);
-        }
-    });
+    // mesajul de final al modulului vorbeste ca fereastra (Before / After);
+    // aici, cu termenii CLI-ului, iar numaratoarea pe baze se spune ca atare
+    // cand sunt mai multe (K-CLI-17)
+    let comparare = modul::compara(referinta, &ref_obiecte, &altele, |_| {});
+    let n = comparare.numaratoare;
+    format.progres(&format!(
+        "Gata. {} obiecte in martor{}: {} identice, {} diferite, {} lipsa, {} doar in modificate.",
+        n.total_referinta,
+        if altele.len() > 1 {
+            format!(", comparate pe {} baze modificate", altele.len())
+        } else {
+            String::new()
+        },
+        n.identice,
+        n.diferite,
+        n.lipsa,
+        n.extra
+    ));
     // o baza fara niciun obiect, cand martorul are: o baza noua, sau un
     // utilizator care nu vede modulele (fara drept pe ele, SQL Server le
     // ascunde de tot). Atunci totul apare „lipsa" si deploy-ul le-ar scrie pe
@@ -534,7 +557,7 @@ pub fn compara_texte(
     let Some(t) = modul::compara_texte(&a, &b, "Before", "After") else {
         return Err("[GM-CLI-006] amandoua fisierele trebuie sa aiba cod".to_string());
     };
-    let r = Rulare {
+    let mut r = Rulare {
         comparare: t.comparare,
         referinta: t.referinta,
         altele: t.tinte,
@@ -544,6 +567,20 @@ pub fn compara_texte(
     } else {
         afisare::Detalii::new()
     };
+    // obiectul ales din instantaneu, nu numele din textul lui: dupa
+    // `sp_rename` textul pastreaza numele vechi (K-CLI-17). Dupa detalii,
+    // care cauta randul dupa numele din text
+    let ales = before
+        .obiect
+        .or(after.obiect)
+        .and_then(|o| o.split_once(':'))
+        .map(|(_, o)| o);
+    if let Some(o) = ales {
+        let o = obiect_cerut(o);
+        for rand in &mut r.comparare.randuri {
+            rand.obiect.clone_from(&o);
+        }
+    }
     match format {
         Format::Json => afisare::scrie_json(&afisare::comparare_json(&r.comparare, &detalii))
             .map_err(|e| e.to_string()),
@@ -1250,7 +1287,8 @@ pub fn editare(
                     let total = curent.lines().count();
                     if linie == 0 || linie > total + 1 {
                         return Err(format!(
-                            "[GM-CLI-001] --la {linie}: textul curent are {total} linii (1..={})",
+                            "[GM-CLI-001] --la {linie}: textul curent are {total} linii; da o \
+                             linie intre 1 si {}",
                             total + 1
                         ));
                     }
@@ -1717,11 +1755,6 @@ pub fn deploy(
             let r = ruleaza_comparare(args, &plan.referinta, Some(&baze.join(",")), format)?;
             plan.verifica_sau_opreste(&r.referinta, &r.altele)
                 .map_err(|e| e.to_string())?;
-            format.progres(&format!(
-                "Baza modificata n-a mai fost atinsa: cele {} obiecte din plan (facut la {}) sunt exact cum erau.",
-                plan.pasi.len(),
-                plan.facut_la
-            ));
             (plan, r)
         }
         None => {
@@ -1794,6 +1827,16 @@ pub fn deploy(
     .map_err(|e| e.to_string())?;
 
     marcheaza_deployatele(args, referinta, &plan, &r.comparare.randuri);
+
+    // abia dupa scriere: inainte, mesajul aparea si cand deploy-ul cadea
+    // apoi pe o verificare de mai jos (GM-MOD-013, K-CLI-17)
+    if cale_plan.is_some() {
+        format.progres(&format!(
+            "Baza modificata n-a mai fost atinsa: cele {} obiecte din plan (facut la {}) sunt exact cum erau.",
+            plan.pasi.len(),
+            plan.facut_la
+        ));
+    }
 
     format.progres(&format!(
         "Scris {} fisiere in {} ({} obiecte{}).\n\

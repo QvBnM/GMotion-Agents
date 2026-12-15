@@ -3771,3 +3771,174 @@ fn numele_se_potrivesc_la_fel_in_toate_comenzile() {
     assert!(err(&o).contains("nu exista"), "{}", err(&o));
     std::fs::remove_dir_all(&d).ok();
 }
+
+/// JSON-ul compact al unui JSON formatat de serde (`to_string_pretty`):
+/// spatiile din afara sirurilor dispar, ordinea cheilor ramane.
+fn compact(json: &str) -> String {
+    let mut out = String::new();
+    let (mut in_sir, mut scapat) = (false, false);
+    for c in json.chars() {
+        if in_sir {
+            out.push(c);
+            match (scapat, c) {
+                (true, _) => scapat = false,
+                (false, '\\') => scapat = true,
+                (false, '"') => in_sir = false,
+                _ => {}
+            }
+        } else if c == '"' {
+            in_sir = true;
+            out.push(c);
+        } else if !c.is_whitespace() {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// K-CLI-17 (auditul Kamikaze): mesaje care spun altceva decat se intampla.
+#[test]
+fn mesajele_spun_ce_se_intampla() {
+    let d = dir("k-cli-17");
+    let inst = d.join("inst.json");
+    scrie_instantaneu(&inst);
+    let i = inst.to_str().unwrap();
+
+    // progresul cu termenii CLI-ului, nu Before / After
+    let o = ruleaza_in(
+        &["compara", "--sursa", i, "--referinta", "Referinta"],
+        Some(&d),
+    );
+    assert!(!out(&o).contains("Before"), "{}", out(&o));
+    assert!(out(&o).contains("in martor"), "{}", out(&o));
+
+    // `compara --detalii`: fara spatii la capatul randului
+    let o = ruleaza_in(
+        &[
+            "compara",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+            "--detalii",
+        ],
+        Some(&d),
+    );
+    for l in out(&o).lines() {
+        assert_eq!(l, l.trim_end(), "spatii la capat: {l:?}");
+    }
+
+    // instantaneu din instantaneu: nu „de pe server", si data capturii ramane
+    let copie = d.join("copie.json");
+    let o = ruleaza_in(
+        &["instantaneu", "--sursa", i, "-o", copie.to_str().unwrap()],
+        Some(&d),
+    );
+    assert!(o.status.success(), "{}", err(&o));
+    assert!(!out(&o).contains("de pe server"), "{}", out(&o));
+    let v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&copie).unwrap()).unwrap();
+    assert_eq!(v["creat"], "2026-11-17T10:00:00Z");
+
+    // `--la` peste margine: fara sintaxa Rust
+    let o = ruleaza_in(
+        &[
+            "editare",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+            "--baza",
+            "Client1",
+            "--obiect",
+            "dbo.pClienti",
+            "--aplica",
+            "1",
+            "--la",
+            "99",
+        ],
+        Some(&d),
+    );
+    assert!(err(&o).contains("GM-CLI-001"), "{}", err(&o));
+    assert!(!err(&o).contains("..="), "{}", err(&o));
+
+    // `deploy --plan` nu spune „n-a mai fost atinsa" inainte de un refuz
+    let p = d.join("p.json");
+    let o = ruleaza_in(
+        &[
+            "plan",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+            "-o",
+            p.to_str().unwrap(),
+        ],
+        Some(&d),
+    );
+    assert!(o.status.success(), "{}", err(&o));
+    let text = std::fs::read_to_string(&p).unwrap();
+    let (inainte, rest) = text.split_once("\"pasi\": [").unwrap();
+    let (pas, dupa) = rest.split_once("}").unwrap();
+    let dublat = format!("{inainte}\"pasi\": [{pas}}},{pas}}}{dupa}");
+    let compactat = compact(&dublat);
+    std::fs::write(&p, &compactat).unwrap();
+    let a = gmotion_core::calc_hash(&compactat);
+    let dep = d.join("dep");
+    let o = ruleaza_in(
+        &[
+            "deploy",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+            "--plan",
+            p.to_str().unwrap(),
+            "--amprenta",
+            &a,
+            "-d",
+            dep.to_str().unwrap(),
+        ],
+        Some(&d),
+    );
+    assert!(err(&o).contains("GM-MOD-013"), "{}", err(&o));
+    assert!(!out(&o).contains("n-a mai fost atinsa"), "{}", out(&o));
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// K-CLI-17: `compara-texte --before-obiect` arata obiectul ales, nu numele
+/// din textul lui (dupa `sp_rename`, textul pastreaza numele vechi).
+#[test]
+fn compara_texte_arata_obiectul_ales() {
+    let d = dir("k-cli-17-texte");
+    let inst = d.join("inst.json");
+    let v = serde_json::json!({
+        "versiune": 1, "server": "SRV-TEST", "creat": "2026-12-15T10:00:00Z",
+        "baze": {
+            "R": [{"schema": "dbo", "nume": "pNou", "tip": "P",
+                   "definitie": "CREATE PROCEDURE dbo.pVechi AS\nSELECT 1"}],
+            "C": [{"schema": "dbo", "nume": "pNou", "tip": "P",
+                   "definitie": "CREATE PROCEDURE dbo.pVechi AS\nSELECT 2"}],
+        },
+    });
+    std::fs::write(&inst, v.to_string()).unwrap();
+    let i = inst.to_str().unwrap();
+    let o = ruleaza(&[
+        "--json",
+        "compara-texte",
+        "--before",
+        i,
+        "--before-obiect",
+        "R:dbo.pNou",
+        "--after",
+        i,
+        "--after-obiect",
+        "C:dbo.pNou",
+        "--detalii",
+    ]);
+    assert!(o.status.success(), "{}", err(&o));
+    let v: serde_json::Value = serde_json::from_str(&out(&o)).unwrap();
+    assert_eq!(v["randuri"][0]["obiect"], "dbo.pNou", "{v}");
+    assert_eq!(v["detalii"][0]["obiect"], "dbo.pNou", "{v}");
+    std::fs::remove_dir_all(&d).ok();
+}

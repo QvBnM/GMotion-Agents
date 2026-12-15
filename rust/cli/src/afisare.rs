@@ -112,6 +112,10 @@ pub fn tabel(cap: &[&str], randuri: &[Vec<String>]) -> String {
                 out.push_str("  ");
             }
         }
+        // ultima coloana goala (NOTE fara note) lasa umplutura celei de
+        // dinainte la capatul randului (K-CLI-17)
+        let fara_spatii = out.trim_end_matches(' ').len();
+        out.truncate(fara_spatii);
         out.push('\n');
     };
     linie(

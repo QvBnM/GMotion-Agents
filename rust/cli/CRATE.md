@@ -111,7 +111,7 @@ autoritati de certificare.
 ## Testare
 
 ```
-cd rust && cargo test -p gmotion-cli       # 61 teste
+cd rust && cargo test -p gmotion-cli       # 94 teste
 ```
 
 `tests/cli.rs` ruleaza **binarul adevarat**, nu functii interne, si acopera
