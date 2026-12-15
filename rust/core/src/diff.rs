@@ -224,17 +224,18 @@ fn diff_intra_cu(a: &str, b: &str, filtru_cosmetic: bool) -> Option<(Vec<Segment
             continue;
         }
         let in_literal = la[op.i1..op.i2].iter().any(|&x| x) || lb[op.j1..op.j2].iter().any(|&x| x);
-        // in string, reindentarea (spatii care trec de rand, de ambele parti)
-        // e cosmetica, ca in `norm`; pe acelasi rand, tab in loc de spatiu sau
-        // un spatiu aparut ramane schimbare (Mihai, 2026-11-22)
+        // in string, reindentarea (spatii care trec de rand, de ambele parti,
+        // cu acelasi numar de capete de rand) e cosmetica, ca in `norm`; pe
+        // acelasi rand, tab in loc de spatiu sau un spatiu aparut ramane
+        // schimbare (Mihai, 2026-11-22), ca si un rand gol aparut (K-CORE-14)
         let doar_spatii = |v: &str| !v.is_empty() && v.chars().all(char::is_whitespace);
-        let trece_de_rand = |v: &str| v.contains(['\n', '\r']);
+        let randuri = crate::normalizare::capete_de_rand;
         if schimbat
             && in_literal
             && doar_spatii(&va)
             && doar_spatii(&vb)
-            && trece_de_rand(&va)
-            && trece_de_rand(&vb)
+            && randuri(&va) > 0
+            && randuri(&va) == randuri(&vb)
         {
             schimbat = false;
         }
@@ -1273,6 +1274,9 @@ mod teste {
             !m.is_empty(),
             "tabul in loc de spatiu, pe acelasi rand, se vede"
         );
+        // K-CORE-14: un rand gol aparut in string se vede, ca in `norm`
+        let m = marcat("PRINT 'a\n  b'", "PRINT 'a\n\n  b'");
+        assert!(!m.is_empty(), "randul gol aparut in string se vede");
     }
 
     /// F-M1: un bloc modificat are mereu ceva aprins.

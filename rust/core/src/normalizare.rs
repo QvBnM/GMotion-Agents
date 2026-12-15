@@ -72,6 +72,13 @@ static RE_PARANTEZE_DREPTE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\[([^\[\]]+)
 static RE_SPATII: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s+").unwrap());
 /// Un sir de spatii care trece de un capat de rand: reindentarea SQL-ului dinamic.
 static RE_SPATII_CU_RAND: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s*[\r\n]\s*").unwrap());
+
+/// Cate capete de rand are un sir de spatii: `\r\n` e unul, `\r` sau `\n`
+/// singur e unul. Singura numaratoare: o folosesc si `norm`, si evidentierea
+/// din editor (`diff.rs`), ca lista si editorul sa spuna acelasi lucru.
+pub(crate) fn capete_de_rand(spatii: &str) -> usize {
+    spatii.matches('\n').count() + spatii.matches('\r').count() - spatii.matches("\r\n").count()
+}
 static RE_SPATIU_ORFAN: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s+([,;)])").unwrap());
 
 /// Marcajele pentru bucatile care trec neatinse prin regulile de cod. Din zona
@@ -126,8 +133,15 @@ pub fn norm(s: &str) -> String {
             // rand: SQL-ul dinamic (`'... \n\t\tJOIN ...'`) difera des doar in
             // indentare (proba pe Windows, 2026-11-19). Pe acelasi rand, un tab
             // fata de un spatiu sau doua spatii fata de unul sunt alte date
-            // (Mihai, 2026-11-22; v3.4 le strangea pe toate).
-            Fel::Sir => pastreaza(&mut cod, RE_SPATII_CU_RAND.replace_all(t, " ").into_owned()),
+            // (Mihai, 2026-11-22; v3.4 le strangea pe toate). Numarul de
+            // capete de rand ramane: doua linii goale aparute intr-un mesaj
+            // sau intr-un e-mail sunt alte date (K-CORE-14).
+            Fel::Sir => pastreaza(
+                &mut cod,
+                RE_SPATII_CU_RAND
+                    .replace_all(t, |c: &regex::Captures| "\n".repeat(capete_de_rand(&c[0])))
+                    .into_owned(),
+            ),
             Fel::IdentificatorGhilimele => pastreaza(&mut cod, t.to_string()),
         }
     }
@@ -534,9 +548,23 @@ mod teste {
             normalizeaza("EXEC('SELECT 1\n\t\tFROM t')"),
             normalizeaza("EXEC('SELECT 1\r\n    FROM t')")
         );
-        assert_eq!(
+        // K-CORE-14: numarul de capete de rand ramane; doar indentarea si
+        // spatiile de la capatul randului se strang
+        assert_ne!(
             normalizeaza("SELECT 'a \n b'"),
             normalizeaza("SELECT 'a b'")
+        );
+        assert_ne!(
+            normalizeaza("SELECT 'x y' AS c"),
+            normalizeaza("SELECT 'x\r\n\r\n   y' AS c")
+        );
+        assert_ne!(
+            normalizeaza("SELECT 'x\ny' AS c"),
+            normalizeaza("SELECT 'x\n\ny' AS c")
+        );
+        assert_eq!(
+            normalizeaza("SELECT 'x  \r\n\r\n\ty' AS c"),
+            normalizeaza("SELECT 'x\n   \n y' AS c")
         );
     }
 
