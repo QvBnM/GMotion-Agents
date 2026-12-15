@@ -17,7 +17,7 @@
 //! trigger) e singur in batch-ul lui, deci dupa antetul lui restul batch-ului
 //! e corp si nu se mai cauta nimic in el.
 
-use crate::lexer::{linii_go, segmente, Fel};
+use crate::lexer::{bucati_go, segmente, Fel};
 
 /// Ce face o instructiune cu obiectul.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -614,17 +614,13 @@ impl Cititor<'_> {
         // unui `CREATE PROC` ar parea o instructiune in fata lui
         let golit = fara_sqlcmd(text_original);
         let text = golit.as_str();
-        let go: std::collections::BTreeSet<usize> = linii_go(text).into_iter().collect();
         let nl = randuri_noi(text);
         let mut start = 0usize;
-        let mut poz = 0usize;
-        for (nr, l) in text.split('\n').enumerate() {
-            let sf = poz + l.len();
-            if go.contains(&(nr + 1)) {
-                self.batch(text, &nl, start, poz, linie_baza, conditionat);
-                start = (sf + 1).min(text.len());
-            }
-            poz = (sf + 1).min(text.len());
+        // pe bucatile `GO` (si cele despartite cu CR singur), nu pe linia
+        // fizica: ce sta langa `GO` pe aceeasi linie ramane in analiza (K-CORE-3)
+        for (st, sf) in bucati_go(text) {
+            self.batch(text, &nl, start, st, linie_baza, conditionat);
+            start = sf;
         }
         if start < text.len() {
             self.batch(text, &nl, start, text.len(), linie_baza, conditionat);
@@ -1604,6 +1600,44 @@ mod teste {
                 ("MERGE", "Curs", true),
                 ("TRUNCATE", "Temp", true),
                 ("ALTER", "F", true),
+            ]
+        );
+    }
+
+    /// K-CORE-3 (auditul Kamikaze): `linii_go` vede un `GO` despartit cu CR
+    /// singur (sau NEL, U+2028), dar batch-ul se taia pe linia fizica `\n`,
+    /// deci tot ce era pe ea, inainte si dupa `GO`, nu mai era analizat.
+    #[test]
+    fn go_despartit_cu_cr_singur_taie_doar_bucata_lui() {
+        for s in [
+            "SELECT 1\rGO\rDROP TABLE dbo.Clienti",
+            "SELECT 1\u{2028}GO\u{2028}DROP TABLE dbo.Clienti",
+            "SELECT 1\r\nGO\r\nDROP TABLE dbo.Clienti",
+        ] {
+            assert_eq!(
+                scurt(s),
+                vec![(
+                    Actiune::Stergere,
+                    FelObiect::Tabel,
+                    Some("dbo".into()),
+                    "Clienti".into(),
+                    1 + s.matches('\n').count()
+                )],
+                "{s:?}"
+            );
+        }
+        // doua module pe aceeasi linie fizica, despartite cu CR: fiecare in batch-ul lui
+        let r =
+            instructiuni("CREATE PROC dbo.a AS SELECT 1\rGO\rCREATE PROC dbo.b AS SELECT 2\rGO");
+        let nume: Vec<_> = r
+            .iter()
+            .map(|i| (i.nume.as_str(), i.text.as_deref()))
+            .collect();
+        assert_eq!(
+            nume,
+            vec![
+                ("a", Some("CREATE PROC dbo.a AS SELECT 1")),
+                ("b", Some("CREATE PROC dbo.b AS SELECT 2"))
             ]
         );
     }

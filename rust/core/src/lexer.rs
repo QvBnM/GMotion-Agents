@@ -198,6 +198,29 @@ pub(crate) fn e_comanda_sqlcmd(linie: &str) -> bool {
 /// Liniile (de la 1) cu o bucata care satisface `potrivire`, in afara
 /// comentariilor bloc: ce citeste `sqlcmd` ca separator sau comanda.
 fn linii_unde(text: &str, potrivire: fn(&str) -> bool) -> Vec<usize> {
+    let mut rez: Vec<usize> = bucati_unde(text, potrivire)
+        .into_iter()
+        .map(|(_, _, linie)| linie)
+        .collect();
+    rez.dedup();
+    rez
+}
+
+/// Bucatile `GO` ca intervale `[start, sfarsit)` in octeti, in ordine: o
+/// bucata e o linie taiata si pe CR singur, NEL, U+2028 / U+2029, exact cum
+/// le vede [`linii_go`]. `script` taie batch-urile pe ele, nu pe linia
+/// fizica: altfel tot ce era pe linie langa un `GO` despartit cu CR disparea
+/// din analiza (K-CORE-3).
+pub(crate) fn bucati_go(text: &str) -> Vec<(usize, usize)> {
+    bucati_unde(text, e_linie_go)
+        .into_iter()
+        .map(|(st, sf, _)| (st, sf))
+        .collect()
+}
+
+/// Bucatile care satisfac `potrivire`, in afara comentariilor bloc:
+/// `(start, sfarsit, linie)`, cu linia (de la 1) numarata pe `\n`.
+fn bucati_unde(text: &str, potrivire: fn(&str) -> bool) -> Vec<(usize, usize, usize)> {
     // comentariile bloc, in ordine: pozitiile liniilor cresc, deci un cursor
     // le parcurge o singura data (inainte, `any` pe toate la fiecare linie:
     // 1,1 s pe 50.000 de linii, P7 din auditul QA)
@@ -222,15 +245,22 @@ fn linii_unde(text: &str, potrivire: fn(&str) -> bool) -> Vec<usize> {
         // editor sau pentru SSMS: un `GO` despartit asa trecea de garda
         // (auditul 2026-11-23). Se cauta pe fiecare bucata, cu linia ei `\n`.
         let mut poz_bucata = poz;
-        let mut gasit = false;
-        for bucata in linie.split(['\r', '\u{85}', '\u{2028}', '\u{2029}']) {
-            if !gasit && potrivire(bucata) && !in_comentariu_bloc(poz_bucata) {
-                gasit = true;
+        for (k, bucata) in linie
+            .split(['\r', '\u{85}', '\u{2028}', '\u{2029}'])
+            .enumerate()
+        {
+            if k > 0 {
+                // terminatorul dinaintea bucatii: 1 octet (CR) sau mai multi
+                let dinainte = linie[poz_bucata - poz..]
+                    .chars()
+                    .next()
+                    .map_or(1, char::len_utf8);
+                poz_bucata += dinainte;
             }
-            poz_bucata += bucata.len() + 1;
-        }
-        if gasit {
-            rez.push(nr + 1);
+            if potrivire(bucata) && !in_comentariu_bloc(poz_bucata) {
+                rez.push((poz_bucata, poz_bucata + bucata.len(), nr + 1));
+            }
+            poz_bucata += bucata.len();
         }
         poz += linie.len() + 1;
     }
