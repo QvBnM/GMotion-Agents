@@ -7247,6 +7247,71 @@ export component Ecran inherits Rectangle {
         assert!(s.contains("property <length> titlu-h: root.bara-titlu ? 30px : 0px;"));
     }
 
+    /// Ajutorul, Configurarea si Despre se deschid si pe ecranele care n-au
+    /// panouri proprii (editor, deploy, offline, sesiuni): stau in shell,
+    /// peste ecranul vizibil, sunt modale la tastatura si Esc le inchide.
+    /// Pana la K-UI-3 (auditul Kamikaze 2026-12-14) se aprindeau pe ecranul
+    /// de conectare, ascuns, si sareau in fata abia la deconectare.
+    #[test]
+    fn dialogurile_din_bara_se_vad_pe_orice_ecran() {
+        use slint::platform::{Key, WindowEvent};
+        use std::cell::Cell;
+        use std::rc::Rc;
+        let w = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        let _ = slint::platform::set_platform(Box::new(Platforma(w.clone())));
+        let a = Aplicatie::new().expect("fereastra");
+        aplica_tema(&a, Mod::Luminos);
+        aplica_limba(&a, texte::Limba::default());
+        a.window().set_size(slint::PhysicalSize::new(1440, 900));
+        let e = EditorDiferente::din(&a);
+        let inapoi = Rc::new(Cell::new(0));
+        let i = inapoi.clone();
+        e.on_inapoi_lista(move || i.set(i.get() + 1));
+        a.show().expect("se arata");
+        let deseneaza = || {
+            w.request_redraw();
+            let mut buf = vec![
+                slint::platform::software_renderer::PremultipliedRgbaColor::default();
+                1440 * 900
+            ];
+            w.draw_if_needed(|rd| {
+                rd.render(&mut buf, 1440);
+            });
+        };
+        a.set_ecran(EditorDiferente::ECRAN);
+        deseneaza();
+        let d = a.global::<Dialoguri>();
+        let tasta = |t: SharedString| {
+            a.window()
+                .dispatch_event(WindowEvent::KeyPressed { text: t.clone() });
+            a.window()
+                .dispatch_event(WindowEvent::KeyReleased { text: t });
+        };
+        for (nume, deschide) in [
+            ("ajutor", &(|| d.set_ajutor(true)) as &dyn Fn()),
+            ("setari", &(|| d.set_setari(true)) as &dyn Fn()),
+            ("despre", &(|| d.set_despre(true)) as &dyn Fn()),
+        ] {
+            deschide();
+            deseneaza();
+            tasta(Key::Escape.into());
+            assert_eq!(inapoi.get(), 0, "{nume}: Esc a trecut la editor");
+            assert!(
+                !d.get_ajutor() && !d.get_setari() && !d.get_despre(),
+                "{nume}: Esc il inchide"
+            );
+        }
+        // inchis dialogul, tastele ajung iar la editor
+        tasta(Key::Escape.into());
+        assert_eq!(inapoi.get(), 1, "fara dialog, Esc intoarce la lista");
+        // schimbarea ecranului inchide un dialog ramas deschis
+        d.set_ajutor(true);
+        deseneaza();
+        a.set_ecran(FereastraLista::ECRAN);
+        deseneaza();
+        assert!(!d.get_ajutor(), "nu ramane agatat pe alt ecran");
+    }
+
     /// Marca din capul barii (logo-ul D, etapa 43): mouse-ul pe dala anunta
     /// Rust-ul, ca sa miste nucleul, si iesirea il anunta la fel — altfel
     /// ceasul nucleului ar ramane pornit si aplicatia ar redesena mereu.

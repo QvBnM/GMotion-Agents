@@ -2477,6 +2477,54 @@ export component Despre inherits Rectangle {
     }
 }
 
+// ---- Ajutorul, Configurarea si Despre pe ecranele fara panouri proprii
+// (editor, deploy, offline, sesiuni, „in curand"). Lista si conectarea le au
+// pe ale lor; restul ecranelor le primesc de aici, din shell, peste ecranul
+// vizibil. Pana la K-UI-3 (auditul Kamikaze 2026-12-14) randul din bara
+// aprindea panoul pe ecranul de conectare, ascuns: clicul nu facea nimic, iar
+// panoul sarea in fata la deconectare.
+export global Dialoguri {
+    in-out property <bool> ajutor;
+    in-out property <bool> setari;
+    in-out property <bool> despre;
+    in-out property <string> text-ajutor;
+    in-out property <string> text-despre;
+    in-out property <string> certificat;
+    callback schimba-certificatul();
+    public function inchide() {
+        root.ajutor = false;
+        root.setari = false;
+        root.despre = false;
+    }
+}
+
+// Modale si la tastatura, ca in lista: tastele nu ajung la ecranul de
+// dedesubt; Esc (si F1 pe ajutor) inchide.
+export component DialoguriShell inherits Rectangle {
+    forward-focus: taste;
+    taste := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape || (e.text == Key.F1 && Dialoguri.ajutor)) { Dialoguri.inchide(); }
+            return accept;
+        }
+    }
+    if Dialoguri.ajutor: Ajutor {
+        text: Dialoguri.text-ajutor;
+        inchide => { Dialoguri.ajutor = false; }
+        despre => { Dialoguri.ajutor = false; Dialoguri.despre = true; }
+    }
+    if Dialoguri.setari: PanouSetari {
+        certificat: Dialoguri.certificat;
+        schimba-certificatul => { Dialoguri.schimba-certificatul(); }
+        inchide => { Dialoguri.setari = false; }
+    }
+    if Dialoguri.despre: Despre {
+        text: Dialoguri.text-despre;
+        inchide => { Dialoguri.despre = false; }
+    }
+    init => { taste.focus(); }
+}
+
 // ---- Sfatul la hover (tooltip): un singur loc pentru toata aplicatia.
 // Un element il cere cu `Sfat.arata(text, pozitia lui)` cand mouse-ul intra
 // si il lasa cu `Sfat.ascunde(text)` cand iese; `SfatAfisat` (pus o data, in

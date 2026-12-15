@@ -31,6 +31,7 @@ metodele unei componente Slint, `din(&aplicatie)`, `new()` si `ECRAN`.
 | Element | Ce face |
 |---|---|
 | `Aplicatie`, `AreAplicatie` | shell-ul: ecranele, bara laterala (`ZonaUi`), bara de titlu (`BaraTitlu`), monitorul de cadre (`Cadre`), tema si limba |
+| globalul `Dialoguri` | Ajutorul, Configurarea si Despre din shell, pe ecranele fara panouri proprii (editor, deploy, offline, sesiuni) |
 | `FereastraConectare`, `incarca_conectare`, `pune_etape` | conectarea: doua carduri (Before, After), bazele, recentele; etapele compararii in panoul de progres |
 | `FereastraLista`, `incarca_lista`, `AntetLista` | lista: file de stare, cautare, filtre, coloane care pleaca la latime mica |
 | `EditorDiferente`, `incarca_editor`, `AntetEditor` | editorul cu doua panouri, coloana / arborele, taburile |

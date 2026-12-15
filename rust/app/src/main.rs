@@ -959,7 +959,10 @@ fn ruleaza() -> Result<(), String> {
                     director_date.as_deref(),
                 );
                 c_ui.set_text_despre(despre.as_str().into());
-                l_ui.set_text_despre(despre.into());
+                l_ui.set_text_despre(despre.as_str().into());
+                let dialoguri = c_ui.aplicatie().global::<gmotion_fereastra::Dialoguri>();
+                dialoguri.set_text_ajutor(gmotion_fereastra::ajutor(limba).into());
+                dialoguri.set_text_despre(despre.into());
                 reface_actualizarea(c_ui.aplicatie());
             }
             // intrarea, o data pe sesiune, si ecranele „in curand" ale
@@ -1537,6 +1540,30 @@ fn ruleaza() -> Result<(), String> {
         pe_stare!(conectare_ui.on_schimba_certificatul(|st| st.comuta_certificatul()));
         // acelasi panou de setari e si pe lista (randul „Configurare" din bara)
         pe_stare!(lista_ui.on_schimba_certificatul(|st| st.comuta_certificatul()));
+        // si cel din shell, pe celelalte ecrane (K-UI-3); textul se reface
+        // pe loc, panoul e deschis
+        {
+            let s = stare.clone();
+            let c = conectare_ui.as_weak();
+            let d = deseneaza.clone();
+            conectare_ui
+                .aplicatie()
+                .global::<gmotion_fereastra::Dialoguri>()
+                .on_schimba_certificatul(move || {
+                    actiune("shell", "schimba_certificatul", "", false);
+                    let cert = {
+                        let mut st = s.borrow_mut();
+                        st.comuta_certificatul();
+                        st.conectare.text_certificat_in(st.conectare.limba)
+                    };
+                    if let Some(u) = c.upgrade() {
+                        u.aplicatie()
+                            .global::<gmotion_fereastra::Dialoguri>()
+                            .set_certificat(cert.into());
+                    }
+                    d();
+                });
+        }
         let d = deseneaza.clone();
         let c_ui = conectare_ui.as_weak();
         conectare_ui.on_deschide_instantaneu(move || {
@@ -2662,22 +2689,27 @@ fn ruleaza() -> Result<(), String> {
                     d();
                     return;
                 }
-                let pe_lista = {
-                    let st = &mut *s.borrow_mut();
-                    let pe_lista = st
-                        .app
-                        .as_ref()
-                        .is_some_and(|a| a.ecran() == gmotion_app::rutare::Ecran::Lista);
-                    st.meniu.deschide_id(&id);
-                    pe_lista
-                };
+                s.borrow_mut().meniu.deschide_id(&id);
+                // Ajutorul si setarile se deschid pe ecranul care se vede:
+                // lista si conectarea le au pe ale lor, celelalte le primesc
+                // din shell (`Dialoguri`). Pana la K-UI-3 mergeau pe
+                // conectare si cand ea era ascunsa (editor, deploy, offline).
+                let vizibil = c_ui.upgrade().map(|u| u.aplicatie().get_ecran());
+                let pe_lista = vizibil == Some(FereastraLista::ECRAN);
+                let pe_conectare = vizibil == Some(FereastraConectare::ECRAN);
                 if id == gmotion_app::meniu::ID_AJUTOR {
                     if pe_lista {
                         if let Some(u) = l_ui.upgrade() {
                             u.set_arata_ajutorul(true);
                         }
+                    } else if pe_conectare {
+                        if let Some(u) = c_ui.upgrade() {
+                            u.set_arata_ajutorul(true);
+                        }
                     } else if let Some(u) = c_ui.upgrade() {
-                        u.set_arata_ajutorul(true);
+                        u.aplicatie()
+                            .global::<gmotion_fereastra::Dialoguri>()
+                            .set_ajutor(true);
                     }
                 }
                 // compararea offline: panoul peste ecranul de conectare. Se
@@ -2724,9 +2756,15 @@ fn ruleaza() -> Result<(), String> {
                             u.set_certificat(cert.into());
                             u.set_arata_setarile(true);
                         }
+                    } else if pe_conectare {
+                        if let Some(u) = c_ui.upgrade() {
+                            u.set_certificat(cert.into());
+                            u.set_arata_setarile(true);
+                        }
                     } else if let Some(u) = c_ui.upgrade() {
-                        u.set_certificat(cert.into());
-                        u.set_arata_setarile(true);
+                        let d = u.aplicatie().global::<gmotion_fereastra::Dialoguri>();
+                        d.set_certificat(cert.into());
+                        d.set_setari(true);
                     }
                 }
                 d();
