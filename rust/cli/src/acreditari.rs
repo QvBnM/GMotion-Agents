@@ -86,6 +86,16 @@ impl ArgumenteAuth {
             return Ok(Autentificare::Integrata);
         };
 
+        // un utilizator gol (o variabila goala intr-un script) ajungea pana la
+        // conectare ca SQL Auth (K-CLI-13)
+        if utilizator.trim().is_empty() {
+            return Err(
+                "[GM-CLI-001] --utilizator e gol. Pentru autentificare integrata Windows \
+                 nu da --utilizator deloc"
+                    .into(),
+            );
+        }
+
         let parola = if let Some(cale) = &self.parola_fisier {
             // fisier obisnuit si mic: un FIFO atarna, `/dev/zero` umple
             // memoria (K-CLI-05)

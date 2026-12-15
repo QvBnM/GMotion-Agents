@@ -3515,3 +3515,85 @@ fn erorile_de_argumente_au_cod_si_json() {
         assert!(!out(&o).is_empty(), "{args:?}");
     }
 }
+
+/// K-CLI-13 (auditul Kamikaze): argumente contradictorii sau goale erau
+/// acceptate tacut, sau refuzate abia dupa citirea tuturor bazelor.
+#[test]
+fn argumentele_contradictorii_sau_goale_se_refuza() {
+    let d = dir("k-cli-13");
+    let inst = d.join("inst.json");
+    scrie_instantaneu(&inst);
+    let i = inst.to_str().unwrap();
+    let rev = |a: &'static str, b: &'static str| {
+        vec![
+            "revizuire",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+            a,
+            "dbo.pClienti",
+            b,
+            "DBO.PCLIENTI",
+        ]
+    };
+    let cazuri: Vec<Vec<&str>> = vec![
+        rev("--marcheaza", "--omite"),
+        rev("--marcheaza", "--scoate"),
+        rev("--omite", "--scoate"),
+        vec!["baze", "--server", "SRV", "--utilizator", ""],
+        vec!["baze", "--server", "SRV", "--port", "0"],
+        vec![
+            "editare",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+            "--baza",
+            "Client1",
+            "--obiect",
+            "dbo.pClienti",
+            "--pe-server",
+        ],
+        vec![
+            "editare",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+            "--baza",
+            "Referinta",
+            "--obiect",
+            "dbo.pClienti",
+        ],
+    ];
+    for args in &cazuri {
+        let o = ruleaza_in(args, Some(&d));
+        assert!(!o.status.success(), "{args:?}: {}", out(&o));
+        // `--pe-server` pe instantaneu pastreaza codul de dinainte
+        let cod = if args.contains(&"--pe-server") {
+            "GM-DB-012"
+        } else {
+            "GM-CLI-001"
+        };
+        assert!(err(&o).contains(cod), "{args:?}: {}", err(&o));
+        // refuzat inainte de citire: progresul nu apare
+        assert!(!out(&o).contains("Citesc"), "{args:?}: {}", out(&o));
+    }
+    // nimic nu s-a salvat din revizuirile refuzate
+    let o = ruleaza_in(
+        &[
+            "--json",
+            "revizuire",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+        ],
+        Some(&d),
+    );
+    let v: serde_json::Value = serde_json::from_str(&out(&o)).unwrap();
+    assert_eq!(v["revizuite"], 0, "{v}");
+    assert_eq!(v["omise"].as_array().unwrap().len(), 0, "{v}");
+    std::fs::remove_dir_all(&d).ok();
+}

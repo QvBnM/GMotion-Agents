@@ -659,6 +659,28 @@ pub fn revizuire(
         scoate,
         nota,
     } = schimbari;
+    // acelasi obiect in doua actiuni: `--marcheaza X --omite X` il lasa
+    // omis, `--marcheaza X --scoate X` nu face nimic, amandoua cu 0 si fara
+    // semn (K-CLI-13). Inainte de citire (invarianta 4)
+    let actiuni = [
+        ("--marcheaza", marcheaza),
+        ("--omite", omite),
+        ("--scoate", scoate),
+    ];
+    for (i, (a, la)) in actiuni.iter().enumerate() {
+        for (b, lb) in &actiuni[i + 1..] {
+            let (Some(la), Some(lb)) = (la, lb) else {
+                continue;
+            };
+            let (la, lb) = (lista(la), lista(lb));
+            if let Some(x) = la.iter().find(|x| lb.iter().any(|y| acelasi_nume(x, y))) {
+                return Err(format!(
+                    "[GM-CLI-001] {} e si in {a}, si in {b}: alege o singura actiune",
+                    afisare::fara_control(x)
+                ));
+            }
+        }
+    }
     let sesiuni =
         gmotion_platforma::Sesiuni::pentru_modul(modul::NUME).map_err(|e| e.to_string())?;
     // doar bifele: textele finale, notele, bazele si marcajele de deploy
@@ -1044,6 +1066,21 @@ pub fn editare(
     pe_server: bool,
     format: Format,
 ) -> Result<(), String> {
+    // ce se poate refuza din argumente, inainte de citire (invarianta 4,
+    // K-CLI-13): altfel se citea si se compara tot, abia apoi venea eroarea
+    // acelasi cod ca inainte (GM-DB-012), doar mai devreme
+    if let (true, Some(cale)) = (pe_server, &args.sursa) {
+        return Err(gmotion_db::Eroare::VerificareFaraServer {
+            sursa: format!("instantaneul {}", cale.display()),
+        }
+        .to_string());
+    }
+    if acelasi_nume(baza, referinta) {
+        return Err(format!(
+            "[GM-CLI-001] --baza {} e chiar martorul (--referinta): da baza modificata",
+            afisare::fara_control(baza)
+        ));
+    }
     // cu `--arata-final`, iesirea standard e **fisierul** cerut de om: progresul
     // merge pe erori, ca la `--json`. Altfel textul redirectat incepea cu
     // „Citesc referinta..." (F-C3 din auditul QA).

@@ -1,6 +1,6 @@
 # gmotion-cli
 
-<!-- api-hash: 878187b4fa2e1b93 -->
+<!-- api-hash: b6004db9daa65208 -->
 
 ## Rol
 
