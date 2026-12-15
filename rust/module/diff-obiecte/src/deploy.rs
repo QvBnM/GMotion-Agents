@@ -2816,7 +2816,7 @@ mod teste {
         // si revenirea scrie cod peste o baza: tot are nevoie de verificarea
         // ca `USE` a reusit (F-D1)
         assert!(
-            sql.contains("DB_NAME() <> N'Client1'"),
+            sql.contains("DB_NAME() COLLATE Latin1_General_BIN2 <> N'Client1'"),
             "revenirea verifica baza:\n{sql}"
         );
         assert!(sql.contains("SELECT \"vechi\""), "codul din tinta:\n{sql}");
