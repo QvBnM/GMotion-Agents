@@ -1,8 +1,10 @@
 @echo off
-REM Poarta, pe Windows. Vezi unelte/verifica.sh pentru varianta completa:
-REM asta ruleaza doar partea de Rust plus harness-ul, fara verificarile scrise
-REM in bash (directia dependentelor, sincronizarea CRATE.md).
-REM Pentru poarta completa pe Windows: bash unelte/verifica.sh (Git Bash / WSL).
+REM Poarta, pe Windows, PARTIALA. Vezi unelte/verifica.sh pentru varianta
+REM completa: asta ruleaza doar partea de Rust, harness-ul si bugetul. Ce sare
+REM se tipareste la final, si nu scrie niciodata "POARTA VERDE": scria, dupa
+REM ce sarise majoritatea verificarilor fara sa le numeasca (audit Kamikaze,
+REM K-LIVRARE-12). Pentru poarta completa: bash unelte/verifica.sh (Git Bash
+REM sau WSL).
 setlocal
 cd /d "%~dp0.."
 set RC=0
@@ -36,7 +38,15 @@ where python >nul 2>&1
 if errorlevel 1 (echo   sarit: python lipseste) else (python -I unelte\buget.py || set RC=1)
 
 echo.
-if "%RC%"=="0" (echo POARTA VERDE) else (echo POARTA ROSIE)
+echo Sarit aici (sunt doar in unelte/verifica.sh, din Git Bash sau WSL):
+echo   - avertismente Slint, core compileaza pe wasm32
+echo   - core nu atinge I/O, directia dependentelor, MSRV
+echo   - CRATE.md sincronizat cu API-ul public, stare si etape
+echo   - fara diacritice, fiecare buton are actiune, texte si culori in .slint
+echo   - actiunile din workflow prinse la SHA, mostenire/ nemodificat
+echo   - paritate Python v3.4 / gmotion
+echo.
+if "%RC%"=="0" (echo POARTA PARTIALA: verde doar pe ce a rulat, nu e poarta completa) else (echo POARTA ROSIE)
 exit /b %RC%
 
 :harness
