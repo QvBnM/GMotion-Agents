@@ -312,13 +312,25 @@ fn scrie_sesiunea(d: DateSalvare) -> Result<SesiuneScrisa, String> {
     // unire in trei cai cu ce e acum pe disc: ce a scris `gmotion` din
     // linia de comanda cat fereastra era deschisa nu se pierde (A-5)
     let (baza_rev, baza_ed) = &d.baza;
-    let revizuire = modul::Revizuire::uneste(
-        baza_rev,
-        &d.revizuire,
-        &modul::Revizuire::din_sesiune(&sesiune),
-    );
-    let editari =
-        modul::Editari::uneste(baza_ed, &d.editari, &modul::Editari::din_sesiune(&sesiune));
+    // o parte de pe disc care nu se citeste nu se inlocuieste tacut: sesiunea
+    // se pune deoparte (`.corupt`), iar starea ferestrei se scrie intreaga,
+    // fara unire cu o stare goala (K-DEPLOY-10)
+    let disc_rev = modul::Revizuire::din_sesiune_verificat(&sesiune);
+    let disc_ed = modul::Editari::din_sesiune_verificat(&sesiune);
+    if let Some(e) = disc_rev.as_ref().err().or(disc_ed.as_ref().err()) {
+        tracing::warn!(target: "gmotion::app", eroare = %e, "sesiunea de pe disc se pune deoparte");
+        d.sesiuni
+            .pune_deoparte(&d.server, &d.referinta)
+            .map_err(|e| e.to_string())?;
+    }
+    let revizuire = match disc_rev {
+        Ok(disc) => modul::Revizuire::uneste(baza_rev, &d.revizuire, &disc),
+        Err(_) => d.revizuire.clone(),
+    };
+    let editari = match disc_ed {
+        Ok(disc) => modul::Editari::uneste(baza_ed, &d.editari, &disc),
+        Err(_) => d.editari.clone(),
+    };
     revizuire.in_sesiune(&mut sesiune);
     editari.in_sesiune(&mut sesiune);
     crate::rutare::taburi_in_sesiune(&d.taburi, &mut sesiune);
@@ -737,7 +749,18 @@ impl Stare {
         server: &str,
         referinta: &str,
     ) -> Option<gmotion_platforma::Sesiune> {
-        match self.sesiuni.incarca(server, referinta) {
+        // si o parte a ei (revizuirea, textele finale) care nu se citeste: ar
+        // fi devenit stare goala, iar prima salvare o stergea (K-DEPLOY-10)
+        let citita = match self.sesiuni.incarca(server, referinta) {
+            Ok(Some(s)) => modul::Revizuire::din_sesiune_verificat(&s)
+                .map(|_| ())
+                .and_then(|()| modul::Editari::din_sesiune_verificat(&s).map(|_| ()))
+                .map(|()| Some(s))
+                .map_err(|e| e.to_string()),
+            Ok(None) => Ok(None),
+            Err(e) => Err(e.to_string()),
+        };
+        match citita {
             Ok(s) => s,
             Err(e) => {
                 tracing::warn!(target: "gmotion::app", eroare = %e, "sesiunea salvata nu se poate citi");
@@ -3080,6 +3103,51 @@ mod teste {
         assert_eq!(puse_deoparte.len(), 1, "{puse_deoparte:?}");
         assert_eq!(std::fs::read(&puse_deoparte[0]).unwrap(), b"stricat");
         assert!(!fisier.exists(), "sesiunea ilizibila a fost mutata");
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// K-DEPLOY-10 (auditul Kamikaze): o sub-cheie de sesiune care nu se
+    /// citeste (alta versiune, editare de mana) devenea stare goala in
+    /// fereastra: textele finale disparea fara mesaj, deploy-ul scria codul
+    /// referintei, iar prima salvare stergea cheia de pe disc.
+    #[test]
+    fn sub_cheia_ilizibila_se_pune_deoparte_nu_se_sterge() {
+        let (mut s, d) = stare("sub-cheie");
+        let r = comparata(&s);
+        s.primeste_compararea(r);
+        s.salveaza(None);
+        let (server, referinta) = (s.server.clone(), s.referinta.clone());
+        let strica = |s: &Stare| {
+            let mut sesiune = s.sesiuni.incarca(&server, &referinta).unwrap().unwrap();
+            sesiune
+                .date
+                .insert("editari".to_string(), serde_json::json!("stricat"));
+            s.sesiuni.salveaza(&sesiune).unwrap();
+        };
+        let puse_deoparte = || {
+            std::fs::read_dir(d.join("sesiuni"))
+                .unwrap()
+                .filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| p.to_string_lossy().contains(".corupt-"))
+                .count()
+        };
+
+        // la salvare, cu fereastra deschisa: cheia stricata nu dispare tacut
+        strica(&s);
+        s.salveaza(None);
+        assert_eq!(puse_deoparte(), 1, "copia sesiunii cu cheia ilizibila");
+
+        // la incarcare: se spune pe lista, iar sesiunea se pune deoparte
+        strica(&s);
+        s.deconecteaza();
+        s.compara();
+        asteapta(&mut s);
+        let bara = s.text_bara_lista(gmotion_core::Limba::Romana);
+        assert!(
+            bara.contains("nu s-a putut citi") && bara.contains(".corupt"),
+            "{bara}"
+        );
+        assert_eq!(puse_deoparte(), 2);
         std::fs::remove_dir_all(&d).ok();
     }
 
