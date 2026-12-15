@@ -475,8 +475,12 @@ pub fn aplica_create_or_alter(cod: &str, obiect: &str) -> String {
     // numele intai: rescris de la coada, pozitiile capului raman valabile
     let mut rez = cod.to_string();
     if let Some((s, f)) = span_nume(cod, tip_sfarsit) {
-        if !acelasi_nume(&parti_nume(&cod[s..f]), obiect) {
-            rez = format!("{}{}{}", &cod[..s], nume_calificat(obiect), &cod[f..]);
+        let parti = parti_nume(&cod[s..f]);
+        if !acelasi_nume(&parti, obiect) {
+            // fara despartire sigura nu se rescrie: garda GM-MOD-014 il opreste
+            if let Some(nume) = nume_calificat_dupa(&parti, obiect) {
+                rez = format!("{}{}{}", &cod[..s], nume, &cod[f..]);
+            }
         }
     }
     if !cap.deja {
@@ -946,7 +950,7 @@ fn garda_pe_server(obiect: &str, la_plan: Option<&str>, deployat: &str) -> Strin
              RAISERROR(N'GMotion: %s s-a schimbat pe server de la plan; restul scriptului nu se mai executa. Compara din nou.', 16, 1, N'{}');\n    \
              SET NOEXEC ON;\n\
          END\nGO\n",
-        nume_calificat(obiect).replace('\'', "''"),
+        nume_calificat_din_cod(deployat, obiect).replace('\'', "''"),
         obiect.replace('\'', "''")
     ))
 }
@@ -1432,8 +1436,31 @@ fn nume_calificat_din_cod(cod: &str, obiect: &str) -> String {
         )
 }
 
+/// `[schema].[nume]` pentru rescrierea unei definitii care numeste alt obiect
+/// (`parti_def`: partile numelui din ea). Cu un singur punct, `schema.nume` e
+/// neambiguu. Cu mai multe (`my.s.x`: `[my].[s.x]` sau `[my.s].[x]`), se
+/// desparte doar dupa schema din definitie, daca `obiect` incepe cu ea;
+/// altfel `None`: nu se ghiceste, iar garda GM-MOD-014 opreste obiectul.
+/// Pana la audit se taia la primul punct, deci deploy-ul scria `[my].[s.x]`,
+/// alt obiect, iar garda tacea (K-DEPLOY-6).
+fn nume_calificat_dupa(parti_def: &[String], obiect: &str) -> Option<String> {
+    if obiect.matches('.').count() <= 1 {
+        return Some(nume_calificat(obiect));
+    }
+    let [.., schema, _] = parti_def else {
+        return None;
+    };
+    let k = schema.chars().count();
+    let taietura = obiect.char_indices().nth(k).map(|(i, _)| i)?;
+    let (s, rest) = obiect.split_at(taietura);
+    let nume = rest.strip_prefix('.').filter(|n| !n.is_empty())?;
+    (s.to_lowercase() == *schema).then(|| format!("{}.{}", paranteze(s), paranteze(nume)))
+}
+
 /// `[schema].[nume]` din `schema.nume`. Se taie la primul punct: o schema cu
-/// punct in nume ar iesi gresit, dar `Baza` nu pastreaza partile separat.
+/// punct in nume ar iesi gresit, dar `Baza` nu pastreaza partile separat;
+/// unde exista o definitie, [`nume_calificat_dupa`] si
+/// [`nume_calificat_din_cod`] o folosesc.
 fn nume_calificat(obiect: &str) -> String {
     match obiect.split_once('.') {
         Some((schema, nume)) => format!("{}.{}", paranteze(schema), paranteze(nume)),
@@ -2979,6 +3006,42 @@ mod teste {
             aplica_create_or_alter("CREATE PROCEDURE dbo.vechi AS SELECT 1", "dbo.nou")
                 .contains("[dbo].[nou]")
         );
+    }
+
+    /// K-DEPLOY-6: schema cu punct si definitie redenumita (`sp_rename`).
+    /// `my.s.x` e ambiguu (`[my].[s.x]` sau `[my.s].[x]`): se rescrie doar
+    /// cand schema din definitie il desparte; altfel nu se ghiceste, iar
+    /// garda GM-MOD-014 opreste obiectul. Pana la audit iesea `[my].[s.x]`,
+    /// alt obiect, si garda tacea.
+    #[test]
+    fn schema_cu_punct_si_definitie_redenumita_nu_ajunge_in_alt_obiect() {
+        let pas = |cod: &str| DeDeployat {
+            obiect: "my.s.x".into(),
+            tip: "P".into(),
+            cod: aplica_create_or_alter(cod, "my.s.x"),
+            setari: None,
+            amprenta_server: None,
+        };
+        // schema din definitie desparte numele: rescris in schema ei
+        let o = pas("CREATE PROCEDURE [my.s].[vechi] AS SELECT 1");
+        assert!(o.cod.contains("[my.s].[x]"), "{}", o.cod);
+        assert!(!o.cod.contains("[my].[s.x]"), "{}", o.cod);
+        assert!(problema(&o).is_none(), "{:?}", problema(&o));
+        assert!(garda_pe_server(&o.obiect, Some("ab"), &o.cod).contains("N'[my.s].[x]'"));
+        // nimic din definitie nu spune unde e punctul: refuzat, nu ghicit
+        for cod in [
+            "CREATE PROCEDURE [alta].[vechi] AS SELECT 1",
+            "CREATE PROCEDURE vechi AS SELECT 1",
+        ] {
+            let o = pas(cod);
+            assert!(!o.cod.contains("[my].[s.x]"), "{}", o.cod);
+            assert_eq!(
+                problema(&o).map(|e| e.cod()),
+                Some("GM-MOD-014"),
+                "{cod:?} -> {}",
+                o.cod
+            );
+        }
     }
 
     /// N2: un director strain cu nume asemanator nu se atinge.
