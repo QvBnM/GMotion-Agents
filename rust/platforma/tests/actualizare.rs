@@ -514,7 +514,13 @@ fn url_ul_de_baza_vine_din_mediu() {
     let _l = LACAT.lock().unwrap_or_else(|e| e.into_inner());
     use gmotion_platforma::actualizare::{url_baza, URL_IMPLICIT, VAR_URL};
     std::env::set_var(VAR_URL, "file:///tmp/rel/ ");
-    assert_eq!(url_baza().unwrap(), "file:///tmp/rel");
+    if cfg!(debug_assertions) {
+        assert_eq!(url_baza().unwrap(), "file:///tmp/rel");
+    } else {
+        // profilul release (cel publicat): `file://` se refuza
+        let e = url_baza().unwrap_err().to_string();
+        assert!(e.contains("https"), "{e}");
+    }
     std::env::set_var(VAR_URL, "https://oglinda.example/rel");
     assert_eq!(url_baza().unwrap(), "https://oglinda.example/rel");
     std::env::set_var(VAR_URL, "");
