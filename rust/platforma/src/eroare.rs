@@ -17,7 +17,7 @@ pub enum Eroare {
     #[error("[GM-PLAT-003] nu pot citi sesiunea din {cale}: {detaliu}")]
     CitireSesiune { cale: String, detaliu: String },
 
-    #[error("[GM-PLAT-004] sesiunea din {cale} nu poate fi decriptata. A fost salvata de alt utilizator sau pe alt calculator")]
+    #[error("[GM-PLAT-004] sesiunea din {cale} nu poate fi decriptata: se citeste doar cu contul Windows care a scris-o (alt utilizator, parola resetata de administrator sau fisier scris pe alt sistem)")]
     DecriptareSesiune { cale: String },
 
     #[error("[GM-PLAT-005] sesiunea din {cale} are versiunea {gasita}, dar aceasta versiune de GMotion citeste {asteptata}")]

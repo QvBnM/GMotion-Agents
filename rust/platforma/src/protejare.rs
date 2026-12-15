@@ -1,12 +1,25 @@
 //! Protejarea la repaus a fisierelor de sesiune.
 //!
-//! **Se strica astfel:** o sesiune salvata pe un calculator nu se mai poate
-//! citi pe altul — ceea ce e **comportamentul corect**, nu un bug, dar arata ca
-//! unul daca mesajul nu o spune. De-aia `GM-PLAT-004` zice explicit „alt
-//! utilizator sau alt calculator".
+//! **Se strica astfel:** o sesiune nu se mai poate citi cu alt cont Windows
+//! decat cel care a scris-o — ceea ce e **comportamentul corect**, nu un bug,
+//! dar arata ca unul daca mesajul nu o spune. De-aia `GM-PLAT-004` spune ce
+//! conteaza: contul.
 //!
-//! Pe Windows: DPAPI (`CryptProtectData`), legat de utilizator si masina.
-//! Nimeni altcineva nu poate citi fisierul, nici copiindu-l.
+//! Pe Windows: DPAPI (`CryptProtectData`) cu cheia **utilizatorului**, fara
+//! `CRYPTPROTECT_LOCAL_MACHINE` si fara entropie. Deci:
+//! - fisierul il citeste orice proces al aceluiasi utilizator; nu apara de
+//!   alt program care ruleaza sub contul lui;
+//! - nu e legat de masina: cu profil roaming (`%APPDATA%` e Roaming) sau cu
+//!   cont de domeniu, acelasi utilizator il citeste si pe alt calculator;
+//! - alt utilizator nu-l citeste, nici copiindu-l;
+//! - o parola resetata de administrator (nu schimbata de utilizator) pierde
+//!   cheia: toate sesiunile dau `GM-PLAT-004` si fereastra le pune deoparte;
+//! - o sesiune scrisa pe Linux (`MARCAJ_CLAR`, text clar) da tot
+//!   `GM-PLAT-004` pe Windows.
+//!
+//! O sesiune nu are secrete, deci criptarea apara doar de alti utilizatori
+//! ai masinii; daca merita riscul de pierdere de mai sus e o decizie
+//! deschisa (K-PLATFORMA-24), nu o garantie de securitate.
 //!
 //! Pe alt sistem: **nu se cripteaza**, si fisierul o spune in clar. E acceptabil
 //! doar fiindca o sesiune **nu contine niciodata secrete** — vezi
@@ -151,7 +164,8 @@ pub fn protejeaza(clar: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// Inverseaza [`protejeaza`]. `None` daca datele au fost protejate de alt
-/// utilizator sau pe alt calculator.
+/// utilizator, cheia lui s-a pierdut (parola resetata de administrator) sau,
+/// pe Windows, fisierul e text clar scris pe alt sistem.
 pub fn deprotejeaza(protejat: &[u8]) -> Option<Vec<u8>> {
     platforma_nativa::deprotejeaza(protejat)
 }

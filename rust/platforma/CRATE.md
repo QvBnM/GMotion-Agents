@@ -101,7 +101,7 @@ publica drept `<nume>/<metoda>`.
 |---|---|---|
 | `GM-PLAT-001` | nu gaseste directorul de date (serviciu, cont fara profil) | `src/cai.rs` |
 | `GM-PLAT-002/003` | sesiunea nu se scrie / nu se citeste: drepturi, disc | `src/sesiune.rs` |
-| `GM-PLAT-004` | sesiunea nu se decripteaza — **comportament corect** daca fisierul vine de la alt utilizator sau alt calculator | `src/protejare.rs` |
+| `GM-PLAT-004` | sesiunea nu se decripteaza — **corect** daca fisierul e al altui cont Windows; si dupa parola resetata de admin | `src/protejare.rs` |
 | `GM-PLAT-005` | sesiune de alta versiune | `src/sesiune.rs` |
 | `GM-PLAT-006` | identificator de modul sau ecran invalid | `src/eroare.rs` |
 | `GM-PLAT-007/008` | modul necunoscut / deja inregistrat | `src/modul.rs` |
