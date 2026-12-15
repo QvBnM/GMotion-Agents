@@ -779,6 +779,7 @@ impl Cititor<'_> {
                 i += 1;
                 continue;
             }
+            self.comanda_periculoasa(&j, i, linie_de(i));
             // un CTE traieste doar in instructiunea lui (K-CORE-5)
             if i >= self.cte_pana {
                 self.cte.clear();
@@ -832,6 +833,9 @@ impl Cititor<'_> {
                 continue;
             }
             let Some((actiune, mut fel, dupa_fel)) = antet(&j, i) else {
+                if e_cuvant(Some(t), "alter") {
+                    self.fel_neurmarit(&j, i, linie_de(i));
+                }
                 i += 1;
                 continue;
             };
@@ -1406,12 +1410,68 @@ impl Cititor<'_> {
     }
 
     /// `DROP <fel> [IF EXISTS] nume[, nume]`. Intoarce pozitia de dupa.
+    /// `DROP` / `ALTER` pe ceva ce analiza nu urmareste (`DATABASE`, `USER`,
+    /// `LOGIN`): avertizare, nu tacere (K-CORE-7). Ce tine de un tabel
+    /// (`ALTER TABLE t DROP COLUMN`, `ALTER COLUMN`, indecsi) nu.
+    fn fel_neurmarit(&mut self, j: &[Jeton], i: usize, linie: usize) {
+        const AL_TABELULUI: &[&str] = &[
+            "column",
+            "constraint",
+            "index",
+            "statistics",
+            "period",
+            "system_versioning",
+            "fulltext",
+        ];
+        let Some(fel) = j.get(i + 1).filter(|t| t.fel == FelJeton::Cuvant) else {
+            return;
+        };
+        if AL_TABELULUI
+            .iter()
+            .any(|c| fel.text.eq_ignore_ascii_case(c))
+        {
+            return;
+        }
+        self.rez.avertizari.push((
+            linie,
+            format!(
+                "{} {}: analiza nu urmareste ce atinge; verifica-l de mana",
+                j[i].text.to_ascii_uppercase(),
+                fel.text.to_ascii_uppercase()
+            ),
+        ));
+    }
+
+    /// Comenzi care nu ating un obiect, dar strica: `xp_cmdshell` (comanda in
+    /// shell-ul serverului), `SHUTDOWN`, `KILL`, `RESTORE` (K-CORE-7).
+    fn comanda_periculoasa(&mut self, j: &[Jeton], i: usize, linie: usize) {
+        let t = &j[i];
+        if t.fel != FelJeton::Cuvant {
+            return;
+        }
+        let ce = if t.text.eq_ignore_ascii_case("xp_cmdshell") {
+            "xp_cmdshell ruleaza o comanda in shell-ul serverului"
+        } else {
+            // cuvinte rezervate in T-SQL: in cod nu pot fi altceva
+            match t.text.to_ascii_lowercase().as_str() {
+                "shutdown" => "SHUTDOWN opreste serverul",
+                "kill" => "KILL opreste o sesiune",
+                "restore" => "RESTORE suprascrie o baza din backup",
+                _ => return,
+            }
+        };
+        self.rez
+            .avertizari
+            .push((linie, format!("{ce}; verifica-l de mana")));
+    }
+
     fn drop(&mut self, j: &[Jeton], i: usize, linie: usize, conditionat: bool) -> usize {
         let Some(fel) = j
             .get(i + 1)
             .filter(|t| t.fel == FelJeton::Cuvant)
             .and_then(|t| FelObiect::din_cuvant(&t.text))
         else {
+            self.fel_neurmarit(j, i, linie);
             return i + 1;
         };
         let mut k = i + 2;
@@ -1949,6 +2009,33 @@ mod teste {
         // o comanda in cod ramane golita
         let r = analizeaza(":r .\\a.sql\nCREATE PROC dbo.p AS SELECT 1");
         assert_eq!(r.instructiuni.len(), 1);
+    }
+
+    /// K-CORE-7: comenzile distructive care nu ating un obiect urmarit
+    /// (baza, utilizatori, `xp_cmdshell`, `SHUTDOWN`) treceau fara urma:
+    /// previzualizarea spunea „nimic deosebit".
+    #[test]
+    fn comenzile_distructive_din_afara_obiectelor_dau_avertizare() {
+        let r = analizeaza(
+            "DROP DATABASE Productie\nALTER DATABASE B SET SINGLE_USER\nDROP USER u\nDROP LOGIN l\nEXEC xp_cmdshell 'del c:\\*'\nGO\nSHUTDOWN\nKILL 52\nRESTORE DATABASE B FROM DISK = 'x'\nEXEC master..xp_cmdshell 'dir'",
+        );
+        let linii: Vec<usize> = r.avertizari.iter().map(|(l, _)| *l).collect();
+        assert_eq!(linii, [1, 2, 3, 4, 5, 7, 8, 9, 10], "{:?}", r.avertizari);
+        assert!(
+            r.avertizari[0].1.contains("DROP DATABASE"),
+            "{:?}",
+            r.avertizari
+        );
+        assert!(
+            r.avertizari[4].1.contains("xp_cmdshell"),
+            "{:?}",
+            r.avertizari
+        );
+        // ce tine de un tabel nu e avertizare
+        let r = analizeaza(
+            "ALTER TABLE dbo.t DROP CONSTRAINT c\nALTER TABLE dbo.t ALTER COLUMN x INT\nALTER TABLE dbo.t DROP COLUMN y\nDROP INDEX ix ON dbo.t\nDROP STATISTICS dbo.t.s",
+        );
+        assert!(r.avertizari.is_empty(), "{:?}", r.avertizari);
     }
 
     #[test]
