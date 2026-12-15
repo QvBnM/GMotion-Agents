@@ -1,6 +1,6 @@
 # gmotion-modul-diff-obiecte
 
-<!-- api-hash: d7a0bed139d65c09 -->
+<!-- api-hash: cdda2a55987e6b60 -->
 
 ## Rol
 
@@ -37,6 +37,7 @@ contractul.
 | `deploy` | `scrie`, `scrie_cu_revenire`, `DeDeployat`, `PasRevenire`, `ModImpartire`, `Raport` | scripturile de deploy si de revenire |
 | | `problema`, `verifica_text_final`, `aplica_create_or_alter` | ce ar opri un obiect la scriere; aceleasi reguli la salvarea textului final |
 | | `text_pas`, `text_pas_revenire`, `TextPas`, `nume_fisiere` | blocul exact si numele de fisier, aratate inainte de scriere |
+| | `ordine_dupa_dependente`, `refacute` | ordinea obiectelor in script, cu codul de pe server cand ruleaza; obiectele din tinta |
 | | `avertismente`, `avertismente_structura`, `Avertisment` | ce pierde `CREATE OR ALTER`; cod deployat care nu se inchide |
 | `editare` | `Editari`, `TextFinal` | textul final per obiect, legat de amprenta, salvat in sesiune |
 | `revizuire` | `Revizuire`, `Amprenta` | revizuit / omis / deployat pe amprenta, note pe nume, unire in trei cai |
@@ -77,6 +78,9 @@ Numerele sunt citate din cod si teste; nu se renumeroteaza.
 6c'. **Dupa fiecare obiect, scriptul se opreste daca acela a cazut**, si in
    deploy, si in revenire. **Neprobat inca pe SQL Server.**
 6d. **Obiectele unei baze se scriu dupa dependente**; ciclurile nu pierd obiecte.
+   Si dupa codul de pe server cand ruleaza (tinta la deploy, deployatul la
+   revenire): un obiect legat acolo cu `SCHEMABINDING` se schimba inaintea
+   celui de care e legat (K-DEPLOY-2).
 6e. **Fiecare fisier incepe cu garda de versiune** si se termina cu
    `SET NOEXEC OFF`.
 7. **Fiecare baza isi aduce propriul `USE [...]`**, urmat de verificarea

@@ -1034,7 +1034,13 @@ pub(crate) fn referinte(obiecte: &[(&str, &str)]) -> Vec<Vec<usize>> {
 /// instantanee. La egalitate: functii, view-uri, proceduri, triggere, apoi
 /// ordinea primita. Un ciclu nu pierde obiecte: cele ramase se adauga la
 /// final, in aceeasi ordine, cu avertisment.
-pub fn ordine_dupa_dependente(obiecte: &[DeDeployat]) -> Vec<usize> {
+///
+/// `pe_server`: aceleasi obiecte (dupa nume) cum sunt pe server cand ruleaza
+/// scriptul — codul din tinta la deploy, codul deployat la revenire; gol
+/// daca nu se stie. Un obiect legat acolo cu `SCHEMABINDING` de altul din
+/// lista, pe care codul nou nu-l mai leaga, se scrie **inaintea** lui:
+/// altfel `ALTER` pe cel legat cade, iar NOEXEC opreste restul (K-DEPLOY-2).
+pub fn ordine_dupa_dependente(obiecte: &[DeDeployat], pe_server: &[DeDeployat]) -> Vec<usize> {
     use std::cmp::Reverse;
     use std::collections::BinaryHeap;
 
@@ -1052,10 +1058,37 @@ pub fn ordine_dupa_dependente(obiecte: &[DeDeployat]) -> Vec<usize> {
         .collect();
     let mut urmasi: Vec<Vec<usize>> = vec![Vec::new(); n];
     let mut intrari = vec![0usize; n];
-    for (i, deps) in referinte(&perechi).into_iter().enumerate() {
-        for j in deps {
+    let deps_noi = referinte(&perechi);
+    for (i, deps) in deps_noi.iter().enumerate() {
+        for &j in deps {
             urmasi[j].push(i);
             intrari[i] += 1;
+        }
+    }
+    // codul de pe server, pe aceleasi pozitii; gol unde obiectul nu e acolo
+    let pe_server: Vec<(&str, &str)> = obiecte
+        .iter()
+        .map(|o| {
+            let cod = pe_server
+                .iter()
+                .find(|s| s.obiect.eq_ignore_ascii_case(&o.obiect))
+                .map_or("", |s| s.cod.as_str());
+            (o.obiect.as_str(), cod)
+        })
+        .collect();
+    for (i, deps) in referinte(&pe_server).into_iter().enumerate() {
+        let legat = cuvinte_de_cod(pe_server[i].1)
+            .iter()
+            .any(|c| c.text.eq_ignore_ascii_case("SCHEMABINDING"));
+        if !legat {
+            continue;
+        }
+        for j in deps {
+            // inca legat si in codul nou: nicio ordine nu ajuta, ramane cum e
+            if !deps_noi[i].contains(&j) {
+                urmasi[i].push(j);
+                intrari[j] += 1;
+            }
         }
     }
 
@@ -1133,7 +1166,7 @@ pub fn scrie(
     verifica_inainte(referinta, pe_baza)?;
     pregateste_director(director)?;
     in_director_temporar(director, |lucru| {
-        scrie_deploy(lucru, referinta, pe_baza, mod_impartire, sarite, acum)
+        scrie_deploy(lucru, referinta, pe_baza, None, mod_impartire, sarite, acum)
     })
 }
 
@@ -1271,11 +1304,14 @@ fn scrie_totul(
     let mut scrise = Vec::new();
     for ((baza, pasi), nume) in revenire.iter().zip(nume_revenire(revenire.keys())) {
         let cale = dir_revenire.join(nume.trim_start_matches("revenire/"));
-        scrie_script(&cale, &text_revenire(baza, referinta, pasi, acum)).map_err(|e| {
-            Eroare::ScriereDeploy {
-                cale: cale.display().to_string(),
-                detaliu: e.to_string(),
-            }
+        let deployate = pe_baza.get(baza).map_or(&[][..], Vec::as_slice);
+        scrie_script(
+            &cale,
+            &text_revenire(baza, referinta, pasi, deployate, acum),
+        )
+        .map_err(|e| Eroare::ScriereDeploy {
+            cale: cale.display().to_string(),
+            detaliu: e.to_string(),
         })?;
         scrise.push(cale);
     }
@@ -1285,7 +1321,15 @@ fn scrie_totul(
         "scripturi de revenire scrise"
     );
 
-    let mut raport = scrie_deploy(director, referinta, pe_baza, mod_impartire, sarite, acum)?;
+    let mut raport = scrie_deploy(
+        director,
+        referinta,
+        pe_baza,
+        Some(revenire),
+        mod_impartire,
+        sarite,
+        acum,
+    )?;
     raport.revenire = scrise;
     raport.avertismente = avertismente(revenire);
     raport.avertismente.extend(avertismente_structura(pe_baza));
@@ -1373,7 +1417,13 @@ fn sterge(o: &DeDeployat) -> String {
 /// bloca refacerea functiei cat timp view-ul e acolo (F-D8); codul vechi al
 /// unui obiect existent nu poate depinde de unul creat abia de deploy, deci
 /// stergerea intai nu rupe nimic.
-fn text_revenire(baza: &str, referinta: &str, pasi: &[PasRevenire], acum: &str) -> String {
+fn text_revenire(
+    baza: &str,
+    referinta: &str,
+    pasi: &[PasRevenire],
+    deployate: &[DeDeployat],
+    acum: &str,
+) -> String {
     let mut reface = Vec::new();
     let mut sterse = Vec::new();
     for p in pasi {
@@ -1389,10 +1439,11 @@ fn text_revenire(baza: &str, referinta: &str, pasi: &[PasRevenire], acum: &str) 
          {GARDA_VERSIUNE}{}",
         du_te_in_baza(baza)
     ));
-    for i in ordine_dupa_dependente(&sterse).into_iter().rev() {
+    for i in ordine_dupa_dependente(&sterse, &[]).into_iter().rev() {
         text.push_str(&sterge(&sterse[i]));
     }
-    for i in ordine_dupa_dependente(&reface) {
+    // pe server e atunci codul deployat
+    for i in ordine_dupa_dependente(&reface, deployate) {
         text.push_str(&bloc(&reface[i]));
     }
     text.push_str(&crlf(SFARSIT_SCRIPT));
@@ -1400,15 +1451,36 @@ fn text_revenire(baza: &str, referinta: &str, pasi: &[PasRevenire], acum: &str) 
 }
 
 /// Obiectele fiecarei baze, in ordinea dependentelor: ordinea din script.
-fn in_ordine(pe_baza: &BTreeMap<String, Vec<DeDeployat>>) -> BTreeMap<String, Vec<DeDeployat>> {
+/// `revenire` da codul care e acum in tinta ([`ordine_dupa_dependente`]).
+fn in_ordine(
+    pe_baza: &BTreeMap<String, Vec<DeDeployat>>,
+    revenire: Option<&BTreeMap<String, Vec<PasRevenire>>>,
+) -> BTreeMap<String, Vec<DeDeployat>> {
     pe_baza
         .iter()
         .map(|(baza, obiecte)| {
-            let ordine = ordine_dupa_dependente(obiecte);
+            let in_tinta = refacute(revenire, baza);
+            let ordine = ordine_dupa_dependente(obiecte, &in_tinta);
             (
                 baza.clone(),
                 ordine.into_iter().map(|i| obiecte[i].clone()).collect(),
             )
+        })
+        .collect()
+}
+
+/// Obiectele unei baze care exista in tinta, cu codul de acolo.
+pub fn refacute(
+    revenire: Option<&BTreeMap<String, Vec<PasRevenire>>>,
+    baza: &str,
+) -> Vec<DeDeployat> {
+    revenire
+        .and_then(|r| r.get(baza))
+        .into_iter()
+        .flatten()
+        .filter_map(|p| match p {
+            PasRevenire::Reface(o) => Some(o.clone()),
+            PasRevenire::Sterge(_) => None,
         })
         .collect()
 }
@@ -1420,10 +1492,11 @@ fn in_ordine(pe_baza: &BTreeMap<String, Vec<DeDeployat>>) -> BTreeMap<String, Ve
 fn fisiere_deploy(
     referinta: &str,
     pe_baza: &BTreeMap<String, Vec<DeDeployat>>,
+    revenire: Option<&BTreeMap<String, Vec<PasRevenire>>>,
     mod_impartire: ModImpartire,
     acum: &str,
 ) -> Vec<(String, String)> {
-    let pe_baza = &in_ordine(pe_baza);
+    let pe_baza = &in_ordine(pe_baza, revenire);
     let mut out = Vec::new();
     let mut nume_fisiere = NumeFisiere::default();
     let mut adauga = |baza_nume: String, continut: String| {
@@ -1512,12 +1585,13 @@ fn nume_revenire<'a>(baze: impl IntoIterator<Item = &'a String>) -> Vec<String> 
 /// deploy-ul dupa `mod_impartire`. Acelasi calcul ca la scriere.
 pub fn nume_fisiere(
     pe_baza: &BTreeMap<String, Vec<DeDeployat>>,
+    revenire: Option<&BTreeMap<String, Vec<PasRevenire>>>,
     baze_revenire: &[String],
     mod_impartire: ModImpartire,
 ) -> Vec<String> {
     let mut out = nume_revenire(baze_revenire);
     out.extend(
-        fisiere_deploy("", pe_baza, mod_impartire, "")
+        fisiere_deploy("", pe_baza, revenire, mod_impartire, "")
             .into_iter()
             .map(|(nume, _)| nume),
     );
@@ -1529,12 +1603,13 @@ fn scrie_deploy(
     director: &Path,
     referinta: &str,
     pe_baza: &BTreeMap<String, Vec<DeDeployat>>,
+    revenire: Option<&BTreeMap<String, Vec<PasRevenire>>>,
     mod_impartire: ModImpartire,
     sarite: usize,
     acum: &str,
 ) -> Rezultat<Raport> {
     let mut fisiere = Vec::new();
-    for (nume, continut) in fisiere_deploy(referinta, pe_baza, mod_impartire, acum) {
+    for (nume, continut) in fisiere_deploy(referinta, pe_baza, revenire, mod_impartire, acum) {
         let cale = director.join(&nume);
         scrie_script(&cale, &continut)?;
         fisiere.push(cale);
@@ -2051,7 +2126,7 @@ mod teste {
     }
 
     fn ordonat(obiecte: &[DeDeployat]) -> Vec<String> {
-        ordine_dupa_dependente(obiecte)
+        ordine_dupa_dependente(obiecte, &[])
             .into_iter()
             .map(|i| obiecte[i].obiect.clone())
             .collect()
@@ -2522,7 +2597,7 @@ mod teste {
     #[test]
     fn revenirea_sterge_intai_dependentii_apoi_reface() {
         let (_, rev) = cu_revenire();
-        let sql = text_revenire("Client1", "Ref", &rev["Client1"], "t");
+        let sql = text_revenire("Client1", "Ref", &rev["Client1"], &[], "t");
         let poz = |s: &str| {
             sql.find(s)
                 .unwrap_or_else(|| panic!("lipseste {s}:\n{sql}"))
@@ -2551,7 +2626,7 @@ mod teste {
             )),
             PasRevenire::Sterge(dd("dbo.v", "V", v, true)),
         ];
-        let sql = text_revenire("Client1", "Ref", &pasi, "t");
+        let sql = text_revenire("Client1", "Ref", &pasi, &[], "t");
         let drop = sql.find("DROP VIEW IF EXISTS [dbo].[v]").expect("drop");
         let reface = sql.find("RETURN 0").expect("reface");
         assert!(drop < reface, "{sql}");
@@ -2973,7 +3048,7 @@ mod teste {
                         .replace('\\', "/")
                 })
                 .collect();
-            let mut prevazute = nume_fisiere(&pe_baza, &baze, m);
+            let mut prevazute = nume_fisiere(&pe_baza, None, &baze, m);
             assert_eq!(prevazute.len(), scrise.len(), "{m:?}");
             scrise.sort();
             prevazute.sort();
@@ -3008,6 +3083,61 @@ mod teste {
             Some("GM-MOD-011")
         );
         std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// K-DEPLOY-2 (auditul Kamikaze): ordinea se lua doar din codul care se
+    /// scrie. Un view legat cu `SCHEMABINDING` de o functie in versiunea care
+    /// e pe server cand ruleaza scriptul (cea veche la deploy, cea deployata
+    /// la revenire) opreste `ALTER FUNCTION`: view-ul trebuie schimbat intai.
+    #[test]
+    fn schemabinding_din_versiunea_de_pe_server_muta_view_ul_inainte() {
+        let f_vechi = "CREATE OR ALTER FUNCTION dbo.F() RETURNS INT AS BEGIN RETURN 1 END";
+        let f_nou = "CREATE OR ALTER FUNCTION dbo.F() RETURNS INT AS BEGIN RETURN 2 END";
+        let v_legat = "CREATE OR ALTER VIEW dbo.V WITH SCHEMABINDING AS SELECT dbo.F() AS x";
+        let v_liber = "CREATE OR ALTER VIEW dbo.V AS SELECT 1 AS x";
+        let pozitii = |t: &str| {
+            (
+                t.find("FUNCTION dbo.F").unwrap(),
+                t.find("VIEW dbo.V").unwrap(),
+            )
+        };
+        for (v_server, v_deploy) in [(v_liber, v_legat), (v_legat, v_liber)] {
+            let d = dir("schemabinding");
+            let deploy = BTreeMap::from([(
+                "Client1".to_string(),
+                vec![
+                    dd("dbo.F", "FN", f_nou, true),
+                    dd("dbo.V", "V", v_deploy, true),
+                ],
+            )]);
+            let rev = BTreeMap::from([(
+                "Client1".to_string(),
+                vec![
+                    PasRevenire::Reface(dd("dbo.F", "FN", f_vechi, true)),
+                    PasRevenire::Reface(dd("dbo.V", "V", v_server, true)),
+                ],
+            )]);
+            let r =
+                scrie_cu_revenire(&d, "Ref", &deploy, &rev, ModImpartire::PerBaza, 0, "t").unwrap();
+            let t_deploy = std::fs::read_to_string(&r.fisiere[0]).unwrap();
+            let t_rev = std::fs::read_to_string(&r.revenire[0]).unwrap();
+            let (f, v) = pozitii(&t_deploy);
+            if v_server == v_legat {
+                assert!(
+                    v < f,
+                    "deploy: V se dezleaga inainte de ALTER F:\n{t_deploy}"
+                );
+            } else {
+                assert!(f < v, "deploy: F inaintea lui V care il leaga:\n{t_deploy}");
+            }
+            let (f, v) = pozitii(&t_rev);
+            if v_deploy == v_legat {
+                assert!(v < f, "revenire: V se dezleaga inainte de F:\n{t_rev}");
+            } else {
+                assert!(f < v, "revenire: F inaintea lui V care il leaga:\n{t_rev}");
+            }
+            std::fs::remove_dir_all(&d).ok();
+        }
     }
 
     /// K-DEPLOY-7 (auditul Kamikaze): U+2028 / U+2029 sunt capat de linie
