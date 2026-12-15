@@ -8,10 +8,18 @@
 /// fara dependinta de un crate de date: nu avem nevoie de calendar, doar de
 /// ceva monoton si lizibil.
 pub fn acum() -> String {
-    let s = std::time::SystemTime::now()
+    acum_din(secunde())
+}
+
+/// Secundele de la epoca, citite o singura data pe marcaj.
+fn secunde() -> u64 {
+    std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
-        .unwrap_or(0);
+        .unwrap_or(0)
+}
+
+fn acum_din(s: u64) -> String {
     // Conversie minima la data: suficient pentru un antet de script.
     let zile = s / 86_400;
     let ora = (s % 86_400) / 3600;
@@ -77,14 +85,18 @@ pub fn iso_lizibil(iso: &str) -> String {
 /// minut se suprascriau, iar un al doilea deploy in acelasi minut cadea cu
 /// `GM-MOD-010` („directorul nu e gol") si un mesaj care nu spunea de ce
 /// (F-A10 si F-A11 din auditul QA).
+///
+/// Ceasul se citeste **o data**: minutul venea din `acum()` si secunda din
+/// a doua citire, deci la 14:52:59.9999 iesea `..._145200`, cu ~60 s in urma
+/// (nume de jurnal sortate gresit, director de deploy refolosit; K-PLATFORMA-20).
 pub fn acum_compact() -> String {
-    let s = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+    compact_din(secunde())
+}
+
+fn compact_din(s: u64) -> String {
     format!(
         "{}{:02}",
-        acum().replace(['-', ':'], "").replace(' ', "_"),
+        acum_din(s).replace(['-', ':'], "").replace(' ', "_"),
         s % 60
     )
 }
@@ -125,6 +137,16 @@ mod teste {
         assert_eq!(din_zile(10_957), (2000, 1, 1));
         assert_eq!(din_zile(11_016), (2000, 2, 29));
         assert_eq!(din_zile(20_819), (2027, 1, 1));
+    }
+
+    /// K-PLATFORMA-20: minutul si secunda vin din aceeasi citire.
+    #[test]
+    fn marcajul_compact_e_dintr_o_singura_citire() {
+        // 2026-11-17 10:30:59 si secunda urmatoare
+        let s = 20_774 * 86_400 + 10 * 3600 + 30 * 60 + 59;
+        assert_eq!(compact_din(s), "20261117_103059");
+        assert_eq!(compact_din(s + 1), "20261117_103100");
+        assert!(compact_din(s) < compact_din(s + 1));
     }
 
     #[test]
