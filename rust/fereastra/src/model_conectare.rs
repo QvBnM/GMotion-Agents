@@ -78,6 +78,53 @@ impl ServerGasit {
     }
 }
 
+/// Textul starii „conectat", in ambele limbi: se alege la desenare, ca o
+/// limba schimbata dupa conectare sa nu lase „conectat · 14 baze" in romana
+/// pana la reconectare (K-UI-16). Un text venit dintr-o singura bucata
+/// (`From<&str>`) e acelasi in ambele limbi.
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct TextConexiune {
+    ro: String,
+    en: String,
+}
+
+impl TextConexiune {
+    pub fn nou(ro: impl Into<String>, en: impl Into<String>) -> Self {
+        Self {
+            ro: ro.into(),
+            en: en.into(),
+        }
+    }
+
+    /// Textul pe care il construieste `f` in fiecare limba.
+    pub fn din(f: impl Fn(Limba) -> String) -> Self {
+        Self::nou(f(Limba::Romana), f(Limba::Engleza))
+    }
+
+    pub fn in_limba(&self, l: Limba) -> &str {
+        l.alege(&self.ro, &self.en)
+    }
+}
+
+impl From<&str> for TextConexiune {
+    fn from(t: &str) -> Self {
+        Self::nou(t, t)
+    }
+}
+
+impl From<String> for TextConexiune {
+    fn from(t: String) -> Self {
+        Self::nou(t.clone(), t)
+    }
+}
+
+/// In jurnal ca un sir, in romana, ca inainte.
+impl std::fmt::Debug for TextConexiune {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&self.ro, f)
+    }
+}
+
 /// Unde a ajuns incercarea de conectare a unei parti.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum StareConexiune {
@@ -88,7 +135,7 @@ pub enum StareConexiune {
     /// ingheata, iar starea spune ce se intampla (15 F).
     SeCauta,
     /// „conectat · SQL Server 2019 · 21.204 obiecte"
-    Conectat(String),
+    Conectat(TextConexiune),
     /// Mesajul exact, cu codul lui. Niciodata parola.
     Eroare(String),
 }
@@ -107,7 +154,7 @@ impl StareConexiune {
                 "se cauta servere in retea…",
                 "searching the network for servers…",
             ),
-            StareConexiune::Conectat(t) => t,
+            StareConexiune::Conectat(t) => t.in_limba(l),
             StareConexiune::Eroare(t) => t,
         }
     }
@@ -1015,6 +1062,22 @@ mod teste {
         // aceeasi baza din acelasi instantaneu: tot nu e o comparare
         c.baza.baza = "A".into();
         assert!(!c.poate_compara());
+    }
+
+    /// „Conectat" tine textul in ambele limbi si il alege la desenare
+    /// (K-UI-16); un text dintr-o bucata e acelasi in amandoua, iar in
+    /// jurnal apare ca sir, in romana.
+    #[test]
+    fn starea_conectat_se_citeste_in_limba_ferestrei() {
+        let s = StareConexiune::Conectat(TextConexiune::din(|l| {
+            l.alege("conectat", "connected").to_string()
+        }));
+        assert_eq!(s.text_in(Limba::Romana), "conectat");
+        assert_eq!(s.text_in(Limba::Engleza), "connected");
+        assert_eq!(format!("{s:?}"), r#"Conectat("conectat")"#);
+        let una = StareConexiune::Conectat("SQL Server".into());
+        assert_eq!(una.text_in(Limba::Engleza), "SQL Server");
+        assert_eq!(TextConexiune::nou("a", "b").in_limba(Limba::Engleza), "b");
     }
 
     #[test]

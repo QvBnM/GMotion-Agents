@@ -1,6 +1,6 @@
 # gmotion-app
 
-<!-- api-hash: 428fc620c0a054ee -->
+<!-- api-hash: 9b11421752cf357f -->
 
 ## Rol
 
@@ -48,7 +48,7 @@ contractul.
 | `stare::{EcranAplicatie, BARA_LATA, CONTINUT_MINIM, AUTH_*}`, `Stare::ecran_tinta` | **singurul loc unde se decide ce ecran se arata**, si cand se strange bara |
 | `stare::{SalvareAmanata, AMANARE_SALVARE, CheieVerificare, rezumat_verificare, AmprentaScript, ObiectKit, comenzi_pe_scurt}` | salvarea grupata, „Verifica pe server", Kit SQL |
 | `deploy::{StareDeploy, Cheie, Deschis, asigura_planul, ecran, Garda, PasAfisat, EroareScriere, ...}` | ecranul de deploy: garda pe obiecte recitite, scrierea cu revenirea |
-| `pornire::{deschide, testeaza, citeste_bazele, compara, compara_cu, citeste, reciteste, Comparata, ...}` | sursa din formular, compararea si citirea pe fir, anulabile |
+| `pornire::{deschide, testeaza, testeaza_in_ambele, citeste_bazele, compara, compara_cu, citeste, reciteste, Comparata, ...}` | sursa din formular, compararea si citirea pe fir, anulabile |
 | `pornire::{citeste_sql, obiecte_din_instantaneu, fisier_tras, instantanee_gasite}` | sursele panoului offline |
 | `pornire::sursa_afisata` | sursa din bara listei in limba ferestrei; identitatea ramane cheia sesiunii |
 | `offline::{Offline, Spatiu, Sosite, pregateste_spatiul, MAX_SESIUNI, MAX_OCTETI, ...}` | compararea offline: perechile si spatiul lor, pe un singur fir |

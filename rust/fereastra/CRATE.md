@@ -1,6 +1,6 @@
 # gmotion-fereastra
 
-<!-- api-hash: 335976a07f68b602 -->
+<!-- api-hash: ea6072ffcc64380d -->
 
 ## Rol
 
@@ -54,7 +54,7 @@ metodele unei componente Slint, `din(&aplicatie)`, `new()` si `ECRAN`.
 
 | Element | Ce face |
 |---|---|
-| `model_conectare::{Conectare, Parte, Acreditari, Auth, StareConexiune, Recenta, ServerGasit, MAX_RECENTE}` | campuri, validari, bazele, „Aceeasi conexiune", recentele, modul Kit |
+| `model_conectare::{Conectare, Parte, Acreditari, Auth, StareConexiune, TextConexiune, Recenta, ServerGasit, MAX_RECENTE}` | campuri, validari, bazele, „Aceeasi conexiune", recentele, modul Kit; starea „conectat" in ambele limbi |
 | `model_lista::{Lista, Obiect, Stare, Detalii, Ordine, Filtru, Deploy, FiltruRevizuire, Impact, Perioada, Operatie, zile_inainte}` | lista: filtre, cautare, sortare, selectie, plan, detalii pe lot |
 | `model_editor::{construieste, construieste_cu, ModelEditor, Rand, Parte, Bucata, Sintaxa, Stare, RandAfisat, plieaza, previzualizare, marcheaza_textul_final, Marcaj, FelBloc, Eticheta, rezumat_linii, diferenta_fiecarui_rand, linii_sintaxa}` | randurile editorului; plasarea o intreaba de la `core` |
 | `model_arbore::{Arbore, Nod, Fel, Dosar}`, `NodUi` | arborele ca Object Explorer |

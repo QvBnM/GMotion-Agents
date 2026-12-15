@@ -8,7 +8,7 @@
 
 use gmotion_core::Limba;
 use gmotion_db::{Autentificare, Certificat, SursaFixture, SursaObiecte, SursaSqlServer, Tinta};
-use gmotion_fereastra::model_conectare::{Conectare, Parte, StareConexiune};
+use gmotion_fereastra::model_conectare::{Conectare, Parte, StareConexiune, TextConexiune};
 use gmotion_modul_diff_obiecte as modul;
 
 /// Deschide sursa unei parti, dupa ce s-a ales din ecran.
@@ -87,12 +87,15 @@ pub fn citeste_bazele(c: &Conectare, p: &Parte) -> (Vec<String>, StareConexiune)
     };
     match sursa.baze() {
         Ok(baze) => {
-            let l = c.limba;
-            let stare = StareConexiune::Conectat(format!(
-                "{} · {}",
-                l.alege("conectat", "connected"),
-                l.numar(baze.len(), ("baza", "baze"), ("database", "databases"))
-            ));
+            // in ambele limbi: comutatorul de limba o schimba si dupa
+            // conectare (K-UI-16)
+            let stare = StareConexiune::Conectat(TextConexiune::din(|l| {
+                format!(
+                    "{} · {}",
+                    l.alege("conectat", "connected"),
+                    l.numar(baze.len(), ("baza", "baze"), ("database", "databases"))
+                )
+            }));
             (baze, stare)
         }
         Err(e) => (Vec::new(), StareConexiune::Eroare(e.to_string())),
@@ -187,20 +190,28 @@ fn fara_prefix_extins(cale: std::path::PathBuf) -> std::path::PathBuf {
 ///
 /// Nu arunca parola in mesaj, ca peste tot aici.
 pub fn testeaza(c: &Conectare, p: &Parte) -> Result<String, String> {
+    testeaza_in_ambele(c, p).map(|t| t.in_limba(c.limba).to_string())
+}
+
+/// `testeaza`, cu raspunsul in ambele limbi: starea „conectat" il tine asa,
+/// ca limba schimbata dupa conectare sa se vada si pe el (K-UI-16). Erorile
+/// raman in limba de la apel.
+pub fn testeaza_in_ambele(c: &Conectare, p: &Parte) -> Result<TextConexiune, String> {
     if let Some(cale) = &c.instantaneu {
         let mut s = SursaFixture::din_fisier(cale).map_err(|e| e.to_string())?;
         let baze = s.baze().map_err(|e| e.to_string())?;
-        let l = c.limba;
         // nu `descriere()`: aceea e pentru jurnal, in romana (K-UI-11)
         let identitate = s.identitate();
         let server = identitate
             .strip_prefix("instantaneu ")
             .unwrap_or(&identitate);
-        return Ok(format!(
-            "{} · {cale} (server {server}) · {}",
-            l.alege("instantaneu", "snapshot"),
-            l.numar(baze.len(), ("baza", "baze"), ("database", "databases"))
-        ));
+        return Ok(TextConexiune::din(|l| {
+            format!(
+                "{} · {cale} (server {server}) · {}",
+                l.alege("instantaneu", "snapshot"),
+                l.numar(baze.len(), ("baza", "baze"), ("database", "databases"))
+            )
+        }));
     }
     if let Some(ce) = p.ce_lipseste() {
         return Err(gmotion_fereastra::model_conectare::completeaza(ce, c.limba));
@@ -227,7 +238,7 @@ pub fn testeaza(c: &Conectare, p: &Parte) -> Result<String, String> {
     // `master` exista pe orice server si nu cere drepturi pe bazele
     // utilizatorului: altfel „Testeaza" ar cadea acolo unde conectarea merge
     let info = s.verifica("master").map_err(|e| e.to_string())?;
-    Ok(descrie_serverul(&info, c.limba))
+    Ok(TextConexiune::din(|l| descrie_serverul(&info, l)))
 }
 
 /// Sursa compararii asa cum se scrie in bara listei, in limba ferestrei.
@@ -1065,6 +1076,24 @@ mod teste {
         let t = testeaza(&c, &c.sursa).expect("instantaneul se citeste");
         assert!(t.starts_with("instantaneu · "), "{t}");
         assert!(t.ends_with("2 baze"), "{t}");
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// Starea conexiunii urmeaza limba ferestrei si dupa conectare:
+    /// conectat in romana, comutat pe engleza, nu mai ramane „conectat · 2
+    /// baze" (K-UI-16, auditul Kamikaze 2026-12-14).
+    #[test]
+    fn starea_conexiunii_se_schimba_cu_limba() {
+        let d = std::env::temp_dir().join(format!("gmotion-test-limba-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let cale = d.join("inst.json");
+        instantaneu(&cale);
+        let mut c = Conectare::noua();
+        c.instantaneu = Some(cale.to_string_lossy().to_string());
+        c.limba = Limba::Romana;
+        let (_, stare) = citeste_bazele(&c, &c.sursa);
+        assert_eq!(stare.text_in(Limba::Romana), "conectat · 2 baze");
+        assert_eq!(stare.text_in(Limba::Engleza), "connected · 2 databases");
         std::fs::remove_dir_all(&d).ok();
     }
 
