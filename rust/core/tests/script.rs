@@ -3,6 +3,13 @@
 //! `DELETE` / `INSERT` / `EXEC` in corp. Se strica daca un `CREATE TABLE #t`
 //! din corp sau numele din `object_id('...')` ajung in lista.
 
+// I/O are voie aici (fixture-uri, ceas); `rust/core/clippy.toml` e pentru biblioteca.
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    clippy::disallowed_macros
+)]
+
 use gmotion_core::script::{antet_create, instructiuni, Actiune, FelObiect};
 
 const SCRIPT: &str = include_str!("date/deploy_uspD406_ComputeData_AssetData.sql");

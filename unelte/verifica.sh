@@ -112,22 +112,56 @@ fi
 
 # Compilarea pe wasm32 **nu** dovedeste „fara I/O": `std::fs`, `std::net` si
 # `std::process` exista si acolo, ca stub-uri care cad abia la rulare, deci un
-# `std::fs::read_to_string` in `core` trecea verde (auditul 2026-11-23). Lipsa
-# lor se verifica pe text, in `rust/core/src`, unde e si regula (CLAUDE.md §3).
-python3 - <<'PY_IO'
-import glob, re, sys
-INTERZIS = re.compile(r"\bstd\s*::\s*(fs|net|process|env|io)\b|\binclude_str!|\binclude_bytes!")
-gasite = []
-for f in sorted(glob.glob("rust/core/src/**/*.rs", recursive=True)):
-    for nr, linie in enumerate(open(f, encoding="utf-8"), 1):
-        if INTERZIS.search(linie.split("//")[0]):
-            gasite.append(f"{f}:{nr}: {linie.strip()[:80]}")
-if gasite:
-    print("`core` nu are voie cu I/O (CLAUDE.md §3); pe wasm32 ar compila oricum:")
-    print("\n".join(gasite))
-    sys.exit(1)
-PY_IO
-if [ $? -eq 0 ]; then pas "core nu atinge I/O"; else cade "core nu atinge I/O"; fi
+# `std::fs::read_to_string` in `core` trecea verde (auditul 2026-11-23).
+# Regula sta in `rust/core/clippy.toml` (disallowed-methods/types/macros) si
+# o aplica pasul clippy de mai sus, pe cod, nu pe text: regex-ul de dinainte
+# scapa `use std::{fs, io}`, `use std::*`, `extern crate std as s` si orice
+# linie cu `//` intr-un sir (audit Kamikaze, K-LIVRARE-9). Aici se probeaza
+# ca regulile chiar prind formele astea, pe un crate de proba, si ca `core`
+# nu le opreste cu un `allow`.
+core_fara_io() {
+  local proba="$RADACINA/rust/target/proba-core-fara-io"
+  mkdir -p "$proba/src"
+  printf '[package]\nname = "proba-core-fara-io"\nversion = "0.0.0"\nedition = "2021"\n[workspace]\n' > "$proba/Cargo.toml"
+  # o forma pe linie; fiecare linie de dupa `use`-uri trebuie prinsa
+  cat > "$proba/src/lib.rs" <<'RS'
+#![allow(unused_imports)]
+extern crate std as s;
+use std::{fs, io::Read};
+use std::*;
+pub fn a() { let _ = fs::read("x"); }
+pub fn b() { let _u = "http://x"; let _ = s::fs::read_to_string("y"); }
+pub fn c() -> Option<std::fs::File> { None }
+pub fn d() -> &'static str { include_str!("lib.rs") }
+pub fn e() { let _ = env::var("A"); }
+pub fn f() { let _ = time::SystemTime::now(); }
+pub fn g() { println!("x"); }
+pub fn h() { let _ = process::Command::new("x"); }
+pub fn i() { let _ = net::TcpStream::connect("a:1"); }
+RS
+  local ies lipsa=""
+  ies="$(CLIPPY_CONF_DIR="$RADACINA/rust/core" CARGO_TARGET_DIR="$proba/target" \
+    cargo clippy --quiet --manifest-path "$proba/Cargo.toml" --message-format=short -- -D warnings 2>&1)"
+  for n in 5 6 7 8 9 10 11 12 13; do
+    printf '%s\n' "$ies" | grep -qE "^src/lib\.rs:$n:[0-9]+: error: use of a disallowed" || lipsa="$lipsa $n"
+  done
+  if [ -n "$lipsa" ]; then
+    printf 'rust/core/clippy.toml nu prinde liniile%s din proba:\n' "$lipsa"
+    printf '%s\n' "$ies" | head -20
+    return 1
+  fi
+  # un `allow` in core (sau in [lints]) ar opri regula in tacere
+  if grep -rnE '(allow|expect)[[:space:]]*\(.*clippy::(all|style|disallowed_)' rust/core/src \
+     || grep -nE 'disallowed_|^[[:space:]]*(all|style)[[:space:]]*=' rust/core/Cargo.toml rust/Cargo.toml; then
+    printf 'regulile din rust/core/clippy.toml sunt oprite mai sus; `core` nu are voie cu I/O (AGENTS.md 3)\n'
+    return 1
+  fi
+}
+if command -v cargo >/dev/null; then
+  ruleaza "core nu atinge I/O (clippy.toml prinde formele ocolite)" core_fara_io
+else
+  sare "core nu atinge I/O" "cargo nu e instalat"
+fi
 
 # ---------------------------------------------------------------- 5. tinta Windows
 # Tinta reala de rulare e Windows, dar dezvoltarea se face pe Linux. Codul
