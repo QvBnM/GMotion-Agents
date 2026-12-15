@@ -1,6 +1,14 @@
 //! Cat costa scorul pe obiecte mari, cu si fara automat de sufixe.
 //!
 //!     cargo run --release --example masura_scor
+
+// I/O are voie aici (fixture-uri, ceas); `rust/core/clippy.toml` e pentru biblioteca.
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    clippy::disallowed_macros
+)]
+
 use std::time::Instant;
 
 fn obiect(n: usize, modifica: bool) -> String {

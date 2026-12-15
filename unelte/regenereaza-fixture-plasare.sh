@@ -27,11 +27,13 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 echo "== pagina v3.4 din mostenire/ui.py"
-python3 -B -I -c "
-import sys; sys.path.insert(0, 'mostenire')
+# calea ca argument, nu lipita in codul Python: un TMPDIR cu apostrof
+# rupea sintaxa (audit Kamikaze, K-LIVRARE-22)
+python3 -B -I -c '
+import sys; sys.path.insert(0, "mostenire")
 import ui
-open('$tmp/v34.html', 'w', encoding='utf-8').write(ui.genereaza_pagina())
-"
+open(sys.argv[1], "w", encoding="utf-8").write(ui.genereaza_pagina())
+' "$tmp/v34.html"
 
 echo "== sugestiile de plasare, caz cu caz"
 node referinta/genereaza_plasare.cjs "$tmp/v34.html" referinta/cazuri.json referinta/plasare_js.json

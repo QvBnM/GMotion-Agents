@@ -31,6 +31,10 @@ ruleaza() {
   if ies="$("$@" 2>&1)"; then pas "$nume"; else cade "$nume"; printf '%s\n' "$ies" | sed 's/^/      /'; fi
 }
 
+# `--locked` pe fiecare comanda cargo care rezolva dependentele, ca in CI: un
+# Cargo.toml schimbat fara Cargo.lock trecea poarta (cargo rescria lock-ul
+# local) si cadea abia in CI (audit Kamikaze, K-LIVRARE-20).
+
 # ---------------------------------------------------------------- 1. format
 titlu "format"
 if command -v cargo >/dev/null; then
@@ -42,7 +46,7 @@ fi
 # ---------------------------------------------------------------- 2. clippy
 titlu "clippy"
 if command -v cargo >/dev/null; then
-  ruleaza "clippy -D warnings" cargo clippy --manifest-path rust/Cargo.toml --all-targets --all-features -- -D warnings
+  ruleaza "clippy -D warnings" cargo clippy --locked --manifest-path rust/Cargo.toml --all-targets --all-features -- -D warnings
 else
   sare "clippy" "cargo nu e instalat"
 fi
@@ -59,7 +63,7 @@ avertismente_slint() {
   # 2026-11-23); nu se poate altfel fara sa ocolim cache-ul cargo.
   touch rust/fereastra/ui/fereastra.slint
   local ies
-  ies="$(cargo build --manifest-path rust/Cargo.toml -p gmotion-fereastra 2>&1)" || { printf '%s\n' "$ies"; return 1; }
+  ies="$(cargo build --locked --manifest-path rust/Cargo.toml -p gmotion-fereastra 2>&1)" || { printf '%s\n' "$ies"; return 1; }
   if printf '%s\n' "$ies" | grep -q "^warning: gmotion-fereastra@"; then
     printf '%s\n' "$ies" | grep "^warning: gmotion-fereastra@" | head -20
     return 1
@@ -76,7 +80,7 @@ titlu "teste"
 if command -v cargo >/dev/null; then
   # RUST_BACKTRACE=0: un backtrace are 20+ randuri si ar impinge afara
   # celelalte teste cazute. Cine vrea urma reruleaza testul de mana.
-  ies="$(RUST_BACKTRACE=0 cargo test --manifest-path rust/Cargo.toml --all 2>&1)"
+  ies="$(RUST_BACKTRACE=0 cargo test --locked --manifest-path rust/Cargo.toml --all 2>&1)"
   if [ $? -eq 0 ]; then
     # Din rezumatele `test result:`, nu din randurile `test ... ok`: jurnalul
     # testelor se poate intercala pe acelasi rand si numaratoarea ar varia.
@@ -107,27 +111,61 @@ elif ! command -v cargo >/dev/null; then
 elif ! rustup target list --installed 2>/dev/null | grep -qx wasm32-unknown-unknown; then
   sare "wasm32" "tinta lipseste: rustup target add wasm32-unknown-unknown"
 else
-  ruleaza "core compileaza pe wasm32" cargo build --manifest-path rust/Cargo.toml -p gmotion-core --target wasm32-unknown-unknown
+  ruleaza "core compileaza pe wasm32" cargo build --locked --manifest-path rust/Cargo.toml -p gmotion-core --target wasm32-unknown-unknown
 fi
 
 # Compilarea pe wasm32 **nu** dovedeste „fara I/O": `std::fs`, `std::net` si
 # `std::process` exista si acolo, ca stub-uri care cad abia la rulare, deci un
-# `std::fs::read_to_string` in `core` trecea verde (auditul 2026-11-23). Lipsa
-# lor se verifica pe text, in `rust/core/src`, unde e si regula (CLAUDE.md §3).
-python3 - <<'PY_IO'
-import glob, re, sys
-INTERZIS = re.compile(r"\bstd\s*::\s*(fs|net|process|env|io)\b|\binclude_str!|\binclude_bytes!")
-gasite = []
-for f in sorted(glob.glob("rust/core/src/**/*.rs", recursive=True)):
-    for nr, linie in enumerate(open(f, encoding="utf-8"), 1):
-        if INTERZIS.search(linie.split("//")[0]):
-            gasite.append(f"{f}:{nr}: {linie.strip()[:80]}")
-if gasite:
-    print("`core` nu are voie cu I/O (CLAUDE.md §3); pe wasm32 ar compila oricum:")
-    print("\n".join(gasite))
-    sys.exit(1)
-PY_IO
-if [ $? -eq 0 ]; then pas "core nu atinge I/O"; else cade "core nu atinge I/O"; fi
+# `std::fs::read_to_string` in `core` trecea verde (auditul 2026-11-23).
+# Regula sta in `rust/core/clippy.toml` (disallowed-methods/types/macros) si
+# o aplica pasul clippy de mai sus, pe cod, nu pe text: regex-ul de dinainte
+# scapa `use std::{fs, io}`, `use std::*`, `extern crate std as s` si orice
+# linie cu `//` intr-un sir (audit Kamikaze, K-LIVRARE-9). Aici se probeaza
+# ca regulile chiar prind formele astea, pe un crate de proba, si ca `core`
+# nu le opreste cu un `allow`.
+core_fara_io() {
+  local proba="$RADACINA/rust/target/proba-core-fara-io"
+  mkdir -p "$proba/src"
+  printf '[package]\nname = "proba-core-fara-io"\nversion = "0.0.0"\nedition = "2021"\n[workspace]\n' > "$proba/Cargo.toml"
+  # o forma pe linie; fiecare linie de dupa `use`-uri trebuie prinsa
+  cat > "$proba/src/lib.rs" <<'RS'
+#![allow(unused_imports)]
+extern crate std as s;
+use std::{fs, io::Read};
+use std::*;
+pub fn a() { let _ = fs::read("x"); }
+pub fn b() { let _u = "http://x"; let _ = s::fs::read_to_string("y"); }
+pub fn c() -> Option<std::fs::File> { None }
+pub fn d() -> &'static str { include_str!("lib.rs") }
+pub fn e() { let _ = env::var("A"); }
+pub fn f() { let _ = time::SystemTime::now(); }
+pub fn g() { println!("x"); }
+pub fn h() { let _ = process::Command::new("x"); }
+pub fn i() { let _ = net::TcpStream::connect("a:1"); }
+RS
+  local ies lipsa=""
+  ies="$(CLIPPY_CONF_DIR="$RADACINA/rust/core" CARGO_TARGET_DIR="$proba/target" \
+    cargo clippy --quiet --manifest-path "$proba/Cargo.toml" --message-format=short -- -D warnings 2>&1)"
+  for n in 5 6 7 8 9 10 11 12 13; do
+    printf '%s\n' "$ies" | grep -qE "^src/lib\.rs:$n:[0-9]+: error: use of a disallowed" || lipsa="$lipsa $n"
+  done
+  if [ -n "$lipsa" ]; then
+    printf 'rust/core/clippy.toml nu prinde liniile%s din proba:\n' "$lipsa"
+    printf '%s\n' "$ies" | head -20
+    return 1
+  fi
+  # un `allow` in core (sau in [lints]) ar opri regula in tacere
+  if grep -rnE '(allow|expect)[[:space:]]*\(.*clippy::(all|style|disallowed_)' rust/core/src \
+     || grep -nE 'disallowed_|^[[:space:]]*(all|style)[[:space:]]*=' rust/core/Cargo.toml rust/Cargo.toml; then
+    printf 'regulile din rust/core/clippy.toml sunt oprite mai sus; `core` nu are voie cu I/O (AGENTS.md 3)\n'
+    return 1
+  fi
+}
+if command -v cargo >/dev/null; then
+  ruleaza "core nu atinge I/O (clippy.toml prinde formele ocolite)" core_fara_io
+else
+  sare "core nu atinge I/O" "cargo nu e instalat"
+fi
 
 # ---------------------------------------------------------------- 5. tinta Windows
 # Tinta reala de rulare e Windows, dar dezvoltarea se face pe Linux. Codul
@@ -144,7 +182,7 @@ elif ! rustup target list --installed 2>/dev/null | grep -qx x86_64-pc-windows-m
 else
   # clippy, nu doar check, si cu -D warnings: codul `cfg(windows)` nu e
   # vazut de nimic altceva pe masina de dezvoltare (auditul 2026-11-23)
-  ruleaza "clippy pe windows-msvc" cargo clippy --manifest-path rust/Cargo.toml --all-targets --target x86_64-pc-windows-msvc -- -D warnings
+  ruleaza "clippy pe windows-msvc" cargo clippy --locked --manifest-path rust/Cargo.toml --all-targets --target x86_64-pc-windows-msvc -- -D warnings
 fi
 
 # ---------------------------------------------------------------- 6. dependente
@@ -152,43 +190,57 @@ fi
 # Nimic nu depinde la dreapta, si niciun modul nu depinde de alt modul.
 # `app` e deasupra tuturor: el compune ferestrele cu modulele.
 titlu "directia dependentelor"
-python3 - <<'PY'
-import os, re, sys, glob
+# Din `cargo metadata`, adica dupa ce citeste Cargo, nu dupa text: regex-urile
+# de dinainte scapau o cheie intre ghilimele (`"gmotion-app" = ...`), una
+# indentata, `package = 'gmotion-app'` cu apostrof si
+# `[dependencies."gmotion-app"]` (audit Kamikaze, K-LIVRARE-10; dupa D-6).
+# `dependencies[].name` e numele pachetului si la o redenumire; intra toate
+# felurile (normale, dev, build) si toate tintele.
+dep_json="$(mktemp)"; dep_err="$(mktemp)"
+if ! command -v cargo >/dev/null; then
+  sare "directia dependentelor" "cargo nu e instalat"
+elif ! cargo metadata --manifest-path rust/Cargo.toml --format-version 1 --no-deps --locked \
+       > "$dep_json" 2> "$dep_err"; then
+  cade "directia dependentelor: cargo metadata a cazut"
+  sed 's/^/      /' "$dep_err" | head -10
+else
+python3 - "$dep_json" <<'PY'
+import json, os, sys
 
 NIVEL = {"gmotion-core": 0, "gmotion-db": 1, "gmotion-platforma": 2,
          "gmotion-cli": 4, "gmotion-fereastra": 4, "gmotion-app": 5}
 probleme = []
 
-for cale in glob.glob("rust/**/Cargo.toml", recursive=True):
-    txt = open(cale, encoding="utf-8").read()
-    if "[workspace]" in txt and "[package]" not in txt:
-        continue
-    m = re.search(r'^name\s*=\s*"([^"]+)"', txt, re.M)
-    if not m:
-        continue
-    nume = m.group(1)
-    e_modul = os.sep + "module" + os.sep in cale
-    nivel = 3 if e_modul else NIVEL.get(nume)
-    if nivel is None:
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+membri = set(d["workspace_members"])
+pachete = [p for p in d["packages"] if p["id"] in membri]
+module = {p["name"] for p in pachete
+          if os.sep + "module" + os.sep in p["manifest_path"] or "/module/" in p["manifest_path"]}
+
+def nivel(nume):
+    return 3 if nume in module else NIVEL.get(nume)
+
+for p in pachete:
+    nume = p["name"]
+    if nivel(nume) is None:
         probleme.append(f"{nume}: crate necunoscut, adauga-l in unelte/verifica.sh si in ARHITECTURA.md")
         continue
-    # `gmotion-x = ...`, `[dependencies.gmotion-x]` si redenumirea cu
-    # `package = "gmotion-x"` (auditul 2026-11-23: ultimele doua scapau)
-    deps = set(re.findall(r'^(gmotion-[a-z0-9-]+)\s*[=.]', txt, re.M))
-    deps |= set(re.findall(r'^\[[^]]*dependencies\.(gmotion-[a-z0-9-]+)\]', txt, re.M))
-    deps |= set(re.findall(r'package\s*=\s*"(gmotion-[a-z0-9-]+)"', txt))
-    for dep in sorted(deps):
-        e_modul_dep = dep not in NIVEL
-        nivel_dep = 3 if e_modul_dep else NIVEL[dep]
-        if nivel_dep >= nivel:
+    for dep in sorted({x["name"] for x in p["dependencies"] if x["name"].startswith("gmotion-")}):
+        nivel_dep = nivel(dep)
+        if nivel_dep is None:
+            probleme.append(f"{nume} -> {dep}: crate necunoscut")
+            continue
+        if nivel_dep >= nivel(nume):
             probleme.append(f"{nume} -> {dep}: dependinta la dreapta sau laterala")
-        if e_modul and e_modul_dep:
+        if nume in module and dep in module:
             probleme.append(f"{nume} -> {dep}: un modul nu depinde de alt modul; muta in platforma")
 
 if probleme:
     print("\n".join(probleme)); sys.exit(1)
 PY
-if [ $? -eq 0 ]; then pas "directia dependentelor"; else cade "directia dependentelor"; fi
+  if [ $? -eq 0 ]; then pas "directia dependentelor"; else cade "directia dependentelor"; fi
+fi
+rm -f "$dep_json" "$dep_err"
 
 # ---------------------------------------------------------------- 6b. MSRV
 # `rust-version` spunea 1.74, iar dependentele cereau de mult mai mult: `db` si
@@ -202,7 +254,7 @@ if ! command -v cargo >/dev/null; then
 elif [ "$MOD" = rapid ]; then
   sare "MSRV" "mod rapid"
 else
-  cargo metadata --manifest-path rust/Cargo.toml --format-version 1 --all-features 2>/dev/null > "$RADACINA/.msrv.json"
+  cargo metadata --locked --manifest-path rust/Cargo.toml --format-version 1 --all-features 2>/dev/null > "$RADACINA/.msrv.json"
   python3 - "$RADACINA/.msrv.json" <<'PY'
 import json, sys
 
@@ -250,6 +302,24 @@ if probleme:
 PY
   if [ $? -eq 0 ]; then pas "MSRV acopera dependentele"; else cade "MSRV"; fi
   rm -f "$RADACINA/.msrv.json"
+fi
+
+# ---------------------------------------------------------------- 6c. RustSec
+# Nimeni nu verifica dependintele contra vulnerabilitatilor cunoscute (audit
+# Kamikaze, K-LIVRARE-19). Regulile in `rust/deny.toml` (cargo deny il ia
+# din directorul manifestului); fara unealta se sare
+# explicit. Cere retea (baza RustSec); o baza care nu se poate aduce face
+# poarta rosie, nu verde.
+titlu "vulnerabilitati in dependinte (RustSec)"
+if [ "$MOD" = rapid ]; then
+  sare "cargo deny" "mod rapid"
+elif ! command -v cargo >/dev/null; then
+  sare "cargo deny" "cargo nu e instalat"
+elif ! cargo deny --version >/dev/null 2>&1; then
+  sare "cargo deny" "unealta lipseste: cargo install --locked cargo-deny"
+else
+  ruleaza "cargo deny check advisories" \
+    cargo deny --manifest-path rust/Cargo.toml --locked check advisories
 fi
 
 # ---------------------------------------------------------------- 7. CRATE.md
@@ -551,40 +621,42 @@ titlu "harness de referinta"
 # care regula 2 din CLAUDE.md o declara intangibila: o schimbare in motorul de
 # referinta dadea rosu o singura data, iar a doua rulare era verde pe fixture-ul
 # nou — exact mecanismul prin care au divergat cele doua motoare din v3.4, pus
-# in poarta. Acum fixture-ul se pune la loc si se **compara**: daca regenerarea
-# l-ar schimba, poarta cade si spune sa se treaca prin
-# `unelte/regenereaza-fixture.sh`, cu motivul in `JURNAL.md`.
+# in poarta. Acum generatorul scrie intr-un fisier temporar, care se
+# **compara** cu fixture-ul: daca regenerarea l-ar schimba, poarta cade si
+# spune sa se treaca prin `unelte/regenereaza-fixture.sh`, cu motivul in
+# `JURNAL.md`. Fixture-ul nu se atinge deloc: varianta cu copie si „pune la
+# loc" lasa fixture-ul regenerat pe disc daca poarta era oprita (Ctrl-C)
+# cat rula generatorul, iar doua porti in paralel isi salvau una alteia
+# fixture-ul rescris drept „original" (audit Kamikaze, K-LIVRARE-8).
+# O oprire la jumatate lasa cel mult un fisier in /tmp.
 harness() {
-  local generator="$1" fixture="$2"; shift 2
-  local copie; copie="$(mktemp)"
-  cp "$fixture" "$copie"
-  local ies rc
-  ies="$("$@" 2>&1)"; rc=$?
-  if [ $rc -ne 0 ]; then
-    cp "$copie" "$fixture"; rm -f "$copie"
-    printf '%s\n' "$ies"; return 1
+  local fixture="$1"; shift
+  local nou; nou="$(mktemp)"
+  local ies
+  if ! ies="$("$@" "$nou" 2>&1)"; then
+    rm -f "$nou"; printf '%s\n' "$ies"; return 1
   fi
-  if ! cmp -s "$copie" "$fixture"; then
-    diff -u "$copie" "$fixture" | head -20
-    cp "$copie" "$fixture"; rm -f "$copie"
+  if ! cmp -s "$fixture" "$nou"; then
+    diff -u "$fixture" "$nou" | head -20
+    rm -f "$nou"
     printf 'regenerarea ar schimba %s. Daca e intentionat, ruleaza\n' "$fixture"
     printf 'unelte/regenereaza-fixture.sh ca pas propriu si noteaza motivul in JURNAL.md\n'
     return 1
   fi
-  rm -f "$copie"
+  rm -f "$nou"
 }
 if [ "$MOD" = rapid ]; then
   sare "harness" "mod rapid"
 else
   if command -v python3 >/dev/null; then
     ruleaza "motorul Python da acelasi fixture" \
-      harness py referinta/rezultate_python.json python3 -I referinta/genereaza.py
+      harness referinta/rezultate_python.json python3 -I referinta/genereaza.py
   else
     sare "harness Python" "python3 nu e instalat"
   fi
   if command -v node >/dev/null; then
     ruleaza "motorul JS da acelasi fixture" \
-      harness js referinta/rezultate_js.json node referinta/genereaza.mjs
+      harness referinta/rezultate_js.json node referinta/genereaza.mjs
   else
     sare "harness JS" "node nu e instalat"
   fi
@@ -595,25 +667,38 @@ fi
 # instantaneu sintetic. node e arbitrul pentru rezumatele care difera; fara el,
 # orice corectura ar arata ca regresie, deci se sare explicit.
 titlu "paritate Python v3.4 / gmotion"
+# Calea binarului o spune cargo (`executable` din --message-format=json), nu
+# `rust/target/debug/gmotion` scris aici: cu `CARGO_TARGET_DIR` sau
+# `build.target-dir` mutat, paritatea rula un binar ramas de la o compilare
+# veche, verde pe cod vechi (audit Kamikaze, K-LIVRARE-16).
+binar_gmotion() {
+  cargo build --locked --manifest-path rust/Cargo.toml -p gmotion-cli --bin gmotion --message-format=json 2>/dev/null \
+    | python3 -I -c '
+import json, sys
+cai = [json.loads(l).get("executable") for l in sys.stdin if l.startswith("{")]
+cai = [c for c in cai if c]
+print(cai[-1] if cai else "")
+'
+}
 if [ "$MOD" = rapid ]; then
   sare "paritate" "mod rapid"
 elif ! command -v python3 >/dev/null || ! command -v node >/dev/null; then
   sare "paritate" "cere python3 si node"
-elif ! cargo build -q --manifest-path rust/Cargo.toml -p gmotion-cli 2>/dev/null; then
+elif ! gm="$(binar_gmotion)" || [ -z "$gm" ]; then
   cade "paritate: binarul gmotion nu se construieste"
 else
   # --strict: si diferentele „de verificat" cad. Diferentele deliberate fata
   # de v3.4 stau in <fixture>.asteptari.json, fiecare cu motivul ei, si
   # fiecare trebuie sa apara (o asteptare care nu mai apare cade si ea).
   ruleaza "paritate pe instantaneul din cazuri" \
-    python3 -I referinta/paritate.py --din-cazuri --strict --gmotion rust/target/debug/gmotion
+    python3 -I referinta/paritate.py --din-cazuri --strict --gmotion "$gm"
   # Fixture-uri extrase de pe baze reale (referinta/extrage.py). Fiecare cu
   # baza lui de referinta: instantaneul nu o retine.
   while read -r fisier referinta; do
     asteptari=()
     [ -f "${fisier%.json}.asteptari.json" ] && asteptari=(--asteptari "${fisier%.json}.asteptari.json")
     ruleaza "paritate pe $(basename "$fisier")" \
-      python3 -I referinta/paritate.py "$fisier" --referinta "$referinta" --strict "${asteptari[@]}" --gmotion rust/target/debug/gmotion
+      python3 -I referinta/paritate.py "$fisier" --referinta "$referinta" --strict "${asteptari[@]}" --gmotion "$gm"
   done <<'FIXTURI'
 referinta/instantanee/testsimilitudine.json CharismaERP_GetsBet
 FIXTURI

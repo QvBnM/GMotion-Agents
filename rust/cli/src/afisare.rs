@@ -34,12 +34,17 @@ impl Format {
         match self {
             // progresul nu e rezultatul comenzii: o teava inchisa nu opreste
             // un deploy inainte sa scrie (N8 din auditul 2026-11-23)
+            // alta eroare (disc plin) se tine minte: iesirea redirectata e
+            // jurnalul rularii, si lipsa lui da cod nenul la final (K-CLI-07)
             Format::Text => {
-                use std::io::Write;
                 let mut o = std::io::stdout().lock();
-                let _ = writeln!(o, "{mesaj}");
+                if let Err(e) = writeln!(o, "{mesaj}") {
+                    if e.kind() != std::io::ErrorKind::BrokenPipe {
+                        tine_minte(&e);
+                    }
+                }
             }
-            Format::Json => eprintln!("{mesaj}"),
+            Format::Json => eroare!("{mesaj}"),
         }
     }
 }
@@ -48,9 +53,19 @@ impl Format {
 /// obiecte si servere vin din baze sau de pe retea; un `ESC[2J` intr-un nume
 /// rescria terminalul, iar un rand nou in mijlocul unei celule strica
 /// tabelul. Gasit la audit.
+///
+/// La fel caracterele invizibile (bidi, latime zero): un `U+202E` intr-un nume
+/// dintr-un instantaneu intorcea vizual restul randului, iar `U+200B` facea
+/// doua nume diferite sa arate la fel (K-CLI-14).
 pub fn fara_control(s: &str) -> String {
     s.chars()
-        .map(|c| if c.is_control() && c != '\n' { '?' } else { c })
+        .map(|c| {
+            if (c.is_control() && c != '\n') || gmotion_db::caracter_invizibil(c) {
+                '?'
+            } else {
+                c
+            }
+        })
         .collect()
 }
 
@@ -58,7 +73,13 @@ pub fn fara_control(s: &str) -> String {
 /// un singur rand.
 fn celula(s: &str) -> String {
     s.chars()
-        .map(|c| if c.is_control() { '?' } else { c })
+        .map(|c| {
+            if c.is_control() || gmotion_db::caracter_invizibil(c) {
+                '?'
+            } else {
+                c
+            }
+        })
         .collect()
 }
 
@@ -91,6 +112,10 @@ pub fn tabel(cap: &[&str], randuri: &[Vec<String>]) -> String {
                 out.push_str("  ");
             }
         }
+        // ultima coloana goala (NOTE fara note) lasa umplutura celei de
+        // dinainte la capatul randului (K-CLI-17)
+        let fara_spatii = out.trim_end_matches(' ').len();
+        out.truncate(fara_spatii);
         out.push('\n');
     };
     linie(
@@ -205,11 +230,11 @@ pub fn comparare_text(c: &Comparare, detalii: &Detalii) -> String {
     let mut out = format!(
         "Martor: {}\nBaze modificate: {}\n\n\
          {} obiecte in martor: {} identice, {} diferite, {} lipsa, {} doar in modificate\n",
-        c.referinta,
+        fara_control(&c.referinta),
         if c.baze.is_empty() {
             "(niciuna)".to_string()
         } else {
-            c.baze.join(", ")
+            fara_control(&c.baze.join(", "))
         },
         n.total_referinta,
         n.identice,
@@ -378,33 +403,66 @@ pub fn cod_din_mesaj(mesaj: &str) -> Option<&str> {
         .filter(|c| c.len() <= 20 && c.chars().all(|x| x.is_ascii_alphanumeric() || x == '-'))
 }
 
+///
+/// O eroare de scriere nu se intoarce: se tine minte (`esec_iesire`) si da
+/// `GM-CLI-011` la final, ca la `scrie!`.
 pub fn scrie_json<T: serde::Serialize>(v: &T) -> std::io::Result<()> {
     let text = serde_json::to_string_pretty(v)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
     let mut o = std::io::stdout().lock();
-    teava(
+    if let Err(e) = teava(
         o.write_all(text.as_bytes())
-            .and_then(|()| o.write_all(b"\n")),
-    )
+            .and_then(|()| o.write_all(b"\n"))
+            .and_then(|()| o.flush()),
+    ) {
+        tine_minte(&e);
+    }
+    Ok(())
+}
+
+/// O linie pe iesirea de erori (`eroare!`), fara panica.
+pub fn linie_erori(args: std::fmt::Arguments<'_>) {
+    let mut e = std::io::stderr().lock();
+    let _ = e.write_fmt(args).and_then(|()| e.write_all(b"\n"));
 }
 
 /// Text fara rand nou la final (tabelele), cu aceeasi regula de teava ca
-/// `scrie!`: `print!` dadea panica pe o teava inchisa (N7).
+/// `scrie!`: `print` dadea panica pe o teava inchisa (N7).
 pub fn bucata(text: &str) {
     let mut o = std::io::stdout().lock();
     if let Err(e) = teava(o.write_all(text.as_bytes())) {
-        eprintln!("Eroare la scrierea iesirii: {e}");
+        tine_minte(&e);
     }
 }
 
 /// O linie pe iesirea standard (`scrie!`).
 pub fn linie(args: std::fmt::Arguments<'_>) {
     let mut o = std::io::stdout().lock();
-    // o alta eroare de scriere (disc plin la redirectare) nu are unde fi spusa
-    // decat pe erori; comanda merge mai departe, ca `println!` pana acum
+    // o alta eroare de scriere (disc plin la redirectare) se tine minte si da
+    // cod nenul la final; comanda merge mai departe (K-CLI-07)
     if let Err(e) = teava(o.write_fmt(args).and_then(|()| o.write_all(b"\n"))) {
-        eprintln!("Eroare la scrierea iesirii: {e}");
+        tine_minte(&e);
     }
+}
+
+/// Prima eroare de scriere pe iesirea standard (alta decat teava inchisa).
+static ESEC_IESIRE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+fn tine_minte(e: &std::io::Error) {
+    let _ = ESEC_IESIRE.set(e.to_string());
+}
+
+/// Ce n-a ajuns pe iesirea standard: `main` intoarce atunci `GM-CLI-011`,
+/// nu 0. Inainte, `gmotion compara > /dev/full` spunea eroarea si iesea cu 0
+/// (K-CLI-07).
+pub fn esec_iesire() -> Option<&'static str> {
+    // la final, ce a ramas in tampon trebuie sa ajunga si el
+    if let Err(e) = std::io::stdout().lock().flush() {
+        if e.kind() != std::io::ErrorKind::BrokenPipe {
+            tine_minte(&e);
+        }
+    }
+    ESEC_IESIRE.get().map(String::as_str)
 }
 
 /// Cititorul a inchis teava (`| head`): nu mai e nimeni de anuntat, deci
@@ -473,6 +531,10 @@ mod teste {
         let t = tabel(&["N"], &[vec!["a\u{1b}[2Jb\nc".to_string()]]);
         assert!(!t.contains('\u{1b}') && t.lines().count() == 3, "{t:?}");
         assert_eq!(fara_control("x\u{1b}y\nz"), "x?y\nz");
+        // K-CLI-14: bidi si latime zero
+        assert_eq!(fara_control("p\u{202E}gnp\u{200B}"), "p?gnp?");
+        let t = tabel(&["N"], &[vec!["a\u{2066}b".to_string()]]);
+        assert!(t.contains("a?b"), "{t:?}");
     }
 
     #[test]

@@ -588,6 +588,25 @@ fn verifica_capul(o: &DeDeployat) -> Rezultat<()> {
         _ => false,
     };
     if bun {
+        // o procedura numerotata (`dbo.p;2`): `CREATE OR ALTER` n-o accepta,
+        // deci scriptul ar cadea abia la rulare. Se refuza aici, la editare,
+        // ca numele numerotat din plan (F-D10, K-DEPLOY-15)
+        let dupa_tip = pozitie_tip.and_then(|k| cuv.get(k)).map(|c| c.sfarsit);
+        if let Some((s, f)) = dupa_tip.and_then(|d| span_nume(&o.cod, d)) {
+            let rest = o.cod[f..].trim_start();
+            if let Some(dupa) = rest.strip_prefix(';') {
+                let cifre: String = dupa
+                    .trim_start()
+                    .chars()
+                    .take_while(char::is_ascii_digit)
+                    .collect();
+                if !cifre.is_empty() {
+                    return Err(Eroare::NumeNesigur {
+                        nume: format!("{};{cifre}", &o.cod[s..f]),
+                    });
+                }
+            }
+        }
         return Ok(());
     }
     Err(Eroare::CodFaraCreate {
@@ -846,13 +865,18 @@ fn scrie_script(cale: &Path, continut: &str) -> Rezultat<()> {
 /// `CREATE OR ALTER` pe baza **curenta** — master, referinta, sau, cu „un
 /// singur fisier", baza anterioara. Deci se verifica explicit (F-D1 din
 /// auditul QA).
+///
+/// Comparatia e binara (`Latin1_General_BIN2`), nu in colatia bazei curente:
+/// pe un server cu colatie CS, cu `prod` curenta si `PROD` cazut la `USE`,
+/// o colatie CI a lui `prod` dadea egal si garda tacea (K-DEPLOY-12). Numele
+/// vine din lista serverului, deci e exact.
 fn du_te_in_baza(baza: &str) -> String {
     // numele intra ca **argument** al lui RAISERROR, nu in mesaj: un `%` din
     // numele bazei ar fi altfel citit ca specificator de format
     let nume = baza.replace('\'', "''");
     format!(
         "USE {};\nGO\n\
-         IF DB_NAME() <> N'{nume}'\n\
+         IF DB_NAME() COLLATE Latin1_General_BIN2 <> N'{nume}'\n\
          BEGIN\n    \
              RAISERROR(N'GMotion: nu s-a putut intra in baza %s; nu se executa nimic.', 16, 1, N'{nume}');\n    \
              SET NOEXEC ON;\n\
@@ -2480,6 +2504,16 @@ mod teste {
                 t[poz_use + verificare..].contains(&format!("N'{baza}'")),
                 "se verifica numele bazei"
             );
+            // K-DEPLOY-12: comparatia e binara, nu in colatia bazei curente
+            // (pe un server CS, dupa `prod`, `USE [PROD]` cazut trecea de o
+            // garda CI)
+            assert!(
+                t[poz_use..].contains(&format!(
+                    "IF DB_NAME() COLLATE Latin1_General_BIN2 <> N'{baza}'"
+                )),
+                "garda binara:\n{}",
+                &t[poz_use..]
+            );
         }
         std::fs::remove_dir_all(&d).ok();
     }
@@ -2643,6 +2677,22 @@ mod teste {
         assert_eq!(v("CREATE PROCEDURE dbo.p AS SELECT 1"), Ok(()));
     }
 
+    /// K-DEPLOY-15: o procedura numerotata in cod (`dbo.p;2`) se refuza la
+    /// editare, nu abia cand `CREATE OR ALTER` cade la rulare. Un `;` care
+    /// incheie instructiunea, fara cifre dupa, ramane permis.
+    #[test]
+    fn procedura_numerotata_in_cod_se_refuza() {
+        let v = |t: &str| verifica_text_final("dbo.p", "P", t).map_err(|e| e.cod());
+        for cod in [
+            "CREATE PROCEDURE dbo.p;2 AS SELECT 1",
+            "CREATE PROC [dbo].[p] ; 2 AS SELECT 1",
+            "ALTER PROCEDURE dbo.p;1\nAS SELECT 1",
+        ] {
+            assert_eq!(v(cod), Err("GM-MOD-008"), "{cod}");
+        }
+        assert_eq!(v("CREATE PROCEDURE dbo.p AS SELECT 1;"), Ok(()));
+    }
+
     /// B2 si F-D3 din `cercetare/audit-qa-2026-11-22.md`: un cod care nu
     /// creeaza obiectul din plan (SQL oarecare, alt tip) nu se scrie.
     #[test]
@@ -2801,7 +2851,7 @@ mod teste {
         // si revenirea scrie cod peste o baza: tot are nevoie de verificarea
         // ca `USE` a reusit (F-D1)
         assert!(
-            sql.contains("DB_NAME() <> N'Client1'"),
+            sql.contains("DB_NAME() COLLATE Latin1_General_BIN2 <> N'Client1'"),
             "revenirea verifica baza:\n{sql}"
         );
         assert!(sql.contains("SELECT \"vechi\""), "codul din tinta:\n{sql}");

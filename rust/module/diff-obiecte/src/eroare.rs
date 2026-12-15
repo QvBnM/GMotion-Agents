@@ -12,7 +12,7 @@ pub enum Eroare {
 
     /// Tot ce e marcat e `extra` (exista doar in baza comparata; se numara ca
     /// `sarite`): se intoarce eroarea, nu un director gol.
-    #[error("[GM-MOD-002] niciun obiect de deployat. Obiectele marcate exista doar in bazele After, deci nu exista cod de adus din Before")]
+    #[error("[GM-MOD-002] niciun obiect de deployat. Obiectele marcate exista doar in bazele modificate (After), deci nu exista cod de adus din martor (Before)")]
     NimicDeDeployat,
 
     /// Tipic drepturi sau disc plin.
@@ -66,10 +66,10 @@ pub enum Eroare {
         gasit: String,
     },
 
-    #[error("[GM-MOD-016] textul final al lui {obiect} e gol; ar sterge codul obiectului. Sterge textul final (Reset) daca vrei codul din Before")]
+    #[error("[GM-MOD-016] textul final al lui {obiect} e gol; ar sterge codul obiectului. Sterge textul final (Reset) daca vrei codul din martor (Before)")]
     TextFinalGol { obiect: String },
 
-    #[error("[GM-MOD-017] {obiect} e {martor} in Before si {modificata} in {baza}; `CREATE OR ALTER` nu poate schimba tipul unui obiect, deci scriptul ar cadea. Obiectul se deployeaza de mana (DROP, apoi CREATE)")]
+    #[error("[GM-MOD-017] {obiect} e {martor} in martor (Before) si {modificata} in {baza}; `CREATE OR ALTER` nu poate schimba tipul unui obiect, deci scriptul ar cadea. Obiectul se deployeaza de mana (DROP, apoi CREATE)")]
     TipSchimbat {
         obiect: String,
         baza: String,
@@ -108,6 +108,41 @@ pub enum Eroare {
 }
 
 impl Eroare {
+    /// Mesajul in limba data, cu codul in fata ca in `Display`. Romana e
+    /// chiar `Display` (jurnalul si `cli` raman pe ea); engleza e pentru
+    /// fereastra, care altfel arata randurile cu problema din Deploy in
+    /// romana si cu interfata in engleza (K-UI-11). GM-MOD-006 / 007 poarta
+    /// mesajul altui crate, lasat cum a venit.
+    pub fn mesaj_in(&self, l: gmotion_core::Limba) -> String {
+        if l == gmotion_core::Limba::Romana {
+            return self.to_string();
+        }
+        let text = match self {
+            Eroare::NicioComparare => "no comparison has been run".to_string(),
+            Eroare::NimicDeDeployat => "nothing to deploy. The marked objects exist only in the After databases, so there is no code to bring from Before".to_string(),
+            Eroare::ScriereDeploy { cale, detaliu } => format!("cannot write to {cale}: {detaliu}"),
+            Eroare::RandNecunoscut(id) => format!("the object with id {id} is not in the results"),
+            Eroare::Export { cale, detaliu } => format!("cannot export to {cale}: {detaliu}"),
+            Eroare::Platforma(m) | Eroare::Date(m) => m.clone(),
+            Eroare::NumeNesigur { nume } => format!("the name {nume:?} cannot be written into a deploy script: it is empty, contains control characters (new line, tab etc., which would make it executable code) or is a numbered procedure (`;1`), which CREATE OR ALTER does not accept"),
+            Eroare::GoInDefinitie { obiect, linii } => format!("the definition of {obiect} has a `GO` line (lines {linii}); sqlcmd and SSMS cut the batch there, even inside a string, so the rest would run separately. The object has to be deployed by hand"),
+            Eroare::DirectorNegol { cale } => format!("the folder {cale} is not empty; files from an old run would mix with the new ones. Choose a new or empty folder"),
+            Eroare::ObiectCriptat { obiect } => format!("{obiect} is encrypted (WITH ENCRYPTION) in one of the databases; its code cannot be read, so it is neither compared nor deployed"),
+            Eroare::ObiectRepetat { obiect, baza } => format!("{obiect} appears twice in the plan for {baza}; it would be written twice, and the rollback would have two DROPs for it. Remove the repeated step from the plan"),
+            Eroare::NumeDinDefinitie { obiect, gasit } => format!("the definition of {obiect} creates {gasit}, not {obiect}; the script would make a different object than the one in the plan, and the rollback would drop one the deploy did not create. Write the full name, `[schema].[name]`, in the final text"),
+            Eroare::CodFaraCreate { obiect, asteptat, gasit } => format!("the deploy code of {obiect} does not start with `CREATE {asteptat}` (found: {gasit}); it would run as plain SQL after `USE` and would not create the object. Fix the final text or clear it (Reset)"),
+            Eroare::TextFinalGol { obiect } => format!("the final text of {obiect} is empty; it would delete the code of the object. Clear the final text (Reset) if you want the code from Before"),
+            Eroare::TipSchimbat { obiect, baza, martor, modificata } => format!("{obiect} is {martor} in Before and {modificata} in {baza}; `CREATE OR ALTER` cannot change the type of an object, so the script would fail. The object is deployed by hand (DROP, then CREATE)"),
+            Eroare::DecizieCazuta { lista } => format!("a saved decision is no longer valid, so the deploy is not written: {lista}. The object changed since you decided (or you skipped it after the plan): review it in the editor (skip it again or undo the skip; redo the final text or Reset) and then deploy"),
+            Eroare::ComentariuNeinchis { obiect, linie } => format!("the code of {obiect} has a `/*` comment that is never closed (line {linie}); in the script it would swallow everything after it: the GO of the object, the guard that stops on error and the objects that follow. Close the comment with `*/` in the final text"),
+            Eroare::ComandaSqlcmd { obiect, linii } => format!("the code of {obiect} has an sqlcmd command or variable (lines {linii}): `:r`, `:!!`, `!!`, `EXIT`, `QUIT` at the start of a line, or `$(` anywhere. sqlcmd would run the command on the machine running the script, and the variable would be replaced inside strings too. Rewrite the line (a string `'$' + '('` instead of `'$('`) or deploy the object by hand"),
+            Eroare::BazaAtinsa { schimbari } => format!("the database changed since the comparison, so the deploy is not written: {schimbari}. Compare again and review what changed"),
+            Eroare::AmprentaPlan { data: None } => "deploy --plan needs --amprenta, the one shown by `gmotion plan` when the plan was made".to_string(),
+            Eroare::AmprentaPlan { data: Some(d) } => format!("the plan is no longer the approved one (fingerprint {d}): the file changed after approval. Make the plan again and approve it"),
+        };
+        format!("[{}] {text}", self.cod())
+    }
+
     pub fn cod(&self) -> &'static str {
         match self {
             Eroare::NicioComparare => "GM-MOD-001",
@@ -152,6 +187,88 @@ impl From<gmotion_platforma::Eroare> for Eroare {
 #[cfg(test)]
 mod teste {
     use super::*;
+
+    /// O eroare din fiecare varianta.
+    fn toate() -> Vec<Eroare> {
+        vec![
+            Eroare::NicioComparare,
+            Eroare::NimicDeDeployat,
+            Eroare::ScriereDeploy {
+                cale: "c".into(),
+                detaliu: "d".into(),
+            },
+            Eroare::RandNecunoscut(1),
+            Eroare::Export {
+                cale: "c".into(),
+                detaliu: "d".into(),
+            },
+            Eroare::Platforma("p".into()),
+            Eroare::Date("d".into()),
+            Eroare::NumeNesigur { nume: "n".into() },
+            Eroare::GoInDefinitie {
+                obiect: "o".into(),
+                linii: "1".into(),
+            },
+            Eroare::DirectorNegol { cale: "c".into() },
+            Eroare::ObiectCriptat { obiect: "o".into() },
+            Eroare::BazaAtinsa {
+                schimbari: "s".into(),
+            },
+            Eroare::ObiectRepetat {
+                obiect: "o".into(),
+                baza: "b".into(),
+            },
+            Eroare::NumeDinDefinitie {
+                obiect: "o".into(),
+                gasit: "g".into(),
+            },
+            Eroare::CodFaraCreate {
+                obiect: "o".into(),
+                asteptat: "PROCEDURE".into(),
+                gasit: "g".into(),
+            },
+            Eroare::TextFinalGol { obiect: "o".into() },
+            Eroare::TipSchimbat {
+                obiect: "o".into(),
+                martor: "P".into(),
+                modificata: "V".into(),
+                baza: "b".into(),
+            },
+            Eroare::DecizieCazuta { lista: "l".into() },
+            Eroare::ComentariuNeinchis {
+                obiect: "o".into(),
+                linie: 1,
+            },
+            Eroare::ComandaSqlcmd {
+                obiect: "o".into(),
+                linii: "1".into(),
+            },
+            Eroare::AmprentaPlan {
+                data: Some("a".into()),
+            },
+        ]
+    }
+
+    /// In fereastra, mesajul e in limba ei: in engleza, fiecare rand cu
+    /// problema din Deploy era in romana (K-UI-11, auditul Kamikaze
+    /// 2026-12-14). Codul ramane primul, in ambele limbi; romana e chiar
+    /// `Display`, ca in jurnal si in `cli`.
+    #[test]
+    fn mesajul_se_da_in_ambele_limbi_cu_acelasi_cod() {
+        use gmotion_core::Limba;
+        for e in toate() {
+            assert_eq!(e.mesaj_in(Limba::Romana), e.to_string());
+            let en = e.mesaj_in(Limba::Engleza);
+            assert!(en.starts_with(&format!("[{}] ", e.cod())), "{en}");
+            // GM-MOD-006 / 007 poarta mesajul altui crate, asa cum a venit
+            if !matches!(e, Eroare::Platforma(_) | Eroare::Date(_)) {
+                assert_ne!(en, e.to_string(), "{} netradus", e.cod());
+            }
+            for cuvant in [" nu ", " si ", " baza", "obiectul", "codul", "textul"] {
+                assert!(!en.contains(cuvant), "{}: „{cuvant}\" in {en}", e.cod());
+            }
+        }
+    }
 
     #[test]
     fn coduri_unice_si_prezente_in_mesaj() {
@@ -216,63 +333,7 @@ mod teste {
                 Eroare::AmprentaPlan { .. } => Eroare::AmprentaPlan { data: None },
             }
         }
-        let toate = [
-            Eroare::NicioComparare,
-            Eroare::NimicDeDeployat,
-            Eroare::ScriereDeploy {
-                cale: "c".into(),
-                detaliu: "d".into(),
-            },
-            Eroare::RandNecunoscut(1),
-            Eroare::Export {
-                cale: "c".into(),
-                detaliu: "d".into(),
-            },
-            Eroare::Platforma("p".into()),
-            Eroare::Date("d".into()),
-            Eroare::NumeNesigur { nume: "n".into() },
-            Eroare::GoInDefinitie {
-                obiect: "o".into(),
-                linii: "1".into(),
-            },
-            Eroare::DirectorNegol { cale: "c".into() },
-            Eroare::ObiectCriptat { obiect: "o".into() },
-            Eroare::BazaAtinsa {
-                schimbari: "s".into(),
-            },
-            Eroare::ObiectRepetat {
-                obiect: "o".into(),
-                baza: "b".into(),
-            },
-            Eroare::NumeDinDefinitie {
-                obiect: "o".into(),
-                gasit: "g".into(),
-            },
-            Eroare::CodFaraCreate {
-                obiect: "o".into(),
-                asteptat: "PROCEDURE".into(),
-                gasit: "g".into(),
-            },
-            Eroare::TextFinalGol { obiect: "o".into() },
-            Eroare::TipSchimbat {
-                obiect: "o".into(),
-                martor: "P".into(),
-                modificata: "V".into(),
-                baza: "b".into(),
-            },
-            Eroare::DecizieCazuta { lista: "l".into() },
-            Eroare::ComentariuNeinchis {
-                obiect: "o".into(),
-                linie: 1,
-            },
-            Eroare::ComandaSqlcmd {
-                obiect: "o".into(),
-                linii: "1".into(),
-            },
-            Eroare::AmprentaPlan {
-                data: Some("a".into()),
-            },
-        ];
+        let toate = toate();
         // fiecare varianta din lista se regaseste in `exemplu`: daca enum-ul
         // creste, compilatorul cere si acolo o ramura noua
         for e in &toate {

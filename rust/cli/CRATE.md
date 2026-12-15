@@ -1,6 +1,6 @@
 # gmotion-cli
 
-<!-- api-hash: 9d00f1b58f7297c9 -->
+<!-- api-hash: b6004db9daa65208 -->
 
 ## Rol
 
@@ -86,7 +86,7 @@ autoritati de certificare.
 
 | Simptom | Cauza | Unde caut |
 |---|---|---|
-| `GM-CLI-001` | argumente lipsa sau care nu merg impreuna („da ori --server, ori --sursa", `--la` fara o singura diferenta) | `src/main.rs`, `src/sursa.rs` |
+| `GM-CLI-001` | argumente lipsa sau care nu merg impreuna („da ori --server, ori --sursa", `--la` fara o singura diferenta); si erorile lui clap (argument necunoscut, lipsa, valoare gresita), cu textul lui clap in engleza si codul de iesire 2 (`argumente_gresite`, K-CLI-12) | `src/main.rs`, `src/sursa.rs` |
 | `GM-CLI-002` | parola: lipsa (`GMOTION_PAROLA` nesetata), goala, fisier sau intrare standard ilizibile | `src/acreditari.rs` |
 | `GM-PLAT-012..015` | `actualizare`: descarcare, manifest, exe altul decat cel publicat, inlocuire | `rust/platforma/CRATE.md` |
 | `GM-CLI-003` | un fisier de intrare (text final, plan) nu se citeste | `src/comenzi.rs` |
@@ -97,6 +97,7 @@ autoritati de certificare.
 | `GM-CLI-008` | martorul nu s-a putut citi | `src/comenzi.rs` |
 | `GM-CLI-009` | scriptul dat la `analizeaza-script` nu creeaza, nu modifica si nu sterge niciun obiect | `src/comenzi.rs` |
 | `GM-CLI-010` | fisierul de iesire (`-o`) e chiar instantaneul de intrare | `src/comenzi.rs` (`nu_e_intrarea`) |
+| `GM-CLI-011` | rezultatul nu s-a putut scrie pe iesirea standard (disc plin la redirectare); comanda a mers, dar ce a scris s-a pierdut (K-CLI-07) | `src/afisare.rs` (`esec_iesire`), `src/main.rs` |
 | `GM-DB-007` | instantaneul nu se citeste | `gmotion-db`, `src/fixture.rs` |
 | `--json` da iesire neparsabila | ceva scrie la iesirea standard in afara de JSON | `src/afisare.rs`, `platforma/src/jurnal.rs` |
 | `GM-MOD-002` | tot ce e marcat exista doar in baza comparata | `gmotion-modul-diff-obiecte` |
@@ -110,7 +111,7 @@ autoritati de certificare.
 ## Testare
 
 ```
-cd rust && cargo test -p gmotion-cli       # 61 teste
+cd rust && cargo test -p gmotion-cli       # 94 teste
 ```
 
 `tests/cli.rs` ruleaza **binarul adevarat**, nu functii interne, si acopera

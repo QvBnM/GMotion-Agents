@@ -38,15 +38,57 @@ pub struct Instantaneu {
     /// Note libere: ce bug se urmarea, ce versiune de GMotion.
     #[serde(default)]
     pub nota: String,
+    #[serde(deserialize_with = "fara_dubluri")]
     pub baze: BTreeMap<String, Vec<Obiect>>,
     /// Perechile obiect / program din `InstallationDataDDLEvents`, pe baza
     /// (etapa 37). Camp optional, deci nu schimba versiunea: instantaneele
     /// vechi il citesc gol, iar o baza fara tabela nu apare deloc.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "fara_dubluri"
+    )]
     pub evenimente: BTreeMap<String, Vec<EvenimentDdl>>,
     /// Starea de upgrade, pe baza (etapa 38). Optional, la fel.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "fara_dubluri"
+    )]
     pub stari_upgrade: BTreeMap<String, StareUpgrade>,
+}
+
+/// Un obiect JSON cu chei pe baza, refuzat daca o baza apare de doua ori.
+/// `serde_json` pastreaza tacut ultima cheie: un instantaneu lipit de mana
+/// din doua exporturi pierdea toate obiectele primei copii (K-PLATFORMA-15).
+fn fara_dubluri<'de, D, V>(d: D) -> Result<BTreeMap<String, V>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    V: Deserialize<'de>,
+{
+    struct Vizitator<V>(std::marker::PhantomData<V>);
+    impl<'de, V: Deserialize<'de>> serde::de::Visitor<'de> for Vizitator<V> {
+        type Value = BTreeMap<String, V>;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("un obiect cu bazele drept chei")
+        }
+        fn visit_map<A: serde::de::MapAccess<'de>>(
+            self,
+            mut m: A,
+        ) -> Result<Self::Value, A::Error> {
+            let mut rez = BTreeMap::new();
+            while let Some((cheie, valoare)) = m.next_entry::<String, V>()? {
+                if rez.contains_key(&cheie) {
+                    return Err(serde::de::Error::custom(format!(
+                        "baza {cheie:?} apare de doua ori"
+                    )));
+                }
+                rez.insert(cheie, valoare);
+            }
+            Ok(rez)
+        }
+    }
+    d.deserialize_map(Vizitator(std::marker::PhantomData))
 }
 
 impl Instantaneu {
@@ -75,11 +117,12 @@ impl Instantaneu {
 
     pub fn citeste(cale: impl AsRef<Path>) -> Rezultat<Self> {
         let cale = cale.as_ref();
-        let octeti = std::fs::read(cale).map_err(|e| Eroare::CitireInstantaneu {
-            cale: cale.display().to_string(),
-            detaliu: e.to_string(),
-        })?;
-        let text = text_din_octeti(&octeti).map_err(|detaliu| Eroare::CitireInstantaneu {
+        let octeti =
+            citeste_octeti(cale, LIMITA_INSTANTANEU).map_err(|e| Eroare::CitireInstantaneu {
+                cale: cale.display().to_string(),
+                detaliu: e.to_string(),
+            })?;
+        let text = text_din_vec(octeti).map_err(|detaliu| Eroare::CitireInstantaneu {
             cale: cale.display().to_string(),
             detaliu,
         })?;
@@ -108,6 +151,14 @@ impl Instantaneu {
     /// `x];DROP DATABASE Prod;--` sau doua obiecte cu acelasi nume (ultimul
     /// castiga, tacut) treceau mai departe.
     fn valideaza(&self) -> Result<(), String> {
+        // serverul declarat intra in cheia sesiunii, in bara laterala si in
+        // jurnal: ESC, NUL sau rand nou fabricau linii false (K-PLATFORMA-17)
+        if self.server.chars().any(crate::eroare::caracter_ascuns) {
+            return Err(format!(
+                "serverul declarat {:?} contine caractere de control sau invizibile",
+                self.server
+            ));
+        }
         for (baza, obiecte) in &self.baze {
             if crate::eroare::valideaza_baza(baza).is_err() {
                 return Err(format!("numele de baza {baza:?} nu e valid"));
@@ -249,14 +300,73 @@ impl SursaObiecte for SursaFixture {
 /// un `.sql` salvat de SSMS pe „Unicode" e UTF-16LE cu BOM, si
 /// `read_to_string` cade pe el.
 pub fn citeste_text(cale: &Path) -> Rezultat<String> {
-    let octeti = std::fs::read(cale).map_err(|e| Eroare::CitireFisier {
+    let octeti = citeste_octeti(cale, LIMITA_TEXT).map_err(|e| Eroare::CitireFisier {
         cale: cale.display().to_string(),
         detaliu: e.to_string(),
     })?;
-    text_din_octeti(&octeti).map_err(|detaliu| Eroare::FisierNuEText {
+    text_din_vec(octeti).map_err(|detaliu| Eroare::FisierNuEText {
         cale: cale.display().to_string(),
         detaliu,
     })
+}
+
+/// Cel mai mare instantaneu citit. Unul real, cu mii de obiecte pe zeci de
+/// baze, are zeci de MB; peste asta e o greseala (`--sursa /dev/zero`).
+pub const LIMITA_INSTANTANEU: u64 = 512 * 1024 * 1024;
+
+/// Cel mai mare fisier text citit (`.sql`, text final, script de deploy).
+pub const LIMITA_TEXT: u64 = 128 * 1024 * 1024;
+
+/// Octetii unui fisier de intrare, cu doua garzi: trebuie sa fie un fisier
+/// obisnuit (un FIFO atarna, `/dev/zero` umple memoria si declanseaza OOM
+/// killer-ul, K-CLI-05) si sa nu treaca de `limita` octeti.
+pub fn citeste_octeti(cale: &Path, limita: u64) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let prea_mare = || {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("fisierul are peste {} octeti", limita),
+        )
+    };
+    let nu_e_fisier = || {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "nu e un fisier obisnuit (dispozitiv, FIFO sau director)",
+        )
+    };
+    // inainte de deschidere: deschiderea unui FIFO atarna pana scrie cineva
+    let m = std::fs::metadata(cale)?;
+    if !m.is_file() {
+        return Err(nu_e_fisier());
+    }
+    if m.len() > limita {
+        return Err(prea_mare());
+    }
+    let f = std::fs::File::open(cale)?;
+    // si dupa: intre cele doua, calea poate fi inlocuita
+    if !f.metadata()?.is_file() {
+        return Err(nu_e_fisier());
+    }
+    let mut octeti = Vec::new();
+    f.take(limita.saturating_add(1)).read_to_end(&mut octeti)?;
+    if octeti.len() as u64 > limita {
+        return Err(prea_mare());
+    }
+    Ok(octeti)
+}
+
+/// Ca [`text_din_octeti`], dar pe vectorul citit, fara copie cand e UTF-8:
+/// un instantaneu de sute de MB ocupa altfel de doua ori memoria inainte de
+/// parsare (K-PLATFORMA-18; plafonul e `LIMITA_INSTANTANEU`, K-CLI-05).
+fn text_din_vec(mut o: Vec<u8>) -> Result<String, String> {
+    match o.as_slice() {
+        [0xFF, 0xFE, ..] | [0xFE, 0xFF, ..] => text_din_octeti(&o),
+        [0xEF, 0xBB, 0xBF, ..] => {
+            o.drain(..3);
+            String::from_utf8(o).map_err(|e| e.to_string())
+        }
+        _ => String::from_utf8(o).map_err(|e| e.to_string()),
+    }
 }
 
 /// Textul unui instantaneu: UTF-8 cu sau fara BOM, sau UTF-16 cu BOM (un
@@ -314,6 +424,108 @@ mod teste {
             .insert("Baza1".into(), vec![obiect("pA"), obiect("pB")]);
         i.baze.insert("Baza2".into(), vec![obiect("pA")]);
         i
+    }
+
+    fn din_text(eticheta: &str, json: &str) -> Rezultat<Instantaneu> {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let d = std::env::temp_dir().join(format!("gmotion-db-json-{}", std::process::id()));
+        std::fs::create_dir_all(&d).expect("directorul de test");
+        let c = d.join(format!(
+            "{eticheta}-{}.json",
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::write(&c, json).expect("fisierul de test");
+        let r = Instantaneu::citeste(&c);
+        std::fs::remove_file(&c).ok();
+        r
+    }
+
+    const PA: &str =
+        r#"{"schema":"dbo","nume":"pA","tip":"P","definitie":"CREATE PROC dbo.pA AS SELECT 1"}"#;
+    const PB: &str =
+        r#"{"schema":"dbo","nume":"pB","tip":"P","definitie":"CREATE PROC dbo.pB AS SELECT 1"}"#;
+
+    /// K-PLATFORMA-15: aceeasi baza de doua ori in `baze` pierdea tacut
+    /// obiectele primei copii (serde_json pastreaza ultima cheie).
+    #[test]
+    fn baza_de_doua_ori_in_instantaneu_se_refuza() {
+        let json = format!(
+            r#"{{"versiune":1,"server":"S","creat":"c","baze":{{"B":[{PA}],"B":[{PB}]}}}}"#
+        );
+        let e = din_text("dublura", &json).unwrap_err();
+        assert_eq!(e.cod(), "GM-DB-007");
+        assert!(e.to_string().contains("de doua ori"), "{e}");
+        // si in `evenimente` / `stari_upgrade`
+        let json = format!(
+            r#"{{"versiune":1,"server":"S","creat":"c","baze":{{"B":[{PA}]}},"evenimente":{{"B":[],"B":[]}}}}"#
+        );
+        assert_eq!(
+            din_text("dublura-ev", &json).unwrap_err().cod(),
+            "GM-DB-007"
+        );
+        let json = format!(
+            r#"{{"versiune":1,"server":"S","creat":"c","baze":{{"B":[{PA}],"C":[{PB}]}}}}"#
+        );
+        assert_eq!(din_text("fara-dublura", &json).unwrap().baze.len(), 2);
+    }
+
+    /// K-PLATFORMA-17: serverul declarat intra in cheia sesiunii, in bara
+    /// laterala si in jurnal: aceeasi regula ca numele de baza.
+    #[test]
+    fn serverul_declarat_in_instantaneu_se_valideaza() {
+        for server in [
+            "PROD\\u001b[2J",
+            "PROD\\u0000",
+            "PROD\\n[ERROR] fals",
+            "P\\u202eX",
+        ] {
+            let json = format!(
+                r#"{{"versiune":1,"server":"{server}","creat":"c","baze":{{"B":[{PA}]}}}}"#
+            );
+            let e = din_text("server", &json).unwrap_err();
+            assert_eq!(e.cod(), "GM-DB-007", "{server}");
+        }
+        let json = format!(
+            r#"{{"versiune":1,"server":"SRV01\\SQL, 2019","creat":"c","baze":{{"B":[{PA}]}}}}"#
+        );
+        assert!(din_text("server-bun", &json).is_ok());
+    }
+
+    /// K-PLATFORMA-18: drumul fara copie da acelasi text ca `text_din_octeti`.
+    #[test]
+    fn textul_din_vector_e_acelasi_ca_din_octeti() {
+        let mut le = vec![0xFF, 0xFE];
+        le.extend("ab".encode_utf16().flat_map(u16::to_le_bytes));
+        for o in [
+            b"abc".to_vec(),
+            vec![0xEF, 0xBB, 0xBF, b'x'],
+            le,
+            vec![0xC3],
+            vec![],
+        ] {
+            assert_eq!(text_din_vec(o.clone()), text_din_octeti(&o), "{o:?}");
+        }
+    }
+
+    /// K-CLI-05: un director, un fisier peste limita (rar, deci fara sa
+    /// ocupe disc) si `/dev/zero` se refuza fara sa fie citite.
+    #[test]
+    fn citeste_octeti_refuza_ce_nu_e_fisier_si_ce_e_prea_mare() {
+        let d = std::env::temp_dir().join(format!("gmotion-db-octeti-{}", std::process::id()));
+        std::fs::create_dir_all(&d).expect("directorul de test");
+        assert!(citeste_octeti(&d, 10).is_err(), "director");
+        let mic = d.join("mic.txt");
+        std::fs::write(&mic, b"abc").expect("fisierul de test");
+        assert_eq!(citeste_octeti(&mic, 3).unwrap(), b"abc");
+        assert!(citeste_octeti(&mic, 2).is_err(), "peste limita");
+        let mare = d.join("mare.bin");
+        let f = std::fs::File::create(&mare).expect("fisierul de test");
+        f.set_len(LIMITA_TEXT + 1).expect("fisier rar");
+        assert!(citeste_text(&mare).is_err());
+        #[cfg(unix)]
+        assert!(citeste_octeti(Path::new("/dev/zero"), 10).is_err());
+        std::fs::remove_dir_all(&d).ok();
     }
 
     /// `citeste_text` si `toate_obiectele`: cele doua lucruri de care are

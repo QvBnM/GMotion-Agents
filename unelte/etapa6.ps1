@@ -14,7 +14,8 @@
 #   4. instantaneu proaspat (timp Rust) si paritatea logicii Python/Rust pe el
 #   5. aplicatia Python cu pyodbc-ul ei pe aceleasi baze (timp Python) si
 #      comparatia obiect cu obiect cu ce a adus tiberius
-#   6. fixture-ul TESTSIMILITUDINE extras si verificat
+#   6. fixture-ul TESTSIMILITUDINE extras si verificat, in rust\target\etapa6
+#      (ignorat de git), nu peste cel urmarit din referinta\instantanee
 #   7. garda de versiune din scripturile de deploy, rulata pe server
 #   8. cate obiecte au ANSI_NULLS / QUOTED_IDENTIFIER OFF
 
@@ -30,7 +31,10 @@ Set-Location (Split-Path -Parent $PSScriptRoot)
 $rezultat = Join-Path (Get-Location) 'etapa6-rezultat.txt'
 $gm = 'rust\target\release\gmotion.exe'
 $inst = 'rust\target\release\instantaneu.json'
-$fixture = 'referinta\instantanee\testsimilitudine.json'
+# Nu `referinta\instantanee\testsimilitudine.json`: acela e urmarit, iar
+# extragerea de acum din baza reala il suprascria, gata de `git commit -a`
+# (audit Kamikaze, K-LIVRARE-14). Aici ramane local de-adevaratelea.
+$fixture = 'rust\target\etapa6\testsimilitudine.json'
 
 # pyodbc e necesar pentru pasul 5; se verifica inainte, nu la jumatate.
 & py -3 -c "import pyodbc" 2>$null
@@ -47,6 +51,11 @@ $codCompilare = $LASTEXITCODE
 $c = Get-Credential -UserName $Utilizator -Message "Parola SQL Server pentru $Server"
 if (-not $c) { Write-Host "Anulat."; exit 1 }
 $env:GMOTION_PAROLA = $c.GetNetworkCredential().Password
+
+# Parola se scoate din mediu si la eroare sau Ctrl-C (`finally`): rulat din
+# sesiune cu `.\unelte\etapa6.ps1`, `$env:` ramane in sesiunea PowerShell, iar
+# urmatorul `cargo build` din ea o dadea tuturor `build.rs` (K-LIVRARE-14).
+try {
 
 function Pas([string]$titlu) { "`n==== $titlu" }
 
@@ -109,4 +118,6 @@ function Ruleaza([scriptblock]$bloc) {
   "Trimite fisierul: $rezultat"
 } | Tee-Object -FilePath $rezultat
 
-Remove-Item Env:GMOTION_PAROLA -ErrorAction SilentlyContinue
+} finally {
+  Remove-Item Env:GMOTION_PAROLA -ErrorAction SilentlyContinue
+}

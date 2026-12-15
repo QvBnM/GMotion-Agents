@@ -196,19 +196,22 @@ pub fn text_actualizare(l: texte::Limba, ruleaza: &str, s: &StareActualizare) ->
     format!("{} {ruleaza}\n{ce}", l.alege("Versiunea:", "Version:"))
 }
 
-/// Ajutorul in romana.
+/// Ajutorul in romana. Partile sunt Before si After, ca in restul ferestrei
+/// (`docs/agenti/fereastra.md`); fara butoane care nu mai exista (K-UI-12).
 pub const AJUTOR: &str = "\
 GMotion compara obiectele programabile (proceduri, functii, view-uri, \
-triggere) dintr-o baza martor cu una sau mai multe baze modificate, si \
-scrie scripturile de deploy. Citeste; nu scrie nimic pe server.\n\
+triggere) dintr-o baza Before (starea de dinainte) cu una sau mai multe \
+baze After (starea de dupa), si scrie scripturile de deploy, cu revenire. \
+Citeste; nu scrie nimic pe server.\n\
 \n\
-CONECTARE\n\
-  Alege serverul si baza martor in stanga, serverul si bazele \
-modificate in dreapta. Bifeaza mai multe baze ca sa compari acelasi \
-martor cu toate deodata.\n\
-  Testeaza conexiunea  spune ce raspunde serverul (editie, sistem, cate baze).\n\
-  Comparare offline    doua bucati de cod lipite, fara server.\n\
-  Esc                  anuleaza compararea care ruleaza.\n\
+CONEXIUNI\n\
+  Alege serverul si baza Before in stanga, serverul si bazele After in \
+dreapta. Bifeaza mai multe baze After ca sa le compari pe toate cu acelasi \
+Before deodata.\n\
+  Conecteaza          spune ce raspunde serverul (editie, sistem, cate baze).\n\
+  Ctrl+Enter          porneste compararea.\n\
+  Esc                 anuleaza compararea care ruleaza.\n\
+  Doua bucati de cod, fara server: Comparare offline, din bara din stanga.\n\
 \n\
 LISTA\n\
   Ctrl+J K / sageti  obiectul urmator, anterior\n\
@@ -237,6 +240,10 @@ EDITOR\n\
   Ctrl+Z         anuleaza ultima schimbare a textului final\n\
 \n\
 DEPLOY\n\
+  Esc            inapoi la lista\n\
+  sus / jos      pasul anterior, urmator\n\
+  Space          arata sau ascunde scriptul pasului (cand lista e lunga)\n\
+  Ctrl+F         cauta un pas (cand lista e lunga)\n\
   Planul se verifica inainte de scriere (ca bazele n-au mai fost atinse de \
 la comparare), iar revenirea se scrie inaintea scripturilor.\n\
 \n\
@@ -245,16 +252,18 @@ F1 deschide si inchide fereastra asta. F11 trece pe tot ecranul.";
 /// Ajutorul in engleza; aceleasi taste, aceeasi ordine ca `AJUTOR`.
 pub const AJUTOR_EN: &str = "\
 GMotion compares programmable objects (procedures, functions, views, \
-triggers) in a witness database with one or more modified databases, and \
-writes the deploy scripts. It only reads; it writes nothing on the server.\n\
+triggers) in a Before database (the state before) with one or more After \
+databases (the state after), and writes the deploy scripts, with rollback. \
+It only reads; it writes nothing on the server.\n\
 \n\
-CONNECTION\n\
-  Choose the server and the witness database on the left, the server and the \
-modified databases on the right. Tick several databases to compare the same \
-witness with all of them at once.\n\
-  Test connection      shows what the server answers (edition, system, databases).\n\
-  Offline comparison   two pieces of pasted code, no server.\n\
-  Esc                  cancels the running comparison.\n\
+CONNECTIONS\n\
+  Choose the server and the Before database on the left, the server and the \
+After databases on the right. Tick several After databases to compare all of \
+them with the same Before at once.\n\
+  Connect             shows what the server answers (edition, system, databases).\n\
+  Ctrl+Enter          starts the comparison.\n\
+  Esc                 cancels the running comparison.\n\
+  Two pieces of code, no server: Offline comparison, in the bar on the left.\n\
 \n\
 LIST\n\
   Ctrl+J K / arrows  next, previous object\n\
@@ -283,6 +292,10 @@ EDITOR\n\
   Ctrl+Z         undo the last change to the final text\n\
 \n\
 DEPLOY\n\
+  Esc            back to the list\n\
+  up / down      previous, next step\n\
+  Space          show or hide the script of the step (when the list is long)\n\
+  Ctrl+F         find a step (when the list is long)\n\
   The plan is checked before writing (that the databases were not touched \
 since the comparison), and the rollback is written before the scripts.\n\
 \n\
@@ -2156,6 +2169,19 @@ pub fn incarca_lista(ui: &FereastraLista, antet: &AntetLista, lista: &model_list
         incarca_harta(ui, lista.selectat());
     }
     ui.set_categorii(ModelRc::new(VecModel::from(categorii)));
+    // lista goala spune de ce (K-UI-8): sfatul cu cautarea doar cand chiar
+    // filtrele ascund ceva
+    let mesaj_gol = if lista.obiecte().is_empty() {
+        t.get_nimic_de_comparat()
+    } else if lista.obiecte().iter().all(|o| o.stare == Stare::Identic) {
+        t.get_baze_identice()
+    } else {
+        t.get_niciun_obiect()
+    };
+    ui.set_mesaj_gol(mesaj_gol);
+    // meniul tipurilor, cand cipurile nu incap (K-UI-6)
+    let nume_tipuri: Vec<SharedString> = tipuri.iter().map(|t| t.nume.clone()).collect();
+    ui.set_nume_tipuri(ModelRc::new(VecModel::from(nume_tipuri)));
     ui.set_tipuri(ModelRc::new(VecModel::from(tipuri)));
 
     match lista.obiect_selectat() {
@@ -2350,7 +2376,14 @@ pub fn incarca_previzualizare(
     ui.set_linii_sterse(r.sterse as i32);
     ui.set_linii_modificate(r.modificate as i32);
     ui.set_linii_mutate(r.mutate as i32);
-    ui.set_ce_difera(gmotion_core::clasificare::propozitie(text_sursa, text_baza, setari).into());
+    // in limba ferestrei; un obiect dintr-o singura parte nu „difera in
+    // cod", e doar acolo (K-UI-4, auditul Kamikaze 2026-12-14)
+    let ce_difera = match (text_sursa.trim().is_empty(), text_baza.trim().is_empty()) {
+        (false, true) => limba.alege("doar in Before", "only in Before").to_string(),
+        (true, false) => limba.alege("doar in After", "only in After").to_string(),
+        _ => gmotion_core::clasificare::propozitie_in(text_sursa, text_baza, setari, limba),
+    };
+    ui.set_ce_difera(ce_difera.into());
     ULTIMA.with_borrow_mut(|u| {
         *u = Some((
             text_sursa.to_string(),
@@ -3092,11 +3125,14 @@ pub fn incarca_kit(ui: &FereastraConectare, k: &KitAfisat) {
 /// Masurile astea sunt scrise de doua ori, aici si in `lista.slint` (ca si
 /// `harta::CAP`, `Y_BARA` si `SPATIU_X / 2`): mutata doar intr-o parte, clicul
 /// nimereste patratul de sub cel aratat. Testele din `harta.rs` nu vad `.slint`.
+///
+/// Masura e a ecranului listei, nu a ferestrei: in aplicatie bara laterala
+/// (pana la 252 px) si bara de titlu ii iau din loc, iar harta asezata pe
+/// toata fereastra iesea din cartus in dreapta (K-UI-9).
 fn loc_harta(ui: &FereastraLista) -> (f32, f32) {
-    let w = ui.window();
-    let m = w.size().to_logical(w.scale_factor());
-    let (latime, inaltime) = if m.width > 0.0 {
-        (m.width, m.height)
+    let (latime, inaltime) = (ui.get_latime_ecran(), ui.get_inaltime_ecran());
+    let (latime, inaltime) = if latime > 0.0 && inaltime > 0.0 {
+        (latime, inaltime)
     } else {
         (1440.0, 900.0)
     };
@@ -3936,6 +3972,105 @@ mod teste {
         assert_eq!(deschideri.get(), 1, "fara dialog, Enter deschide");
     }
 
+    /// Ajutorul vorbeste ca restul ferestrei: Before / After, nu „martor" /
+    /// „modificata" (fereastra.md), nu descrie butoane care nu mai exista si
+    /// are tastele ecranului Deploy (K-UI-12, auditul Kamikaze 2026-12-14).
+    #[test]
+    fn ajutorul_foloseste_before_after_si_are_tastele_deploy() {
+        for (l, text) in [
+            (texte::Limba::Romana, AJUTOR),
+            (texte::Limba::Engleza, AJUTOR_EN),
+        ] {
+            let mic = text.to_lowercase();
+            for interzis in [
+                "martor",
+                "modificat",
+                "witness",
+                "modified database",
+                "testeaza conexiunea",
+                "test connection",
+            ] {
+                assert!(
+                    !mic.contains(interzis),
+                    "{l:?}: ajutorul spune „{interzis}\""
+                );
+            }
+            assert!(text.contains("Before") && text.contains("After"), "{l:?}");
+            let deploy = text.split("DEPLOY").nth(1).expect("sectiunea Deploy");
+            for tasta in ["Esc", "Space", "Ctrl+F"] {
+                assert!(deploy.contains(tasta), "{l:?}: lipseste {tasta} la Deploy");
+            }
+        }
+        assert_eq!(
+            AJUTOR.lines().count(),
+            AJUTOR_EN.lines().count(),
+            "aceleasi randuri in ambele limbi"
+        );
+    }
+
+    /// „Despre" si „Configurare" sunt la fel de modale ca Ajutorul: Enter,
+    /// Ctrl+I, Ctrl+R si Ctrl+O nu lucreaza pe obiectul de sub ele (K-UI-2,
+    /// auditul Kamikaze 2026-12-14).
+    #[test]
+    fn tastele_listei_nu_trec_pe_sub_despre_si_configurare() {
+        use slint::platform::{Key, WindowEvent};
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let ui = fereastra_lista();
+        incarca_lista(&ui, &antet_lista(), &lista_de_proba());
+        let apeluri = Rc::new(RefCell::new(Vec::<&str>::new()));
+        let a = apeluri.clone();
+        ui.on_deschide_obiectul(move || a.borrow_mut().push("deschide"));
+        let a = apeluri.clone();
+        ui.on_adauga_in_plan(move || a.borrow_mut().push("plan"));
+        let a = apeluri.clone();
+        ui.on_comuta_revizuit(move |_| a.borrow_mut().push("revizuit"));
+        let a = apeluri.clone();
+        ui.on_comuta_omis(move || a.borrow_mut().push("omis"));
+        ui.show().expect("fereastra se arata");
+        let tasta = |t: slint::SharedString| {
+            ui.window()
+                .dispatch_event(WindowEvent::KeyPressed { text: t.clone() });
+            ui.window()
+                .dispatch_event(WindowEvent::KeyReleased { text: t });
+        };
+        let cu_ctrl = |t: &str| {
+            ui.window().dispatch_event(WindowEvent::KeyPressed {
+                text: Key::Control.into(),
+            });
+            tasta(t.into());
+            ui.window().dispatch_event(WindowEvent::KeyReleased {
+                text: Key::Control.into(),
+            });
+        };
+        for (nume, deschide) in [
+            ("despre", &(|| ui.set_arata_despre(true)) as &dyn Fn()),
+            ("setari", &(|| ui.set_arata_setarile(true)) as &dyn Fn()),
+        ] {
+            deschide();
+            tasta(Key::Return.into());
+            cu_ctrl("i");
+            cu_ctrl("r");
+            cu_ctrl("o");
+            assert!(
+                apeluri.borrow().is_empty(),
+                "sub {nume}: {:?}",
+                apeluri.borrow()
+            );
+            tasta(Key::Escape.into());
+            assert!(
+                !ui.get_arata_despre() && !ui.get_arata_setarile(),
+                "Esc inchide {nume}"
+            );
+        }
+        tasta(Key::Return.into());
+        assert_eq!(
+            *apeluri.borrow(),
+            ["deschide"],
+            "fara dialog, Enter deschide"
+        );
+    }
+
     /// Clicul pe rand, dublu clicul, X-ul, Esc, `o` si nota ajung la
     /// C-1 din auditul 2026-11-23: coloana „Obiect" e continutul listei, si
     /// disparea. Latimile fixe insumau 968 px, iar numele lua ce ramanea: la
@@ -3972,6 +4107,137 @@ mod teste {
                     "{latime}x{inaltime}, panou {}: coloana „Obiect\" are {nume} px",
                     if deschise { "deschis" } else { "inchis" }
                 );
+            }
+        }
+    }
+
+    /// Numele se taie pe mijloc in Rust pe latimea calculata a coloanei; daca
+    /// celula reala e mai ingusta, Slint il mai taie o data la capat si se
+    /// pierde exact sufixul care deosebea obiectele (`..._obj00050` ->
+    /// `..._obj00...`). Latimea calculata a tabelului trebuie sa fie cea din
+    /// layout, cu panoul de detalii inchis si deschis (K-UI-5, auditul
+    /// Kamikaze 2026-12-14: lipseau marginea zonei si manerul panoului).
+    #[test]
+    fn numele_taiat_in_rust_incape_in_celula() {
+        let w = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        let _ = slint::platform::set_platform(Box::new(Platforma(w.clone())));
+        let ui = FereastraLista::new().expect("fereastra de test");
+        let o = |i: usize| model_lista::Obiect {
+            nume: format!("Procedura_Foarte_Lunga_Care_Nu_Se_Termina_Niciodata_obj{i:05}"),
+            ..lista_de_proba().obiecte()[0].clone()
+        };
+        let lista = model_lista::Lista::noua((0..300).map(o).collect());
+        incarca_lista(&ui, &antet_lista(), &lista);
+        ui.show().expect("fereastra se arata");
+        for (latime, inaltime) in [(900u32, 560u32), (1024, 768), (1366, 768), (1920, 1080)] {
+            ui.window()
+                .set_size(slint::PhysicalSize::new(latime, inaltime));
+            for deschise in [false, true] {
+                ui.set_detalii_deschise(deschise);
+                w.request_redraw();
+                let mut buf = vec![
+                    slint::platform::software_renderer::PremultipliedRgbaColor::default();
+                    (latime * inaltime) as usize
+                ];
+                w.draw_if_needed(|rd| {
+                    rd.render(&mut buf, latime as usize);
+                });
+                let (reala, calculata) =
+                    (ui.get_latime_tabel_reala(), ui.get_latime_tabel_calculata());
+                assert!(
+                    (reala - calculata).abs() < 0.5,
+                    "{latime}x{inaltime}, panou {}: tabelul are {reala} px, numele se taie pe {calculata}",
+                    if deschise { "deschis" } else { "inchis" }
+                );
+            }
+        }
+    }
+
+    /// Pe un ecran mare panoul de detalii creste cu fereastra: la 4K ramanea
+    /// la 460 px si previzualizarea codului se rupea la ~20 de caractere, cu
+    /// tabelul de 3000 px alaturi (K-UI-13, auditul Kamikaze 2026-12-14). La
+    /// 1440 ramane cum era; latimea trasa cu manerul castiga.
+    #[test]
+    fn panoul_de_detalii_creste_pe_ecran_mare() {
+        let w = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        let _ = slint::platform::set_platform(Box::new(Platforma(w.clone())));
+        let ui = FereastraLista::new().expect("fereastra de test");
+        incarca_lista(&ui, &antet_lista(), &lista_de_proba());
+        ui.set_detalii_deschise(true);
+        ui.show().expect("fereastra se arata");
+        let coloane = |latime: u32, inaltime: u32| {
+            ui.window()
+                .set_size(slint::PhysicalSize::new(latime, inaltime));
+            w.request_redraw();
+            let mut buf = vec![
+                slint::platform::software_renderer::PremultipliedRgbaColor::default();
+                (latime * inaltime) as usize
+            ];
+            w.draw_if_needed(|rd| {
+                rd.render(&mut buf, latime as usize);
+            });
+            ui.get_previz_coloane()
+        };
+        let la_1440 = coloane(1188, 868);
+        let la_4k = coloane(3588, 2130);
+        assert!(la_4k >= 60, "la 4K previzualizarea are {la_4k} coloane");
+        assert_eq!(coloane(1188, 868), la_1440);
+        assert!(
+            (22..=24).contains(&la_1440),
+            "la 1440 ramane ~23: {la_1440}"
+        );
+    }
+
+    /// Cu cinci tipuri, randul de unelte tot incape: tipurile trec intr-un
+    /// meniu inaintea butoanelor de actiune, care au prioritate („Harta",
+    /// „Recompara", „..." ieseau din fereastra la 1366 cu bara lata si la
+    /// minimul ferestrei; K-UI-6, auditul Kamikaze 2026-12-14). Latimile sunt
+    /// ale ecranului listei: fereastra fara bara laterala.
+    #[test]
+    fn randul_de_unelte_incape_cu_multe_tipuri() {
+        let w = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        let _ = slint::platform::set_platform(Box::new(Platforma(w.clone())));
+        let ui = FereastraLista::new().expect("fereastra de test");
+        aplica_tema(&ui, Mod::Luminos);
+        let o = |i: usize, tip: &str| model_lista::Obiect {
+            nume: format!("obiect_{i}"),
+            tip: tip.into(),
+            ..lista_de_proba().obiecte()[0].clone()
+        };
+        let obiecte: Vec<_> = ["P", "V", "FN", "TR", "IF", "TF"]
+            .iter()
+            .enumerate()
+            .flat_map(|(k, t)| (0..120 * (k + 1)).map(move |i| o(k * 1000 + i, t)))
+            .collect();
+        let lista = model_lista::Lista::noua(obiecte);
+        ui.show().expect("fereastra se arata");
+        for limba in [texte::Limba::Romana, texte::Limba::Engleza] {
+            aplica_limba(&ui, limba);
+            incarca_lista(&ui, &antet_lista(), &lista);
+            // 900 - 64, 1280 - 252, 1366 - 252, 1440 - 252, 1920 - 252
+            for latime in [836u32, 1028, 1114, 1188, 1668] {
+                ui.window().set_size(slint::PhysicalSize::new(latime, 700));
+                w.request_redraw();
+                let mut buf = vec![
+                    slint::platform::software_renderer::PremultipliedRgbaColor::default();
+                    (latime * 700) as usize
+                ];
+                w.draw_if_needed(|rd| {
+                    rd.render(&mut buf, latime as usize);
+                });
+                let capat = ui.get_capat_antet();
+                assert!(
+                    capat > 0.0 && capat <= latime as f32 - 16.0 + 0.5,
+                    "{limba:?} {latime}: „...\" se termina la {capat} px"
+                );
+                // la minimul ferestrei tipurile sunt in meniu; pe un ecran
+                // lat, cipuri
+                if latime == 836 {
+                    assert!(!ui.get_cipuri_incap(), "{limba:?} {latime}: meniu");
+                }
+                if latime == 1668 {
+                    assert!(ui.get_cipuri_incap(), "{limba:?} {latime}: cipuri");
+                }
             }
         }
     }
@@ -5596,6 +5862,58 @@ mod teste {
         assert_eq!(ui.get_previzualizare().row_count(), 0);
     }
 
+    /// Lista goala spune de ce e goala: nimic de comparat, totul identic,
+    /// sau filtrele ascund obiectele. Sfatul cu cautarea doar in ultimul caz
+    /// (K-UI-8, auditul Kamikaze 2026-12-14).
+    #[test]
+    fn lista_goala_spune_de_ce() {
+        let ui = fereastra_lista();
+        let t = texte::texte(texte::Limba::Romana);
+        incarca_lista(&ui, &antet_lista(), &model_lista::Lista::noua(vec![]));
+        assert_eq!(ui.get_mesaj_gol(), t.nimic_de_comparat);
+        let mut identice = lista_de_proba();
+        identice.filtreaza_stare(Some(model_lista::Stare::Modificat));
+        incarca_lista(&ui, &antet_lista(), &identice);
+        assert_eq!(ui.get_randuri().row_count(), 1, "doar usp_Stoc e modificat");
+        let mut lista = lista_de_proba();
+        lista.filtreaza_stare(Some(model_lista::Stare::Criptat));
+        incarca_lista(&ui, &antet_lista(), &lista);
+        assert_eq!(ui.get_mesaj_gol(), t.niciun_obiect, "filtrul le ascunde");
+        let o = |nume: &str| model_lista::Obiect {
+            nume: nume.into(),
+            stare: model_lista::Stare::Identic,
+            ..lista_de_proba().obiecte()[0].clone()
+        };
+        let mut toate_identice = model_lista::Lista::noua(vec![o("a"), o("b")]);
+        toate_identice.filtreaza_stare(Some(model_lista::Stare::Modificat));
+        incarca_lista(&ui, &antet_lista(), &toate_identice);
+        assert_eq!(ui.get_mesaj_gol(), t.baze_identice);
+    }
+
+    /// In engleza, propozitia de sub nota e in engleza; un obiect care e
+    /// doar intr-o parte spune asta, nu „difera in cod" (K-UI-4, auditul
+    /// Kamikaze 2026-12-14).
+    #[test]
+    fn previzualizarea_vorbeste_in_limba_ferestrei() {
+        let ui = fereastra_lista();
+        aplica_limba(&ui, texte::Limba::Engleza);
+        let a = gmotion_core::pregateste_afisare("CREATE PROC p AS\nSELECT 1");
+        let b = gmotion_core::pregateste_afisare("CREATE PROC p AS\nSELECT 2\nSELECT 3");
+        incarca_previzualizare(&ui, &a, &b, &[]);
+        assert!(
+            ui.get_ce_difera().starts_with("differs in"),
+            "{}",
+            ui.get_ce_difera()
+        );
+        incarca_previzualizare(&ui, &a, "", &[]);
+        assert_eq!(ui.get_ce_difera(), "only in Before");
+        incarca_previzualizare(&ui, "", &b, &[]);
+        assert_eq!(ui.get_ce_difera(), "only in After");
+        aplica_limba(&ui, texte::Limba::Romana);
+        incarca_previzualizare(&ui, &a, "", &[]);
+        assert_eq!(ui.get_ce_difera(), "doar in Before");
+    }
+
     #[test]
     fn randurile_fara_detalii_calculate_au_coloanele_goale_nu_zerouri() {
         let ui = fereastra_lista();
@@ -7182,6 +7500,123 @@ export component Ecran inherits Rectangle {
         assert!(!s.contains("MargineFereastra"), "{s}");
         // stinsa, nu ia loc: capturile si harness-urile masoara ecranele
         assert!(s.contains("property <length> titlu-h: root.bara-titlu ? 30px : 0px;"));
+    }
+
+    /// Ajutorul, Configurarea si Despre se deschid si pe ecranele care n-au
+    /// panouri proprii (editor, deploy, offline, sesiuni): stau in shell,
+    /// peste ecranul vizibil, sunt modale la tastatura si Esc le inchide.
+    /// Pana la K-UI-3 (auditul Kamikaze 2026-12-14) se aprindeau pe ecranul
+    /// de conectare, ascuns, si sareau in fata abia la deconectare.
+    #[test]
+    fn dialogurile_din_bara_se_vad_pe_orice_ecran() {
+        use slint::platform::{Key, WindowEvent};
+        use std::cell::Cell;
+        use std::rc::Rc;
+        let w = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        let _ = slint::platform::set_platform(Box::new(Platforma(w.clone())));
+        let a = Aplicatie::new().expect("fereastra");
+        aplica_tema(&a, Mod::Luminos);
+        aplica_limba(&a, texte::Limba::default());
+        a.window().set_size(slint::PhysicalSize::new(1440, 900));
+        let e = EditorDiferente::din(&a);
+        let inapoi = Rc::new(Cell::new(0));
+        let i = inapoi.clone();
+        e.on_inapoi_lista(move || i.set(i.get() + 1));
+        a.show().expect("se arata");
+        let deseneaza = || {
+            w.request_redraw();
+            let mut buf = vec![
+                slint::platform::software_renderer::PremultipliedRgbaColor::default();
+                1440 * 900
+            ];
+            w.draw_if_needed(|rd| {
+                rd.render(&mut buf, 1440);
+            });
+        };
+        a.set_ecran(EditorDiferente::ECRAN);
+        deseneaza();
+        let d = a.global::<Dialoguri>();
+        let tasta = |t: SharedString| {
+            a.window()
+                .dispatch_event(WindowEvent::KeyPressed { text: t.clone() });
+            a.window()
+                .dispatch_event(WindowEvent::KeyReleased { text: t });
+        };
+        for (nume, deschide) in [
+            ("ajutor", &(|| d.set_ajutor(true)) as &dyn Fn()),
+            ("setari", &(|| d.set_setari(true)) as &dyn Fn()),
+            ("despre", &(|| d.set_despre(true)) as &dyn Fn()),
+        ] {
+            deschide();
+            deseneaza();
+            tasta(Key::Escape.into());
+            assert_eq!(inapoi.get(), 0, "{nume}: Esc a trecut la editor");
+            assert!(
+                !d.get_ajutor() && !d.get_setari() && !d.get_despre(),
+                "{nume}: Esc il inchide"
+            );
+        }
+        // inchis dialogul, tastele ajung iar la editor
+        tasta(Key::Escape.into());
+        assert_eq!(inapoi.get(), 1, "fara dialog, Esc intoarce la lista");
+        // schimbarea ecranului inchide un dialog ramas deschis
+        d.set_ajutor(true);
+        deseneaza();
+        a.set_ecran(FereastraLista::ECRAN);
+        deseneaza();
+        assert!(!d.get_ajutor(), "nu ramane agatat pe alt ecran");
+    }
+
+    /// Harta se aseaza pe latimea ecranului listei, nu a ferestrei: cu bara
+    /// laterala lata (252 px), coloana din dreapta (triggerele) iesea din
+    /// cartus si nu se putea vedea sau apasa (K-UI-9, auditul Kamikaze
+    /// 2026-12-14).
+    #[test]
+    fn harta_incape_langa_bara_laterala() {
+        use slint::Model;
+        let w = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        let _ = slint::platform::set_platform(Box::new(Platforma(w.clone())));
+        let a = Aplicatie::new().expect("fereastra");
+        aplica_tema(&a, Mod::Luminos);
+        aplica_limba(&a, texte::Limba::default());
+        a.set_zone_bara(std::rc::Rc::new(slint::VecModel::from(vec![ZonaUi::default()])).into());
+        a.set_bara_lata(true);
+        a.set_bara_titlu(true);
+        a.window().set_size(slint::PhysicalSize::new(1440, 900));
+        let ui = FereastraLista::din(&a);
+        a.set_ecran(FereastraLista::ECRAN);
+        a.show().expect("se arata");
+        let o = |i: usize, tip: &str| model_lista::Obiect {
+            nume: format!("obiect_{i}"),
+            tip: tip.into(),
+            stare: model_lista::Stare::Modificat,
+            ..lista_de_proba().obiecte()[0].clone()
+        };
+        let mut obiecte = Vec::new();
+        for (tip, cate) in [("P", 1500), ("V", 600), ("FN", 300), ("TR", 600)] {
+            let start = obiecte.len();
+            obiecte.extend((0..cate).map(|i| o(start + i, tip)));
+        }
+        incarca_lista(&ui, &antet_lista(), &model_lista::Lista::noua(obiecte));
+        w.request_redraw();
+        let mut buf =
+            vec![slint::platform::software_renderer::PremultipliedRgbaColor::default(); 1440 * 900];
+        w.draw_if_needed(|rd| {
+            rd.render(&mut buf, 1440);
+        });
+        incarca_harta(&ui, None);
+        let harta = ui.get_harta();
+        assert_eq!(harta.row_count(), 4);
+        // ecranul listei: 1440 - 252 (bara); cartusul ia 68 px din el
+        let loc = 1440.0 - 252.0 - 68.0;
+        for g in harta.iter() {
+            assert!(
+                g.x + g.latime <= loc + 0.5,
+                "grupul {} se termina la {} px, cartusul are {loc}",
+                g.titlu,
+                g.x + g.latime
+            );
+        }
     }
 
     /// Marca din capul barii (logo-ul D, etapa 43): mouse-ul pe dala anunta

@@ -1,6 +1,10 @@
 // Ruleaza cazurile de test prin motorul JS extras din ui.py si scrie rezultatele.
 // Se ruleaza din radacina repo-ului:
-//     node referinta/genereaza.mjs
+//     node referinta/genereaza.mjs            scrie referinta/rezultate_js.json
+//     node referinta/genereaza.mjs <iesire>   scrie in <iesire>, fixture-ul neatins
+//
+// Poarta foloseste a doua forma si compara: o poarta oprita la jumatate nu
+// mai poate lasa fixture-ul regenerat pe disc (audit Kamikaze, K-LIVRARE-8).
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -33,6 +37,6 @@ const out = cazuri.map((c) => {
 });
 
 // aceeasi forma de serializare ca in genereaza.py, ca diff-ul sa fie comparabil
-const cale = join(AICI, 'rezultate_js.json');
+const cale = process.argv[2] ?? join(AICI, 'rezultate_js.json');
 writeFileSync(cale, JSON.stringify(out, null, 1) + '\n', 'utf-8');
 console.log(`scris: ${cale} (${out.length} cazuri)`);

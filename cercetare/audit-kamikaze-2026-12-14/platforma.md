@@ -84,6 +84,7 @@ Rezumat: CRITIC 0, MARE 2, MEDIU 6, MIC 15, COSMETIC 2.
   continutul altui fisier.
 - Ce ar trebui: `--disable` primul argument, URL-ul prin `--url`, refuz al
   bazei care nu incepe cu `https://`.
+- Acoperit de: 5c35bfc (`-q` primul argument, URL-ul prin `--url`, `--proto =https,file`) si f281137 (`url_baza` doar `https://`); `.curlrc` si `-K...` nu mai trec.
 
 ### K-PLATFORMA-5: O actualizare cazuta la al doilea fisier ramane pe jumatate si nu se mai reia
 - Gravitate: MEDIU
@@ -118,6 +119,7 @@ Rezumat: CRITIC 0, MARE 2, MEDIU 6, MIC 15, COSMETIC 2.
   `GMotion-UI.exe`.
 - Ce ar trebui: potrivire fara majuscule pe Windows, si mesaj propriu („exe-ul
   se numeste X; redenumeste-l gmotion-ui.exe").
+- Reparat: d601826 (potrivire fara majuscule pe Windows; un exe redenumit da GM-PLAT-017 cu numele publicate, nu GM-PLAT-013).
 
 ### K-PLATFORMA-7: Pe Linux repornirea dupa actualizare porneste exe-ul vechi; `.nou` comun intre doua instante
 - Gravitate: MIC
@@ -134,6 +136,7 @@ Rezumat: CRITIC 0, MARE 2, MEDIU 6, MIC 15, COSMETIC 2.
   readlink /proc/$!/exe` -> `.../gm-ui.vechi`. (b) urmarire de cod.
 - Ce ar trebui: calea exe-ului retinuta la pornire; `.nou` cu nume unic si
   lacat pe director cat dureaza actualizarea.
+- Reparat: e28288e (fereastra retine calea exe-ului la pornire, fara `.vechi`; lacat al sistemului pe `.gmotion-actualizare.lacat` in director cat dureaza `aplica`, iar `curata` nu atinge o actualizare in curs).
 
 ### K-PLATFORMA-8: Doua sesiuni puse deoparte in acelasi minut: a doua o sterge pe prima
 - Gravitate: MEDIU
@@ -180,6 +183,7 @@ Rezumat: CRITIC 0, MARE 2, MEDIU 6, MIC 15, COSMETIC 2.
   `'.' vs localhost egal: false`.
 - Ce ar trebui: `:1433` taiat doar cand nu exista `\instanta`; `.`/`(local)`
   -> `localhost`.
+- Reparat: d8f75a5 (`:1433` taiat doar fara `\instanta`, `.`/`(local)` = `localhost`; sesiunea de sub cheia veche se muta la serverul care a scris-o).
 
 ### K-PLATFORMA-11: Doua ferestre pornite in aceeasi secunda isi trunchiaza jurnalul
 - Gravitate: MEDIU
@@ -216,6 +220,7 @@ Rezumat: CRITIC 0, MARE 2, MEDIU 6, MIC 15, COSMETIC 2.
   stderr la fel (`^[[8mASCUNS`), tamponul `\\u{1b}[8m...`.
 - Ce ar trebui: aceeasi functie de curatare pe valorile campurilor in toate
   straturile; culorile doar de la formatter (cu `with_ansi`), nu din date.
+- Reparat: f89c048 (fisierul si stderr formateaza campurile prin aceeasi functie ca tamponul, cu invizibilele din `db::caracter_invizibil`; culorile doar de la formatter).
 
 ### K-PLATFORMA-13: Fisierul de jurnal e 0644 pe Unix
 - Gravitate: MIC
@@ -225,6 +230,7 @@ Rezumat: CRITIC 0, MARE 2, MEDIU 6, MIC 15, COSMETIC 2.
   utilizatori SQL, baze, inceputul interogarilor - e creat cu umask-ul (0644).
 - Reproducere: `k7_...`: `drepturi fisier: 644`.
 - Ce ar trebui: `OpenOptions` cu `mode(0o600)`, ca `scrie_atomic`.
+- Reparat: 6b20d2c (`deschide_nou` creeaza jurnalul cu `mode(0o600)`).
 
 ### K-PLATFORMA-14: `Instantaneu::scrie` are nume temporar fix si nu face sync (F-B7, partea din fixture.rs, nereparata)
 - Gravitate: MIC
@@ -241,6 +247,7 @@ Rezumat: CRITIC 0, MARE 2, MEDIU 6, MIC 15, COSMETIC 2.
   (`GM-DB-007 ... trailing characters at line 30022 column 8`).
 - Ce ar trebui: aceeasi regula ca `platforma::cai::scrie_atomic` (nume
   temporar unic pe proces si apel, `create_new`, `sync_all`).
+- Acoperit de: c9f3caa (K-CLI-03: `Instantaneu::scrie` scos, instantaneul se scrie prin `platforma::cai::scrie_atomic`).
 
 ### K-PLATFORMA-15: Instantaneu cu aceeasi baza de doua ori: ultima castiga tacut
 - Gravitate: MIC
@@ -254,6 +261,7 @@ Rezumat: CRITIC 0, MARE 2, MEDIU 6, MIC 15, COSMETIC 2.
   `obiecte in B: ["dbo.pAltul"]`, fara eroare.
 - Ce ar trebui: deserializare cu detectarea cheilor duplicate (visitor propriu
   sau `serde_json::Value` + verificare) -> GM-DB-007.
+- Reparat: 5a01ef1 (`baze`, `evenimente`, `stari_upgrade` printr-un vizitator care refuza cheia repetata, GM-DB-007).
 
 ### K-PLATFORMA-16: GM-DB-011 lasa trecute bidi, separatori de rand, zero-width, BOM, nume doar din spatii; limita e in caractere, nu in UTF-16
 - Gravitate: MIC
@@ -269,6 +277,7 @@ Rezumat: CRITIC 0, MARE 2, MEDIU 6, MIC 15, COSMETIC 2.
   -> Ok(())`; `x\u{85}y` -> GM-DB-011 (singurul refuzat).
 - Ce ar trebui: refuz si pe categoriile Cf/Zl/Zp (bidi, zero-width, BOM),
   numele doar din spatii, `encode_utf16().count() > 128`.
+- Reparat: 781fcae (refuz pe Unicode Cf, U+2028/U+2029, nume doar din spatii, peste 128 unitati UTF-16); bidi era deja refuzat de ef64048 (K-CLI-14).
 
 ### K-PLATFORMA-17: Serverul declarat in instantaneu nu e validat deloc
 - Gravitate: MIC
@@ -282,6 +291,7 @@ Rezumat: CRITIC 0, MARE 2, MEDIU 6, MIC 15, COSMETIC 2.
   incarca; `identitate = "instantaneu PROD\u{1b}[2J\0\n[ERROR] fals"`.
 - Ce ar trebui: `server` prin aceeasi regula ca numele de baza (fara
   control/format), altfel GM-DB-007.
+- Reparat: ea6555e (`server` prin aceeasi regula ca numele de baza, altfel GM-DB-007).
 
 ### K-PLATFORMA-18: Instantaneu fara limita de marime, ~3x memorie
 - Gravitate: MIC
@@ -294,6 +304,7 @@ Rezumat: CRITIC 0, MARE 2, MEDIU 6, MIC 15, COSMETIC 2.
   in 446 ms, `VmHWM: 296332 kB`.
 - Ce ar trebui: plafon declarat (ex. 512 MB) verificat pe `metadata().len()`
   cu GM-DB-007; `String::from_utf8(o)` pe vectorul primit, fara copie.
+- Plafonul acoperit de: b87ac07 (K-CLI-05, 512 MiB pe metadata). Reparat: 11106eb (decodarea fara copie a vectorului citit).
 
 ### K-PLATFORMA-19: „Verifica pe server" trimite codul dupa `SET NOEXEC ON` fara garda contra `SET NOEXEC OFF` (D-17, nereparat)
 - Gravitate: MEDIU
@@ -322,6 +333,7 @@ Rezumat: CRITIC 0, MARE 2, MEDIU 6, MIC 15, COSMETIC 2.
   acelasi director ca unul de la 14:52:00 (GM-MOD-010).
 - Reproducere: urmarire de cod.
 - Ce ar trebui: un singur `now()`, din care se calculeaza tot.
+- Reparat: 39852c2 (marcajul compact dintr-o singura citire a ceasului).
 
 ### K-PLATFORMA-21: Descoperirea poate fi blocata de un host de pe LAN
 - Gravitate: MIC
@@ -336,6 +348,7 @@ Rezumat: CRITIC 0, MARE 2, MEDIU 6, MIC 15, COSMETIC 2.
 - Reproducere: urmarire de cod.
 - Ce ar trebui: `HashSet` pe nume, plafon de instante (ex. 1000) si de
   datagrame.
+- Reparat: bc26be0 (deduplicare pe `HashSet`, plafon 1000 de instante si 4096 de datagrame).
 
 ### K-PLATFORMA-22: Timeout de 600 s si pe interogarile de 1 rand („Testeaza conexiunea", lista de baze)
 - Gravitate: MIC
@@ -347,6 +360,7 @@ Rezumat: CRITIC 0, MARE 2, MEDIU 6, MIC 15, COSMETIC 2.
 - Reproducere: urmarire de cod.
 - Ce ar trebui: timeout scurt (ex. `timeout_conectare`) pentru interogarile
   de verificare/listare.
+- Reparat: bf1b93e (lista de baze si verificarea au timeout-ul conectarii; neprobat pe un server care tace).
 
 ### K-PLATFORMA-23: Resturi nereparate din F-B7
 - Gravitate: MIC
@@ -358,6 +372,7 @@ Rezumat: CRITIC 0, MARE 2, MEDIU 6, MIC 15, COSMETIC 2.
   fara stergere la iesire (copiata si in `SursaSqlServer`, in `AuthMethod`).
 - Reproducere: citire de cod; F-B7 din audit-qa-2026-11-18.md le listeaza.
 - Ce ar trebui: fus orar local sau sufix `UTC` vizibil; `zeroize` pe parola.
+- Nereparat: decizia lui Mihai (ora locala sau sufix UTC; `acum()` e in sesiuni, antete si filtrele de data). `zeroize` ar cere o dependinta noua si n-ar sterge copia din `tiberius::AuthMethod`.
 
 ### K-PLATFORMA-24: Documentatia DPAPI promite mai mult decat face
 - Gravitate: COSMETIC
@@ -375,6 +390,7 @@ Rezumat: CRITIC 0, MARE 2, MEDIU 6, MIC 15, COSMETIC 2.
 - Reproducere: citire de cod.
 - Ce ar trebui: textul corectat; decizie in JURNAL.md daca sesiunile fara
   secrete trebuie criptate.
+- Reparat: 9809271 (textul spune DPAPI legat doar de utilizator, roaming, parola resetata, fisier clar de pe Linux; GM-PLAT-004 spune „contul Windows"). Criptarea sesiunilor fara secrete: decizia lui Mihai.
 
 ### K-PLATFORMA-25: Cod public mort
 - Gravitate: COSMETIC
@@ -386,6 +402,7 @@ Rezumat: CRITIC 0, MARE 2, MEDIU 6, MIC 15, COSMETIC 2.
 - Reproducere: `grep -rn 'port_deschis\|merita_reincercat' rust --include=*.rs`
   -> doar definitiile si testele lor.
 - Ce ar trebui: scoase, sau legate de ce promite CRATE.md.
+- Reparat: 2a006c8 (`retea::port_deschis`, `GazdaNerezolvata` si `merita_reincercat` scoase; GM-PLAT-016 retras).
 
 ---
 

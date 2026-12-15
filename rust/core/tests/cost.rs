@@ -9,6 +9,13 @@
 //! unde `select` si `from` apar de mii de ori, costul crestea cubic — 38 s pe
 //! un obiect de 16.000 de linii, 400 s pe 32.000.
 
+// I/O are voie aici (fixture-uri, ceas); `rust/core/clippy.toml` e pentru biblioteca.
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    clippy::disallowed_macros
+)]
+
 use gmotion_core::normalizare::tokeni_scor;
 use gmotion_core::seqmatch::SequenceMatcher;
 

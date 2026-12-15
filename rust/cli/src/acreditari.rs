@@ -22,6 +22,10 @@ use gmotion_db::Autentificare;
 /// de eroare.
 pub const VAR_PAROLA: &str = "GMOTION_PAROLA";
 
+/// Cel mai mare fisier de parola citit. O parola nu are 4 KiB; un fisier mai
+/// mare e o cale gresita.
+const LIMITA_PAROLA: u64 = 4 * 1024;
+
 /// `Debug` e scris de mana: dupa rezolvare tine parola (`rezolvata`).
 #[derive(Clone, clap::Args)]
 pub struct ArgumenteAuth {
@@ -82,13 +86,30 @@ impl ArgumenteAuth {
             return Ok(Autentificare::Integrata);
         };
 
+        // un utilizator gol (o variabila goala intr-un script) ajungea pana la
+        // conectare ca SQL Auth (K-CLI-13)
+        if utilizator.trim().is_empty() {
+            return Err(
+                "[GM-CLI-001] --utilizator e gol. Pentru autentificare integrata Windows \
+                 nu da --utilizator deloc"
+                    .into(),
+            );
+        }
+
         let parola = if let Some(cale) = &self.parola_fisier {
-            let text = std::fs::read_to_string(cale).map_err(|e| {
-                format!(
-                    "[GM-CLI-002] nu pot citi parola din {}: {e}",
-                    cale.display()
-                )
-            })?;
+            // fisier obisnuit si mic: un FIFO atarna, `/dev/zero` umple
+            // memoria (K-CLI-05)
+            // si UTF-16: PowerShell 5.1 scrie asa cu `>` (K-CLI-10); acelasi
+            // decodor ca la instantaneu si `--din-fisier`
+            let text = gmotion_db::citeste_octeti(cale, LIMITA_PAROLA)
+                .map_err(|e| e.to_string())
+                .and_then(|o| gmotion_db::text_din_octeti(&o))
+                .map_err(|e| {
+                    format!(
+                        "[GM-CLI-002] nu pot citi parola din {}: {e}",
+                        cale.display()
+                    )
+                })?;
             prima_linie(&text)
         } else if self.parola_stdin {
             // O singura linie: tastata in terminal, citirea pana la sfarsitul
@@ -115,6 +136,15 @@ impl ArgumenteAuth {
 
         if parola.is_empty() {
             return Err("[GM-CLI-002] parola citita e goala".into());
+        }
+        // NUL-uri (UTF-16 fara BOM) sau alte caractere de control: nu se
+        // tasteaza intr-o parola, deci fisierul e scris in alta codificare.
+        // Treceau si dadeau un „login refuzat" fara explicatie (K-CLI-10)
+        if parola.chars().any(char::is_control) {
+            return Err(
+                "[GM-CLI-002] parola citita are caractere de control (NUL, TAB...):                  fisierul e probabil UTF-16 fara BOM. Salveaza-l ca UTF-8"
+                    .into(),
+            );
         }
         Ok(Autentificare::Sql { utilizator, parola })
     }

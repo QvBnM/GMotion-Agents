@@ -1,6 +1,6 @@
 # gmotion-modul-diff-obiecte
 
-<!-- api-hash: bbc3e6f8eedc0f62 -->
+<!-- api-hash: ff2d1322466420b5 -->
 
 ## Rol
 
@@ -43,7 +43,7 @@ contractul.
 | `revizuire` | `Revizuire`, `Amprenta` | revizuit / omis / deployat pe amprenta, note pe nume, unire in trei cai |
 | `impact` | `dependente`, `folosit_de`, `Dependente`, `estimeaza`, `Impact`, `Nivel`, `Motiv` | cine foloseste ce, si impactul estimat (motive ca date, nu text) |
 | `export` | `scrie_csv`, `Stare` | lista in CSV pentru Excel |
-| `eroare` | `Eroare`, `Rezultat` | codurile `GM-MOD-*` |
+| `eroare` | `Eroare`, `Rezultat`, `Eroare::mesaj_in` | codurile `GM-MOD-*`; mesajul si in engleza, pentru fereastra |
 | `modul` | `ModulDiffObiecte` | declaratia catre `Registru` |
 | radacina | `NUME` | `"diff-obiecte"` |
 

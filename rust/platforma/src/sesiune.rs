@@ -153,7 +153,40 @@ pub fn slug_sesiune(server: &str, referinta: &str) -> String {
 /// `SRV:1433` (portul implicit) sunt unul singur. Altfel omiterile si
 /// textele finale facute sub o forma nu se vedeau sub alta, iar deploy-ul le
 /// ignora tacut (auditul 2026-11-23).
+///
+/// `:1433` se taie doar fara `\\instanta`: portul dat bate instanta
+/// (`db::port_tinta`), deci `SRV\\INST,1433` e instanta de pe 1433, iar
+/// `SRV\\INST` cea gasita prin SQL Browser - doua servere, nu unul. `.` si
+/// `(local)` sunt `localhost` (K-PLATFORMA-10).
 pub fn server_normalizat(server: &str) -> String {
+    let s = server.trim().to_lowercase().replace(',', ":");
+    let s = match s.split_once('\\') {
+        Some((gazda, instanta)) => format!("{}\\{instanta}", gazda_locala(gazda)),
+        None => {
+            let (gazda, port) = match s.split_once(':') {
+                Some((g, p)) => (g, Some(p)),
+                None => (s.as_str(), None),
+            };
+            match port.filter(|p| *p != "1433") {
+                Some(p) => format!("{}:{p}", gazda_locala(gazda)),
+                None => gazda_locala(gazda).to_string(),
+            }
+        }
+    };
+    s
+}
+
+/// `.` si `(local)` sunt calculatorul acesta, ca `localhost`.
+fn gazda_locala(g: &str) -> &str {
+    match g {
+        "." | "(local)" => "localhost",
+        g => g,
+    }
+}
+
+/// Normalizarea de dinainte de K-PLATFORMA-10 (`:1433` taiat si dupa o
+/// instanta, `.` neatins): o sesiune scrisa sub ea se muta pe cheia noua.
+fn server_normalizat_v1(server: &str) -> String {
     let s = server.trim().to_lowercase().replace(',', ":");
     s.strip_suffix(":1433").unwrap_or(&s).to_string()
 }
@@ -163,6 +196,12 @@ pub fn server_normalizat(server: &str) -> String {
 fn slug_sesiune_exact(server: &str, referinta: &str) -> String {
     let h = gmotion_core::calc_hash(&format!("{server}\0{referinta}"));
     format!("{}-{}", nume_lizibil(referinta), &h[..12])
+}
+
+/// Lacatul unei sesiuni (`Sesiuni::blocheaza`); se elibereaza la `drop`.
+#[derive(Debug)]
+pub struct LacatSesiune {
+    _fisier: std::fs::File,
 }
 
 /// Sesiunile unui modul. Un `Sesiuni` e legat de **un** modul: platforma da
@@ -252,6 +291,77 @@ impl Sesiuni {
         }
     }
 
+    /// Muta pe `cale` sesiunea scrisa sub normalizarea veche a serverului.
+    /// Cheia veche era comuna lui `SRV\\INST,1433` si `SRV\\INST`, deci
+    /// sesiunea se muta doar la serverul care a scris-o ultima data (campul
+    /// `server` din ea); celalalt incepe gol, nu cu munca altui server.
+    fn migreaza_v1(&self, server: &str, referinta: &str, cale: &std::path::Path) {
+        let h = gmotion_core::calc_hash(&format!("{}\0{referinta}", server_normalizat_v1(server)));
+        let veche = self
+            .director
+            .join(format!("{}-{}.dat", nume_lizibil(referinta), &h[..12]));
+        if veche == cale {
+            return;
+        }
+        let Ok(date) = std::fs::read(&veche) else {
+            return;
+        };
+        let a_lui = deprotejeaza(&date)
+            .and_then(|clar| serde_json::from_slice::<Sesiune>(&clar).ok())
+            .is_some_and(|s| {
+                s.referinta == referinta
+                    && server_normalizat(&s.server) == server_normalizat(server)
+            });
+        if a_lui && std::fs::rename(&veche, cale).is_ok() {
+            tracing::info!(
+                target: "gmotion::platforma",
+                de_la = %veche.display(), la = %cale.display(),
+                "sesiune mutata pe cheia noua a serverului"
+            );
+        }
+    }
+
+    /// Lacatul exclusiv al unei sesiuni, tinut de la citire pana dupa
+    /// salvare. Doua procese care citesc aceeasi sesiune, o schimba si o
+    /// scriu isi pierd una alteia munca: 20 de `revizuire --marcheaza` in
+    /// paralel lasau 9 bife (K-CLI-06). Lacatul e al sistemului
+    /// (`File::try_lock`), deci cade singur cand procesul moare; fisierul
+    /// `.lacat` ramane, gol, ca sa nu se intreaca nimeni la stergerea lui.
+    pub fn blocheaza(&self, server: &str, referinta: &str) -> Rezultat<LacatSesiune> {
+        let cale = self
+            .director
+            .join(format!("{}.lacat", slug_sesiune(server, referinta)));
+        let eroare = |detaliu: String| Eroare::ScriereSesiune {
+            cale: cale.display().to_string(),
+            detaliu,
+        };
+        std::fs::create_dir_all(&self.director).map_err(|e| eroare(e.to_string()))?;
+        let f = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&cale)
+            .map_err(|e| eroare(e.to_string()))?;
+        // cine tine lacatul il tine cat citeste si scrie o sesiune: o
+        // fractiune de secunda. Un minut fara el e un proces agatat.
+        let limita = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        loop {
+            match f.try_lock() {
+                Ok(()) => return Ok(LacatSesiune { _fisier: f }),
+                Err(std::fs::TryLockError::WouldBlock) if std::time::Instant::now() < limita => {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                Err(std::fs::TryLockError::WouldBlock) => {
+                    return Err(eroare(
+                        "sesiunea e tinuta de alt proces GMotion de peste un minut".into(),
+                    ))
+                }
+                Err(std::fs::TryLockError::Error(e)) => return Err(eroare(e.to_string())),
+            }
+        }
+    }
+
     pub fn salveaza(&self, sesiune: &Sesiune) -> Rezultat<PathBuf> {
         let cale = self.cale(&sesiune.server, &sesiune.referinta);
         // un fisier existent care nu se poate citi (alta versiune, alt
@@ -313,6 +423,9 @@ impl Sesiuni {
                 let _ = std::fs::rename(&exacta, &cale);
             }
         }
+        if !cale.exists() {
+            self.migreaza_v1(server, referinta, &cale);
+        }
         if !cale.exists() && self.migreaza(referinta) {
             cale = self.cale(server, referinta);
         }
@@ -352,6 +465,15 @@ impl Sesiuni {
             });
         }
         if server_normalizat(&s.server) != server_normalizat(server) {
+            // cheia veche era comuna lui `SRV\\INST,1433` si `SRV\\INST`: fisierul
+            // e al celuilalt server si se muta pe cheia lui; aici nu e nimic
+            let a_lui = self.cale(&s.server, referinta);
+            if server_normalizat_v1(&s.server) == server_normalizat_v1(server)
+                && !a_lui.exists()
+                && std::fs::rename(&cale, &a_lui).is_ok()
+            {
+                return Ok(None);
+            }
             return Err(Eroare::CitireSesiune {
                 cale: cale.display().to_string(),
                 detaliu: format!(
@@ -465,6 +587,57 @@ impl Sesiuni {
 #[cfg(test)]
 mod teste {
     use super::*;
+
+    /// K-CLI-06: al doilea lacat pe aceeasi sesiune asteapta pana cade
+    /// primul; pe alta sesiune nu asteapta.
+    #[test]
+    fn lacatul_sesiunii_e_exclusiv() {
+        let d = std::env::temp_dir().join(format!("gmotion-lacat-{}", std::process::id()));
+        std::fs::remove_dir_all(&d).ok();
+        let s = Sesiuni::in_director("diff-obiecte", d.clone()).unwrap();
+        let primul = s.blocheaza("SRV", "Ref").unwrap();
+        let _altul = s.blocheaza("SRV", "Alta").unwrap();
+        let luat = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (s2, luat2) = (s.clone(), luat.clone());
+        let fir = std::thread::spawn(move || {
+            let _l = s2.blocheaza("SRV", "Ref").unwrap();
+            luat2.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(!luat.load(std::sync::atomic::Ordering::SeqCst));
+        drop(primul);
+        fir.join().unwrap();
+        assert!(luat.load(std::sync::atomic::Ordering::SeqCst));
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// K-PLATFORMA-10: o sesiune scrisa sub cheia veche (comuna pentru
+    /// `SRV\\INST,1433` si `SRV\\INST`) se muta doar la serverul care a scris-o.
+    #[test]
+    fn sesiunea_de_sub_cheia_veche_merge_la_serverul_ei() {
+        let d = std::env::temp_dir().join(format!("gmotion-cheie-v1-{}", std::process::id()));
+        std::fs::remove_dir_all(&d).ok();
+        let s = Sesiuni::in_director("diff-obiecte", d.clone()).unwrap();
+        let server = "SRV\\INST:1433";
+        let noua = s
+            .salveaza(&Sesiune::noua(server, "SQL", "Ref", ""))
+            .unwrap();
+        let h = gmotion_core::calc_hash(&format!("{}\0Ref", server_normalizat_v1(server)));
+        let veche = d.join(format!("{}-{}.dat", nume_lizibil("Ref"), &h[..12]));
+        assert_ne!(veche, noua);
+        std::fs::rename(&noua, &veche).unwrap();
+        assert!(
+            s.incarca("SRV\\INST", "Ref").unwrap().is_none(),
+            "alt server"
+        );
+        assert!(noua.exists(), "s-a mutat la serverul care a scris-o");
+        assert!(s.incarca("SRV\\INST,1433", "Ref").unwrap().is_some());
+        // si invers: intai serverul ei
+        std::fs::rename(&noua, &veche).unwrap();
+        assert!(s.incarca("SRV\\INST,1433", "Ref").unwrap().is_some());
+        assert!(!veche.exists() && noua.exists());
+        std::fs::remove_dir_all(&d).ok();
+    }
 
     #[test]
     fn sesiunile_dintr_un_director_dat_se_salveaza_acolo() {

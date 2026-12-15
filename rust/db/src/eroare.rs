@@ -107,11 +107,6 @@ impl Eroare {
             Eroare::StareUpgradeLipsa { .. } => "GM-DB-017",
         }
     }
-
-    /// Mai are rost sa reincerci? Un timeout de retea, da; o parola gresita, nu.
-    pub fn merita_reincercat(&self) -> bool {
-        matches!(self, Eroare::Conectare { .. } | Eroare::Descoperire { .. })
-    }
 }
 
 /// Numele de **server**: ajunge in campurile de configurare si in rezolvarea
@@ -139,11 +134,64 @@ pub fn valideaza_nume(n: &str) -> Rezultat<()> {
 /// `Contabilitate 2024` era refuzat si oprea o comparatie pe tot serverul.
 /// Refuzate raman doar caracterele de control (nu exista in nume reale si ar
 /// strica jurnalele si scripturile) si numele peste limita SQL Server.
+///
+/// Refuzate si caracterele bidi (`U+202E`...): intorc vizual numele in
+/// terminal si in fereastra, deci o baza poate parea alta (K-CLI-14). La fel
+/// orice caracter invizibil (Unicode Cf: latime zero, BOM), separatorii de
+/// rand `U+2028`/`U+2029` si numele doar din spatii: ajungeau in jurnal, in
+/// antetul scripturilor si in lista de baze aratand altceva (K-PLATFORMA-16).
+/// Limita de 128 e in unitati UTF-16, cum numara SQL Server `sysname`.
 pub fn valideaza_baza(n: &str) -> Rezultat<()> {
-    if n.is_empty() || n.chars().count() > 128 || n.chars().any(char::is_control) {
+    if n.trim().is_empty() || n.encode_utf16().count() > 128 || n.chars().any(caracter_ascuns) {
         return Err(Eroare::BazaInvalida(n.to_string()));
     }
     Ok(())
+}
+
+/// Un caracter care face un nume sa arate altceva decat contine: control
+/// (rand nou, ESC), invizibil (Unicode Cf) sau separator de rand
+/// (`U+2028`/`U+2029`). Aceeasi regula pentru baze si serverul declarat.
+pub(crate) fn caracter_ascuns(c: char) -> bool {
+    c.is_control() || caracter_invizibil(c) || matches!(c, '\u{2028}' | '\u{2029}')
+}
+
+/// Caracterele de directie (bidi): schimba ordinea in care se afiseaza
+/// textul din jur. Intr-un nume, `p<U+202E>gnp.exe` se vede `pexe.png`.
+pub fn caracter_bidi(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+/// Caracterele care nu se vad (format, categoria Unicode Cf): bidi, latime
+/// zero (`U+200B`), BOM in mijlocul textului, cratima discretionara, etichete.
+/// Intr-un nume afisat, `zw<U+200B>sp` arata ca `zwsp` si decaleaza
+/// coloanele (K-CLI-14). Lista e cea din Unicode 15 pentru Cf.
+pub fn caracter_invizibil(c: char) -> bool {
+    caracter_bidi(c)
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{0600}'..='\u{0605}'
+                | '\u{06DD}'
+                | '\u{070F}'
+                | '\u{0890}'..='\u{0891}'
+                | '\u{08E2}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200D}'
+                | '\u{2060}'..='\u{2064}'
+                | '\u{206A}'..='\u{206F}'
+                | '\u{FEFF}'
+                | '\u{FFF9}'..='\u{FFFB}'
+                | '\u{110BD}'
+                | '\u{110CD}'
+                | '\u{13430}'..='\u{1343F}'
+                | '\u{1BCA0}'..='\u{1BCA3}'
+                | '\u{1D173}'..='\u{1D17A}'
+                | '\u{E0001}'
+                | '\u{E0020}'..='\u{E007F}'
+        )
 }
 
 /// Pentru jurnal: niciodata parola, nici lungimea ei, niciodata textul de
@@ -274,6 +322,47 @@ mod teste {
                 "mesajul lui {} nu contine codul",
                 e.cod()
             );
+        }
+    }
+
+    #[test]
+    fn bidi_se_refuza_in_numele_de_baza_si_invizibilele_se_recunosc() {
+        assert!(valideaza_baza("Ref\u{202E}").is_err());
+        assert!(valideaza_baza("Contabilitate 2024").is_ok());
+        assert!(caracter_invizibil('\u{200B}') && caracter_invizibil('\u{FEFF}'));
+        assert!(caracter_bidi('\u{2067}') && !caracter_bidi('a'));
+        assert!(
+            !caracter_invizibil('\u{0219}'),
+            "diacriticele nu sunt invizibile"
+        );
+    }
+
+    /// K-PLATFORMA-16: trec doar numele care se vad cum sunt. Separatorii de
+    /// rand (`U+2028`), latimea zero, BOM-ul si numele doar din spatii se
+    /// refuza; limita de 128 e in unitati UTF-16, ca la SQL Server.
+    #[test]
+    fn numele_de_baza_care_nu_se_vad_cum_sunt_se_refuza() {
+        let emoji = "\u{1F600}".repeat(65);
+        for n in [
+            "a\u{2028}b",
+            "a\u{2029}b",
+            "a\u{200b}b",
+            "\u{feff}Prod",
+            "Ba\u{200B}za",
+            " ",
+            "   ",
+            "\u{3000}",
+            emoji.as_str(),
+        ] {
+            assert_eq!(
+                valideaza_baza(n).map_err(|e| e.cod()),
+                Err("GM-DB-011"),
+                "{n:?}"
+            );
+        }
+        let la_limita = "\u{1F600}".repeat(64);
+        for n in ["Prod ", " Prod", la_limita.as_str(), &"x".repeat(128)] {
+            assert!(valideaza_baza(n).is_ok(), "{n:?}");
         }
     }
 }

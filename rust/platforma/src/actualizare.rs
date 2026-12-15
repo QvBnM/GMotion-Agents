@@ -84,6 +84,15 @@ pub struct FisierPublicat {
     pub marime: u64,
     /// SHA-256, hex cu litere mici.
     pub sha256: String,
+    /// Numele asset-ului de descarcat, daca difera de cheie
+    /// (`gmotion-ui-612.exe`). Un nume cu numarul versiunii nu se inlocuieste
+    /// niciodata, deci un manifest arata mereu spre fisiere care exista si se
+    /// potrivesc; cu numele fix, cine actualiza in secundele publicarii lua
+    /// exe nou cu manifest vechi si „amprenta nu se potriveste" (audit
+    /// Kamikaze, K-LIVRARE-21). Lipseste in manifestele mai vechi: atunci
+    /// se descarca dupa cheie.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub descarca: Option<String>,
 }
 
 impl Manifest {
@@ -110,6 +119,11 @@ impl Manifest {
         for (nume, f) in &m.fisiere {
             if !nume_valid(nume) {
                 return Err(eroare_manifest(format!("nume de fisier invalid: {nume:?}")));
+            }
+            if let Some(d) = f.descarca.as_deref().filter(|d| !nume_valid(d)) {
+                return Err(eroare_manifest(format!(
+                    "nume de descarcare invalid pentru {nume}: {d:?}"
+                )));
             }
             if f.sha256.len() != 64
                 || !f
@@ -423,11 +437,8 @@ pub fn aplica_cu_pasi(
     exe: &str,
     pe_pas: &dyn Fn(PasActualizare<'_>),
 ) -> Rezultat<Inlocuite> {
-    if !m.fisiere.contains_key(exe) {
-        return Err(eroare_manifest(format!(
-            "versiunea publicata nu contine {exe}"
-        )));
-    }
+    let exe = cheie_exe(m, exe, cfg!(windows))?;
+    let _lacat = lacat_director(director)?;
     let de_luat: Vec<&String> = m
         .fisiere
         .keys()
@@ -447,10 +458,11 @@ pub fn aplica_cu_pasi(
             let tinta = director.join(nume);
             let nou = cu_sufix(&tinta, SUFIX_NOU);
             noi.push((nou.clone(), tinta));
-            let url = format!("{baza}/{nume}");
+            let publicat = &m.fisiere[nume.as_str()];
+            let url = format!("{baza}/{}", publicat.descarca.as_deref().unwrap_or(nume));
             tracing::info!(target: TINTA, %url, "descarc");
             d.fisier(&url, &nou)?;
-            verifica_fisier(&nou, nume, &m.fisiere[nume.as_str()])?;
+            verifica_fisier(&nou, nume, publicat)?;
         }
         Ok(())
     })();
@@ -512,10 +524,74 @@ pub fn aplica_cu_pasi(
     Ok(Inlocuite { fisiere })
 }
 
+/// Fisierul de lacat din directorul aplicatiei, tinut cat dureaza o
+/// actualizare (si o curatare).
+const LACAT: &str = ".gmotion-actualizare.lacat";
+
+/// Lacatul exclusiv al directorului aplicatiei. Doua instante care
+/// actualizau deodata scriau in acelasi `<exe>.nou`: pe Linux una putea
+/// redenumi in loc un fisier pe care cealalta inca il scria (K-PLATFORMA-7).
+/// A doua se opreste cu `GM-PLAT-015`, fara sa astepte si fara sa atinga
+/// nimic. Lacatul e al sistemului: cade singur cand procesul moare.
+fn lacat_director(director: &Path) -> Rezultat<std::fs::File> {
+    let cale = director.join(LACAT);
+    let gresit = |detaliu: String| Eroare::ActualizareInlocuire {
+        cale: cale.display().to_string(),
+        detaliu,
+    };
+    let f = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&cale)
+        .map_err(|e| gresit(e.to_string()))?;
+    match f.try_lock() {
+        Ok(()) => Ok(f),
+        Err(std::fs::TryLockError::WouldBlock) => Err(gresit(
+            "alt GMotion actualizeaza acum acest director; incearca dupa ce termina".into(),
+        )),
+        Err(std::fs::TryLockError::Error(e)) => Err(gresit(e.to_string())),
+    }
+}
+
+/// Numele exe-ului care ruleaza, asa cum e cheia lui in manifest.
+///
+/// Pe Windows (`fara_majuscule`) `GMotion-UI.exe` e acelasi fisier cu
+/// `gmotion-ui.exe`, deci se potriveste fara majuscule. Un exe redenumit
+/// (`gmotion-ui (1).exe`, al doilea download din browser) nu se ghiceste:
+/// `GM-PLAT-017` spune ca numele e de vina, nu release-ul (K-PLATFORMA-6).
+/// Un nume publicat de obicei care lipseste din manifest ramane `GM-PLAT-013`.
+fn cheie_exe<'a>(m: &'a Manifest, exe: &str, fara_majuscule: bool) -> Rezultat<&'a str> {
+    let potrivit = m
+        .fisiere
+        .keys()
+        .find(|n| n.as_str() == exe || (fara_majuscule && n.eq_ignore_ascii_case(exe)));
+    if let Some(n) = potrivit {
+        return Ok(n.as_str());
+    }
+    let obisnuit = ["gmotion-ui.exe", "gmotion.exe", "gmotion-ui", "gmotion"]
+        .iter()
+        .any(|n| *n == exe || (fara_majuscule && n.eq_ignore_ascii_case(exe)));
+    if obisnuit {
+        return Err(eroare_manifest(format!(
+            "versiunea publicata nu contine {exe}"
+        )));
+    }
+    Err(Eroare::ActualizareNumeExe {
+        nume: exe.to_string(),
+        publicate: m.fisiere.keys().cloned().collect::<Vec<_>>().join(", "),
+    })
+}
+
 /// Sterge ce a ramas de la o actualizare trecuta (`*.vechi`, `*.nou`) pentru
 /// fisierele din `nume`. Erorile se ignora: un `.vechi` care inca ruleaza se
 /// sterge data viitoare. Intoarce cate s-au sters.
 pub fn curata(director: &Path, nume: &[&str]) -> usize {
+    // alta instanta actualizeaza acum: `.nou`-ul ei nu e un rest
+    let Ok(_lacat) = lacat_director(director) else {
+        return 0;
+    };
     let mut sterse = 0;
     for n in nume {
         for sufix in [SUFIX_VECHI, SUFIX_NOU] {
@@ -660,4 +736,57 @@ fn data_valida(d: &str) -> bool {
 
 fn eroare_manifest(detaliu: String) -> Eroare {
     Eroare::ActualizareManifest { detaliu }
+}
+
+#[cfg(test)]
+mod teste {
+    use super::*;
+
+    fn manifest(nume: &[&str]) -> Manifest {
+        Manifest {
+            format: 1,
+            commit: "b".repeat(40),
+            branch: "main".into(),
+            data: "2026-12-15T10:00:00Z".into(),
+            numar: None,
+            mesaj: String::new(),
+            fisiere: nume
+                .iter()
+                .map(|n| {
+                    (
+                        n.to_string(),
+                        FisierPublicat {
+                            marime: 1,
+                            sha256: "0".repeat(64),
+                            descarca: None,
+                        },
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    /// K-PLATFORMA-6: pe Windows `GMotion-UI.exe` e acelasi fisier cu
+    /// `gmotion-ui.exe`; un nume redenumit spune ca numele e de vina.
+    #[test]
+    fn numele_exe_se_potriveste_fara_majuscule_pe_windows() {
+        let m = manifest(&["gmotion-ui.exe", "gmotion.exe"]);
+        assert_eq!(
+            cheie_exe(&m, "GMotion-UI.exe", true).ok(),
+            Some("gmotion-ui.exe")
+        );
+        assert_eq!(
+            cheie_exe(&m, "gmotion.exe", false).ok(),
+            Some("gmotion.exe")
+        );
+        let e = cheie_exe(&m, "GMotion-UI.exe", false).unwrap_err();
+        assert_eq!(e.cod(), "GM-PLAT-017");
+        let e = cheie_exe(&m, "gmotion-ui (1).exe", true).unwrap_err();
+        assert_eq!(e.cod(), "GM-PLAT-017");
+        assert!(e.to_string().contains("gmotion-ui (1).exe"), "{e}");
+        assert!(e.to_string().contains("gmotion-ui.exe, gmotion.exe"), "{e}");
+        // un nume publicat de obicei, lipsa din manifest: vina e a release-ului
+        let e = cheie_exe(&manifest(&["gmotion.exe"]), "gmotion-ui.exe", true).unwrap_err();
+        assert_eq!(e.cod(), "GM-PLAT-013");
+    }
 }

@@ -118,7 +118,7 @@ impl fmt::Display for Schimbare {
             Parte::Tinta => write!(f, "{}: {} {fel} de la comparare", self.baza, self.obiect),
             Parte::Referinta => write!(
                 f,
-                "{} {fel} in Before de la comparare (deploy pe {})",
+                "{} {fel} in martor (Before) de la comparare (deploy pe {})",
                 self.obiect, self.baza
             ),
             Parte::TextFinal => write!(
@@ -395,9 +395,10 @@ impl Plan {
         texte_finale: &BTreeMap<(String, String), String>,
     ) -> Rezultat<BTreeMap<String, Vec<DeDeployat>>> {
         let mut pe_baza: BTreeMap<String, Vec<DeDeployat>> = BTreeMap::new();
+        let cauta = cautari(altele);
         for p in &self.pasi {
             let o = referinta.get(&p.obiect).ok_or_else(|| Eroare::BazaAtinsa {
-                schimbari: format!("{} a disparut din Before", p.obiect),
+                schimbari: format!("{} a disparut din martor (Before)", p.obiect),
             })?;
             if let Some(t) = &p.tip_tinta {
                 return Err(Eroare::TipSchimbat {
@@ -417,12 +418,13 @@ impl Plan {
                     obiect: p.obiect.clone(),
                 });
             }
-            // „pastreaza tinta" la tot: nimic de scris pe obiectul asta
+            // „pastreaza tinta" la tot: nimic de scris pe obiectul asta. Tinta
+            // se cauta ca in `revenire` si `verifica`, si fara majuscule: cu
+            // `dbo.getx` in tinta si `dbo.GetX` in martor obiectul se rescria
+            // (K-DEPLOY-14)
             if let Some(t) = texte_finale.get(&(p.baza.clone(), p.obiect.clone())) {
-                let la_fel_cu_tinta = altele
-                    .iter()
-                    .find(|(b, _)| *b == p.baza)
-                    .and_then(|(_, baza)| baza.get(&p.obiect))
+                let la_fel_cu_tinta = in_baza(&cauta, &p.baza)
+                    .and_then(|b| b.gaseste(&p.obiect))
                     .is_some_and(|o| t.as_str() == gmotion_core::pregateste_afisare(&o.definitie));
                 if la_fel_cu_tinta {
                     continue;
@@ -568,6 +570,58 @@ mod teste_a4 {
             .de_deployat_cu_tinte(&referinta, &altele, &alt)
             .expect("plan valid");
         assert_eq!(pe_baza.get("C1").map(Vec::len), Some(1));
+    }
+
+    /// K-DEPLOY-14: tinta are obiectul cu alte majuscule (`dbo.getx` fata
+    /// de `dbo.GetX` din martor). „Pastreaza tinta" se recunoaste tot prin
+    /// cautarea fara majuscule, ca in `revenire` si `verifica`; cu cautarea
+    /// exacta obiectul era rescris, iar garda il oprea la planul urmator.
+    #[test]
+    fn pastreaza_tinta_se_recunoaste_si_cu_alte_majuscule() {
+        let ob = |nume: &str, def: &str| gmotion_db::Obiect {
+            schema: "dbo".into(),
+            nume: nume.into(),
+            tip: "P".into(),
+            definitie: def.into(),
+            setari: None,
+            modificat: None,
+            creat: None,
+            semnat: false,
+        };
+        let referinta =
+            crate::comparare::pregateste(&[ob("GetX", "CREATE PROC dbo.GetX AS SELECT 1")]);
+        let tinta = crate::comparare::pregateste(&[ob(
+            "getx",
+            "CREATE PROC dbo.getx AS\r\nSELECT 2   \r\n",
+        )]);
+        let altele = vec![("C1".to_string(), tinta.clone())];
+        let plan = Plan {
+            referinta: "Ref".into(),
+            facut_la: "2026-12-15 10:00".into(),
+            pasi: vec![Pas {
+                baza: "C1".into(),
+                obiect: "dbo.GetX".into(),
+                tip: "P".into(),
+                referinta: amprenta_exacta(referinta.get("dbo.GetX").expect("in martor")),
+                tinta: Some(amprenta_exacta(tinta.get("dbo.getx").expect("in tinta"))),
+                tip_tinta: None,
+                text_final: None,
+            }],
+            sarite: 0,
+        };
+        let def_tinta = &tinta.get("dbo.getx").expect("in tinta").definitie;
+        let mut texte = BTreeMap::new();
+        texte.insert(
+            ("C1".to_string(), "dbo.GetX".to_string()),
+            gmotion_core::pregateste_afisare(def_tinta),
+        );
+        let pe_baza = plan
+            .de_deployat_cu_tinte(&referinta, &altele, &texte)
+            .expect("plan valid");
+        assert!(
+            pe_baza.get("C1").is_none_or(Vec::is_empty),
+            "nimic de scris: {pe_baza:?}"
+        );
     }
 }
 

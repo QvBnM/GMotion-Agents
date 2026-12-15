@@ -12,6 +12,13 @@
 //! `JURNAL.md` — poarta n-are niciun pas de plasare, iar testul doar citeste
 //! fixture-ul.
 
+// I/O are voie aici (fixture-uri, ceas); `rust/core/clippy.toml` e pentru biblioteca.
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    clippy::disallowed_macros
+)]
+
 use std::path::PathBuf;
 
 use gmotion_core::plasare::{sugereaza, Tinta};

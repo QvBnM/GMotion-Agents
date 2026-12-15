@@ -21,10 +21,14 @@ fi
 # testelor se poate intercala pe acelasi rand, iar `grep -c` fara potriviri
 # iese cu 1, deci `|| echo '?'` scria si `0` si `?` (D-21, auditul
 # 2026-11-23). Aceeasi metoda ca in `unelte/verifica.sh`.
-teste="$(cd rust && cargo test --all 2>/dev/null \
+# `awk` tipareste mereu un numar, deci o compilare cazuta dadea „0 teste";
+# conteaza codul de iesire al lui `cargo test` (pipefail), nu iesirea goala
+# (audit Kamikaze, K-LIVRARE-17).
+if ! teste="$(cd rust && cargo test --all 2>/dev/null \
   | sed -nE 's/^test result: ok\. ([0-9]+) passed.*/\1/p' \
-  | awk '{s+=$1} END {print s+0}')"
-[ -z "$teste" ] && teste='?'
+  | awk '{s+=$1} END {print s+0}')"; then
+  teste='?'
+fi
 
 printf '\nAntetul pentru STARE.md:\n\n'
 printf '**Actualizat:** %s · commit `%s` · branch `%s`\n' "$azi" "$head_scurt" "$branch"

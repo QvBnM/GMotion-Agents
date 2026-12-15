@@ -1144,7 +1144,7 @@ impl Stare {
             sursa,
             Lucru::porneste("testez conexiunea", move || {
                 let p = if sursa { &c.sursa } else { &c.baza };
-                Ok(match pornire::testeaza(&c, p) {
+                Ok(match pornire::testeaza_in_ambele(&c, p) {
                     Ok(t) => StareConexiune::Conectat(t),
                     Err(e) => StareConexiune::Eroare(e),
                 })

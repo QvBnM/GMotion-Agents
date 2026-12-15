@@ -1,6 +1,6 @@
 # gmotion-app
 
-<!-- api-hash: ec60b718ce792a6c -->
+<!-- api-hash: a37dc7f705f3323b -->
 
 ## Rol
 
@@ -36,7 +36,7 @@ contractul.
 | `Aplicatie::{panou_detalii, impact_obiect, dependente_obiect, nota_obiect}`, `PanouDetalii` | panoul de detalii din lista |
 | `Aplicatie::{taburi, arbore, cu_taburi, mesaj_tab}`, `MesajTab`, `StareColoana`, `taburi_in_sesiune`, `taburi_din_sesiune` | taburile, arborele si coloana din editor |
 | `Aplicatie::{lucrari_detalii, pune_detalii, pune_detalii_multe}`, `LucruDetalii` | detaliile calculate pe alt fir, dupa cheie |
-| `Aplicatie::{cu_vederea, cu_vederea_implicita, cu_ecranul, cu_restrangerea, preia_starea, deschide_cheia, revizuire_de_salvat}` | recomparare, unirea cu sesiunea, deschiderea unui obiect |
+| `Aplicatie::{cu_vederea, cu_vederea_implicita, cu_ecranul, cu_restrangerea, preia_starea, deschide_cheia, pozitia_cheii, revizuire_de_salvat}` | recomparare, unirea cu sesiunea, deschiderea unui obiect; randul de acum al obiectului clicat |
 | `Aplicatie::{plan, decizii_cazute, marcheaza_deployate, id_comparare, amprenta_texte_finale, refuzat_in_plan, randuri_vizibile, exporta_csv, tinte}` | planul de deploy si exportul |
 | `Aplicatie::{fara_deploy, deploy_oprit}` | After e un script (Kit SQL): deploy-ul nu se deschide |
 
@@ -48,8 +48,9 @@ contractul.
 | `stare::{EcranAplicatie, BARA_LATA, CONTINUT_MINIM, AUTH_*}`, `Stare::ecran_tinta` | **singurul loc unde se decide ce ecran se arata**, si cand se strange bara |
 | `stare::{SalvareAmanata, AMANARE_SALVARE, CheieVerificare, rezumat_verificare, AmprentaScript, ObiectKit, comenzi_pe_scurt}` | salvarea grupata, „Verifica pe server", Kit SQL |
 | `deploy::{StareDeploy, Cheie, Deschis, asigura_planul, ecran, Garda, PasAfisat, EroareScriere, ...}` | ecranul de deploy: garda pe obiecte recitite, scrierea cu revenirea |
-| `pornire::{deschide, testeaza, citeste_bazele, compara, compara_cu, citeste, reciteste, Comparata, ...}` | sursa din formular, compararea si citirea pe fir, anulabile |
+| `pornire::{deschide, testeaza, testeaza_in_ambele, citeste_bazele, compara, compara_cu, citeste, reciteste, Comparata, ...}` | sursa din formular, compararea si citirea pe fir, anulabile |
 | `pornire::{citeste_sql, obiecte_din_instantaneu, fisier_tras, instantanee_gasite}` | sursele panoului offline |
+| `pornire::sursa_afisata` | sursa din bara listei in limba ferestrei; identitatea ramane cheia sesiunii |
 | `offline::{Offline, Spatiu, Sosite, pregateste_spatiul, MAX_SESIUNI, MAX_OCTETI, ...}` | compararea offline: perechile si spatiul lor, pe un singur fir |
 | `fir::{Rulare, Lucru}` | lucrurile lungi pe alt fir, cu nume, durata si progres |
 
@@ -60,7 +61,7 @@ contractul.
 | `meniu::{Meniu, Zona, Grup, Bara, Pornire, ID_*, zone_ui, ...}` | zonele aplicatiei (din modulele inregistrate) si starea barii laterale |
 | `marca_bara::MarcaBara` | logo-ul din capul barii; se misca doar la hover |
 | `monitor::*` | unde porneste fereastra; partea Win32; bara de titlu si marginile; eroarea de pornire |
-| `actualizare::*` | verificarea si aplicarea versiunii noi |
+| `actualizare::*` | verificarea si aplicarea versiunii noi; `retine_calea` (la pornire: dupa inlocuire, pe Linux `current_exe` arata `.vechi`) |
 | `cadre::*`, `diagnostic::*` | cadrele, randarea aleasa explicit, sughiturile in jurnal |
 | `memorie::Memorie` | ce s-a aratat ultima data; clona imparte celula |
 
