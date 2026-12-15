@@ -102,7 +102,7 @@ se testeaza fara SQL Server.
 10. **Certificatul serverului:** `Tinta::certificat` — `Nevalidat` (implicit,
    ca in v3.4, cu avertisment in jurnal), `Sistem`, `Autoritate(cale)`.
 11. **Un instantaneu e intrare nesigura:** la citire se refuza nume de baze
-   invalide si obiecte duplicate; scrierea e atomica (temporar + redenumire).
+   invalide sau repetate si obiecte duplicate; scris prin `scrie_atomic`.
 
 ## Erori tipice
 
