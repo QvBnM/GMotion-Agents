@@ -3394,3 +3394,41 @@ fn sursele_cli_nu_folosesc_println() {
         }
     }
 }
+
+/// K-CLI-10 (auditul Kamikaze): fisierul de parola scris de PowerShell 5.1
+/// cu `>` (UTF-16LE cu BOM) era refuzat cu „not valid UTF-8", iar UTF-16
+/// fara BOM trecea ca parola cu NUL-uri si dadea „login refuzat".
+#[test]
+fn parola_din_fisier_utf16_se_citeste_si_nul_urile_se_refuza() {
+    let d = dir("k-cli-10");
+    let baze = |f: &Path| {
+        ruleaza_cu_timeout(
+            &[
+                "baze",
+                "--server",
+                "127.0.0.1",
+                "--port",
+                "1",
+                "--utilizator",
+                "sa",
+                "--parola-fisier",
+                f.to_str().unwrap(),
+            ],
+            Some(&d),
+            60,
+        )
+        .expect("nu atarna")
+    };
+    let mut bom = vec![0xFF, 0xFE];
+    bom.extend("Sec\r\n".encode_utf16().flat_map(u16::to_le_bytes));
+    let f = d.join("pw16bom.txt");
+    std::fs::write(&f, &bom).unwrap();
+    let o = baze(&f);
+    // parola s-a citit: comanda ajunge la conectare (portul 1 nu raspunde)
+    assert!(!err(&o).contains("GM-CLI-002"), "{}", err(&o));
+    let f = d.join("pw16.txt");
+    std::fs::write(&f, b"S\0e\0c\0\n\0").unwrap();
+    let o = baze(&f);
+    assert!(err(&o).contains("GM-CLI-002"), "{}", err(&o));
+    std::fs::remove_dir_all(&d).ok();
+}

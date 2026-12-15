@@ -89,11 +89,11 @@ impl ArgumenteAuth {
         let parola = if let Some(cale) = &self.parola_fisier {
             // fisier obisnuit si mic: un FIFO atarna, `/dev/zero` umple
             // memoria (K-CLI-05)
+            // si UTF-16: PowerShell 5.1 scrie asa cu `>` (K-CLI-10); acelasi
+            // decodor ca la instantaneu si `--din-fisier`
             let text = gmotion_db::citeste_octeti(cale, LIMITA_PAROLA)
-                .and_then(|o| {
-                    String::from_utf8(o)
-                        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
-                })
+                .map_err(|e| e.to_string())
+                .and_then(|o| gmotion_db::text_din_octeti(&o))
                 .map_err(|e| {
                     format!(
                         "[GM-CLI-002] nu pot citi parola din {}: {e}",
@@ -126,6 +126,15 @@ impl ArgumenteAuth {
 
         if parola.is_empty() {
             return Err("[GM-CLI-002] parola citita e goala".into());
+        }
+        // NUL-uri (UTF-16 fara BOM) sau alte caractere de control: nu se
+        // tasteaza intr-o parola, deci fisierul e scris in alta codificare.
+        // Treceau si dadeau un „login refuzat" fara explicatie (K-CLI-10)
+        if parola.chars().any(char::is_control) {
+            return Err(
+                "[GM-CLI-002] parola citita are caractere de control (NUL, TAB...):                  fisierul e probabil UTF-16 fara BOM. Salveaza-l ca UTF-8"
+                    .into(),
+            );
         }
         Ok(Autentificare::Sql { utilizator, parola })
     }
