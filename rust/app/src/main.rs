@@ -190,6 +190,9 @@ fn porneste_monitorul_cadre(aplicatie: &Aplicatie, stare: &Rc<RefCell<Stare>>) -
 }
 
 fn main() {
+    // calea exe-ului, cat inca e cea adevarata: dupa actualizare, pe Linux,
+    // `current_exe` arata `.vechi` (K-PLATFORMA-7)
+    gmotion_app::actualizare::retine_calea();
     gmotion_app::monitor::leaga_consola_parinte();
     if std::env::args().any(|a| a == "--help" || a == "-h" || a == "--ajutor") {
         print!("{AJUTOR_CLI}");

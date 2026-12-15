@@ -438,6 +438,7 @@ pub fn aplica_cu_pasi(
     pe_pas: &dyn Fn(PasActualizare<'_>),
 ) -> Rezultat<Inlocuite> {
     let exe = cheie_exe(m, exe, cfg!(windows))?;
+    let _lacat = lacat_director(director)?;
     let de_luat: Vec<&String> = m
         .fisiere
         .keys()
@@ -523,6 +524,37 @@ pub fn aplica_cu_pasi(
     Ok(Inlocuite { fisiere })
 }
 
+/// Fisierul de lacat din directorul aplicatiei, tinut cat dureaza o
+/// actualizare (si o curatare).
+const LACAT: &str = ".gmotion-actualizare.lacat";
+
+/// Lacatul exclusiv al directorului aplicatiei. Doua instante care
+/// actualizau deodata scriau in acelasi `<exe>.nou`: pe Linux una putea
+/// redenumi in loc un fisier pe care cealalta inca il scria (K-PLATFORMA-7).
+/// A doua se opreste cu `GM-PLAT-015`, fara sa astepte si fara sa atinga
+/// nimic. Lacatul e al sistemului: cade singur cand procesul moare.
+fn lacat_director(director: &Path) -> Rezultat<std::fs::File> {
+    let cale = director.join(LACAT);
+    let gresit = |detaliu: String| Eroare::ActualizareInlocuire {
+        cale: cale.display().to_string(),
+        detaliu,
+    };
+    let f = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&cale)
+        .map_err(|e| gresit(e.to_string()))?;
+    match f.try_lock() {
+        Ok(()) => Ok(f),
+        Err(std::fs::TryLockError::WouldBlock) => Err(gresit(
+            "alt GMotion actualizeaza acum acest director; incearca dupa ce termina".into(),
+        )),
+        Err(std::fs::TryLockError::Error(e)) => Err(gresit(e.to_string())),
+    }
+}
+
 /// Numele exe-ului care ruleaza, asa cum e cheia lui in manifest.
 ///
 /// Pe Windows (`fara_majuscule`) `GMotion-UI.exe` e acelasi fisier cu
@@ -556,6 +588,10 @@ fn cheie_exe<'a>(m: &'a Manifest, exe: &str, fara_majuscule: bool) -> Rezultat<&
 /// fisierele din `nume`. Erorile se ignora: un `.vechi` care inca ruleaza se
 /// sterge data viitoare. Intoarce cate s-au sters.
 pub fn curata(director: &Path, nume: &[&str]) -> usize {
+    // alta instanta actualizeaza acum: `.nou`-ul ei nu e un rest
+    let Ok(_lacat) = lacat_director(director) else {
+        return 0;
+    };
     let mut sterse = 0;
     for n in nume {
         for sufix in [SUFIX_VECHI, SUFIX_NOU] {

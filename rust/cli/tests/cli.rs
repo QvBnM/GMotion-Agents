@@ -2930,7 +2930,13 @@ fn actualizare_cu_exe_altul_decat_cel_publicat_nu_atinge_nimic() {
     assert!(!o.status.success());
     assert!(err(&o).contains("GM-PLAT-014"), "{}", err(&o));
     assert_eq!(std::fs::read(&exe).unwrap(), b"vechi");
-    assert_eq!(std::fs::read_dir(exe.parent().unwrap()).unwrap().count(), 1);
+    // langa exe ramane doar lacatul actualizarii, gol (K-PLATFORMA-7)
+    let ramase: Vec<_> = std::fs::read_dir(exe.parent().unwrap())
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .filter(|n| n != ".gmotion-actualizare.lacat")
+        .collect();
+    assert_eq!(ramase.len(), 1, "{ramase:?}");
 }
 
 #[test]

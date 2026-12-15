@@ -88,7 +88,8 @@ publica drept `<nume>/<metoda>`.
    configurarii e acceptat.
 10a. **Actualizarea nu atinge nimic pana nu e totul descarcat si verificat**
    (semnatura manifestului, marime si SHA-256). Inlocuirea e totul sau
-   nimic: un fisier care cade pune inapoi toate cele inlocuite. Un binar compilat local
+   nimic: un fisier care cade pune inapoi toate cele inlocuite. Un lacat
+   pe director opreste a doua actualizare simultana (K-PLATFORMA-7). Un binar compilat local
    (`Verdict::Local`) nu se anunta ca avand actualizare; unul mai nou decat
    ce e publicat nu se „actualizeaza" inapoi.
 10. **Caile din mediu trebuie sa fie absolute** (`GMOTION_DIR_DATE`, `APPDATA`);
