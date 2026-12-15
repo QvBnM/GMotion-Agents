@@ -1289,6 +1289,8 @@ mod teste {
             ),
             ("SELECT [a b] FROM t", "SELECT a b FROM t"),
             ("SELECT * FROM f(nolock)", "SELECT * FROM f()"),
+            // K-CORE-18: `dbo.` pastrat de normalizare, deci si aprins
+            ("SELECT dbo.fn(1)", "SELECT fn(1)"),
         ] {
             let r = diff_aliniat(a, b);
             assert_eq!(r[0].tip, TipDiferenta::Modificat, "{a}");

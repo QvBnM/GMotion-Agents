@@ -81,6 +81,90 @@ pub(crate) fn capete_de_rand(spatii: &str) -> usize {
 }
 static RE_SPATIU_ORFAN: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s+([,;)])").unwrap());
 
+/// `dbo.` sters (expresia lasa caracterul dinainte in grupul 1), afara de
+/// locurile unde schimba ce obiect se rezolva (K-CORE-18): inaintea unui
+/// nume `sp_*` (fara schema, SQL Server il cauta intai in `master`) si
+/// inaintea unui apel de functie scalara (`dbo.fn(1)`: fara schema nu e o
+/// functie a utilizatorului). Un nume urmat de `(` dupa `INTO`, `TABLE`,
+/// `FROM`, `JOIN`, `APPLY`, `REFERENCES`, `ON`, `FUNCTION`... e tabel, lista
+/// de coloane, functie tabelara sau antet: acolo `dbo.` e zgomot, ca pana
+/// acum.
+fn sterge_dbo<'a>(s: &'a str, re: &Regex) -> std::borrow::Cow<'a, str> {
+    re.replace_all(s, |c: &regex::Captures| {
+        let tot = c.get(0).map_or(0..0, |m| m.range());
+        let prefix = c.get(1).map_or("", |m| m.as_str());
+        if dbo_schimba_rezolvarea(s, tot.start + prefix.len(), tot.end) {
+            c[0].to_string()
+        } else {
+            prefix.to_string()
+        }
+    })
+}
+
+/// Cuvintele dupa care `nume(` nu e apel de functie scalara.
+const INAINTE_DE_NUME_NU_APEL: &[&str] = &[
+    "into",
+    "table",
+    "insert",
+    "update",
+    "merge",
+    "delete",
+    "truncate",
+    "references",
+    "on",
+    "from",
+    "join",
+    "apply",
+    "index",
+    "view",
+    "procedure",
+    "proc",
+    "function",
+    "trigger",
+    "exec",
+    "execute",
+    "using",
+    "type",
+    "sequence",
+    "synonym",
+];
+
+/// `dbo.` intre `start` si `dupa` schimba rezolvarea numelui de dupa el.
+fn dbo_schimba_rezolvarea(s: &str, start: usize, dupa: usize) -> bool {
+    let rest = &s[dupa..];
+    let (nume, dupa_nume) = match rest.strip_prefix('[') {
+        Some(r) => match r.find(']') {
+            Some(k) => (&r[..k], &r[k + 1..]),
+            None => return false,
+        },
+        None => {
+            let k = rest
+                .find(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | '@' | '#' | '$')))
+                .unwrap_or(rest.len());
+            (&rest[..k], &rest[k..])
+        }
+    };
+    if nume.get(..3).is_some_and(|p| p.eq_ignore_ascii_case("sp_")) {
+        return true;
+    }
+    if !dupa_nume.trim_start().starts_with('(') {
+        return false;
+    }
+    // cuvantul dinainte; fara cuvant (`=`, `,`, `(`, `+`), e expresie
+    let inainte = s[..start].trim_end();
+    let cuvant: String = inainte
+        .chars()
+        .rev()
+        .take_while(|c| c.is_alphanumeric() || *c == '_')
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    !INAINTE_DE_NUME_NU_APEL
+        .iter()
+        .any(|w| w.eq_ignore_ascii_case(&cuvant))
+}
+
 /// Marcajele pentru bucatile care trec neatinse prin regulile de cod. Din zona
 /// de uz privat Unicode; aparitiile lor in cod se inlocuiesc inainte, ca un
 /// text sa nu poata fabrica un marcaj.
@@ -103,6 +187,13 @@ const MARCAJ_SFARSIT: char = '\u{E001}';
 ///
 /// Idempotenta, si pe SQL rupt: `norm(norm(s)) == norm(s)` (invarianta 3,
 /// `tests/invariante.rs`).
+///
+/// Raman egale, deliberat (K-CORE-18): `[select]` si `select` — fara
+/// paranteze un cuvant rezervat nu se compileaza, deci nu exista un obiect
+/// care sa difere doar asa; un `U+E000` / `U+E001` in cod (nu in sir sau
+/// comentariu) devine `U+FFFD`, ca un text sa nu poata fabrica un marcaj —
+/// acolo codul e invalid oricum. `dbo.` ramane unde schimba rezolvarea
+/// ([`sterge_dbo`]).
 pub fn norm(s: &str) -> String {
     if s.is_empty() {
         return String::new();
@@ -147,8 +238,8 @@ pub fn norm(s: &str) -> String {
     }
     let s = RE_WITH_HINTURI.replace_all(&cod, " ");
     let s = RE_HINTURI.replace_all(&s, " ");
-    let s = RE_DBO_PARANTEZAT.replace_all(&s, "$1");
-    let s = RE_DBO.replace_all(&s, "$1");
+    let s = sterge_dbo(&s, &RE_DBO_PARANTEZAT);
+    let s = sterge_dbo(&s, &RE_DBO);
     let s = RE_COLLATE.replace_all(&s, "");
     let s = RE_PARANTEZE_DREPTE.replace_all(&s, "$1");
     let s = RE_SPATII.replace_all(&s, " ");
@@ -526,6 +617,49 @@ mod teste {
             normalizeaza("SELECT [a] FROM t"),
             normalizeaza("SELECT a FROM t")
         );
+    }
+
+    /// K-CORE-18: `dbo.` schimba rezolvarea inaintea unui `sp_*` (fara schema
+    /// se cauta intai in `master`) si inaintea unui apel de functie scalara
+    /// (fara schema nu e aceeasi functie). Acolo ramane; ca nume de tabel,
+    /// procedura sau functie tabelara se sterge in continuare.
+    #[test]
+    fn dbo_ramane_unde_schimba_rezolvarea() {
+        let n = normalizeaza;
+        for (cu, fara) in [
+            ("EXEC dbo.sp_who", "EXEC sp_who"),
+            ("EXEC [dbo].[sp_who]", "EXEC sp_who"),
+            ("SELECT dbo.fn(1)", "SELECT fn(1)"),
+            ("SELECT x = dbo.fn (1) + 2", "SELECT x = fn (1) + 2"),
+            ("SELECT [dbo].[fn](1), a", "SELECT fn(1), a"),
+            ("WHERE a = dbo.fn(b)", "WHERE a = fn(b)"),
+        ] {
+            assert_ne!(n(cu), n(fara), "{cu:?}");
+        }
+        for (cu, fara) in [
+            (
+                "INSERT INTO dbo.t (a) VALUES (1)",
+                "INSERT INTO t (a) VALUES (1)",
+            ),
+            ("INSERT dbo.t(a) SELECT 1", "INSERT t(a) SELECT 1"),
+            ("CREATE TABLE dbo.t (a int)", "CREATE TABLE t (a int)"),
+            ("CREATE FUNCTION dbo.f(@a int)", "CREATE FUNCTION f(@a int)"),
+            ("CREATE PROC dbo.p(@a int) AS", "CREATE PROC p(@a int) AS"),
+            (
+                "SELECT * FROM dbo.tvf(1) x JOIN dbo.u(2) y ON 1=1",
+                "SELECT * FROM tvf(1) x JOIN u(2) y ON 1=1",
+            ),
+            ("CROSS APPLY dbo.tvf(a)", "CROSS APPLY tvf(a)"),
+            (
+                "ALTER TABLE t ADD FOREIGN KEY (a) REFERENCES dbo.c (a)",
+                "ALTER TABLE t ADD FOREIGN KEY (a) REFERENCES c (a)",
+            ),
+            ("CREATE INDEX i ON dbo.t (a)", "CREATE INDEX i ON t (a)"),
+            ("EXEC dbo.p", "EXEC p"),
+            ("SELECT a FROM dbo.t WITH (NOLOCK)", "SELECT a FROM t"),
+        ] {
+            assert_eq!(n(cu), n(fara), "{cu:?}");
+        }
     }
 
     #[test]
