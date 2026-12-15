@@ -82,6 +82,11 @@ pub enum Eroare {
     #[error("[GM-MOD-018] o decizie salvata nu mai e valabila, deci deploy-ul nu se scrie: {lista}. Obiectul s-a schimbat de cand ai decis (sau l-ai omis dupa plan): revizuieste-l in editor (omite din nou sau scoate omiterea; refa textul final sau Reset) si apoi deploy")]
     DecizieCazuta { lista: String },
 
+    /// K-DEPLOY-3: `sqlcmd` si SSMS nu taie pe `GO` in comentariu, deci restul
+    /// scriptului (garzile, obiectele de dupa) ar ajunge in comentariu.
+    #[error("[GM-MOD-019] codul lui {obiect} are un comentariu `/*` care nu se inchide (linia {linie}); in script ar inghiti tot ce urmeaza: GO-ul obiectului, garda care opreste la eroare si obiectele de dupa. Inchide comentariul cu `*/` in textul final")]
+    ComentariuNeinchis { obiect: String, linie: usize },
+
     /// Garda vede si tinta, si referinta; `schimbari` numeste fiecare obiect
     /// aparut, disparut sau modificat.
     #[error("[GM-MOD-012] baza s-a schimbat de la comparare, deci deploy-ul nu se scrie: {schimbari}. Compara din nou si revizuieste ce s-a schimbat")]
@@ -109,6 +114,7 @@ impl Eroare {
             Eroare::TextFinalGol { .. } => "GM-MOD-016",
             Eroare::TipSchimbat { .. } => "GM-MOD-017",
             Eroare::DecizieCazuta { .. } => "GM-MOD-018",
+            Eroare::ComentariuNeinchis { .. } => "GM-MOD-019",
         }
     }
 }
@@ -183,6 +189,10 @@ mod teste {
                     baza: "b".into(),
                 },
                 Eroare::DecizieCazuta { .. } => Eroare::DecizieCazuta { lista: "l".into() },
+                Eroare::ComentariuNeinchis { .. } => Eroare::ComentariuNeinchis {
+                    obiect: "o".into(),
+                    linie: 1,
+                },
             }
         }
         let toate = [
@@ -230,6 +240,10 @@ mod teste {
                 baza: "b".into(),
             },
             Eroare::DecizieCazuta { lista: "l".into() },
+            Eroare::ComentariuNeinchis {
+                obiect: "o".into(),
+                linie: 1,
+            },
         ];
         // fiecare varianta din lista se regaseste in `exemplu`: daca enum-ul
         // creste, compilatorul cere si acolo o ramura noua

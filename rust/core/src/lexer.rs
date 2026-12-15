@@ -73,20 +73,7 @@ pub fn segmente(text: &str) -> Vec<Segment> {
                 (Fel::ComentariuLinie, j)
             }
             b'/' if i + 1 < n && b[i + 1] == b'*' => {
-                let mut adancime = 1usize;
-                let mut j = i + 2;
-                while j < n && adancime > 0 {
-                    if b[j] == b'/' && j + 1 < n && b[j + 1] == b'*' {
-                        adancime += 1;
-                        j += 2;
-                    } else if b[j] == b'*' && j + 1 < n && b[j + 1] == b'/' {
-                        adancime -= 1;
-                        j += 2;
-                    } else {
-                        j += 1;
-                    }
-                }
-                (Fel::ComentariuBloc, j)
+                (Fel::ComentariuBloc, sfarsit_comentariu_bloc(b, i).0)
             }
             b'\'' => (Fel::Sir, pana_la_inchidere(b, i + 1, b'\'')),
             b'[' => (
@@ -113,6 +100,38 @@ pub fn segmente(text: &str) -> Vec<Segment> {
     }
     inchide_cod(&mut rez, n, cod_start);
     rez
+}
+
+/// Sfarsitul comentariului bloc care incepe la `i` (`/*`), cu imbricare, si
+/// daca se inchide inainte de capatul textului.
+fn sfarsit_comentariu_bloc(b: &[u8], i: usize) -> (usize, bool) {
+    let n = b.len();
+    let mut adancime = 1usize;
+    let mut j = i + 2;
+    while j < n && adancime > 0 {
+        if b[j] == b'/' && j + 1 < n && b[j + 1] == b'*' {
+            adancime += 1;
+            j += 2;
+        } else if b[j] == b'*' && j + 1 < n && b[j + 1] == b'/' {
+            adancime -= 1;
+            j += 2;
+        } else {
+            j += 1;
+        }
+    }
+    (j, adancime == 0)
+}
+
+/// Linia (de la 1) pe care incepe un comentariu bloc care nu se mai inchide,
+/// sau `None`. `sqlcmd` si SSMS nu taie batch-ul pe un `GO` din comentariu,
+/// deci un `/*` neinchis intr-un obiect inghite in script tot ce urmeaza:
+/// `GO`-ul lui, garzile, obiectele de dupa (K-DEPLOY-3).
+pub fn comentariu_neinchis(text: &str) -> Option<usize> {
+    let ultim = segmente(text).pop()?;
+    if ultim.fel != Fel::ComentariuBloc || sfarsit_comentariu_bloc(text.as_bytes(), ultim.start).1 {
+        return None;
+    }
+    Some(text[..ultim.start].matches('\n').count() + 1)
 }
 
 /// Pozitia de dupa delimitatorul de inchidere; delimitatorul dublat e caracter
@@ -283,6 +302,16 @@ mod teste {
             feluri("\"a\"\"b\"")[0],
             (Fel::IdentificatorGhilimele, "\"a\"\"b\"")
         );
+    }
+
+    #[test]
+    fn comentariul_bloc_neinchis_se_vede_cu_linia() {
+        assert_eq!(comentariu_neinchis("SELECT 1\n/* x"), Some(2));
+        assert_eq!(comentariu_neinchis("/* a /* b */\nGO"), Some(1));
+        assert_eq!(comentariu_neinchis("/* a /* b */ */"), None);
+        assert_eq!(comentariu_neinchis("SELECT '/*'"), None);
+        assert_eq!(comentariu_neinchis("SELECT 1 -- /*"), None);
+        assert_eq!(comentariu_neinchis(""), None);
     }
 
     #[test]

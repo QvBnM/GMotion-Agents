@@ -574,6 +574,17 @@ fn verifica_capul(o: &DeDeployat) -> Rezultat<()> {
     })
 }
 
+/// `GM-MOD-019`: un `/*` neinchis inghite restul scriptului (K-DEPLOY-3).
+fn cod_inchis(obiect: &str, cod: &str) -> Rezultat<()> {
+    match gmotion_core::lexer::comentariu_neinchis(cod) {
+        Some(linie) => Err(Eroare::ComentariuNeinchis {
+            obiect: obiect.to_string(),
+            linie,
+        }),
+        None => Ok(()),
+    }
+}
+
 /// Un text final care n-ar trece de deploy, spus **cand se scrie**, nu abia la
 /// deploy: gol, fara `CREATE <tip>` la inceput, sau cu o linie `GO`. Aceleasi
 /// reguli ca verificarea dinaintea scrierii scripturilor.
@@ -591,6 +602,7 @@ pub fn verifica_text_final(obiect: &str, tip: &str, text: &str) -> Rezultat<()> 
         cod: text.to_string(),
         setari: None,
     })?;
+    cod_inchis(obiect, text)?;
     let linii = gmotion_core::lexer::linii_go(text);
     if !linii.is_empty() {
         return Err(Eroare::GoInDefinitie {
@@ -639,6 +651,7 @@ pub fn problema(o: &DeDeployat) -> Option<Eroare> {
                 });
             }
         }
+        cod_inchis(&o.obiect, &o.cod)?;
         // `GM-MOD-009`: `sqlcmd` si SSMS taie batch-ul la o linie `GO`, chiar
         // si in interiorul unui string, deci restul codului s-ar executa separat
         let linii = gmotion_core::lexer::linii_go(&o.cod);
@@ -2980,6 +2993,48 @@ mod teste {
             problema(&o("dbo.p", "  ")).map(|e| e.cod()),
             Some("GM-MOD-011")
         );
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// K-DEPLOY-3 (auditul Kamikaze): un `/*` neinchis inghitea in fisier
+    /// tot ce urma (GO-ul obiectului, garda `@@ERROR`, obiectele de dupa,
+    /// `SET NOEXEC OFF`); acum se refuza inainte de scriere, si ca text final.
+    #[test]
+    fn comentariul_bloc_neinchis_e_refuzat() {
+        let cod = "CREATE PROCEDURE dbo.a AS SELECT 1 /* de terminat";
+        assert_eq!(
+            problema(&o("dbo.a", cod)).map(|e| e.cod()),
+            Some("GM-MOD-019")
+        );
+        assert_eq!(
+            verifica_text_final("dbo.a", "P", cod).map_err(|e| e.cod()),
+            Err("GM-MOD-019")
+        );
+        // imbricat: `*/` la coada nu-l inchide pe cel din afara
+        let cod = "CREATE PROCEDURE dbo.a AS SELECT 1 /* x /* y */";
+        assert_eq!(
+            problema(&o("dbo.a", cod)).map(|e| e.cod()),
+            Some("GM-MOD-019")
+        );
+        // inchis, sau intr-un sir: trece
+        for cod in [
+            "CREATE PROCEDURE dbo.a AS SELECT 1 /* x /* y */ */",
+            "CREATE PROCEDURE dbo.a AS SELECT '/*'",
+            "CREATE PROCEDURE dbo.a AS SELECT 1 -- /*",
+        ] {
+            assert!(problema(&o("dbo.a", cod)).is_none(), "{cod}");
+        }
+        let d = dir("comentariu-neinchis");
+        let mut m = o_baza(
+            "Client1",
+            o("dbo.a", "CREATE PROCEDURE dbo.a AS SELECT 1 /*"),
+        );
+        m.get_mut("Client1")
+            .unwrap()
+            .push(o("dbo.b", "CREATE PROCEDURE dbo.b AS SELECT 2"));
+        let r = scrie(&d, "Ref", &m, ModImpartire::PerBaza, 0, "acum");
+        assert_eq!(r.map_err(|e| e.cod()).err(), Some("GM-MOD-019"));
+        assert!(!d.join("Client1.sql").exists(), "nimic scris");
         std::fs::remove_dir_all(&d).ok();
     }
 
