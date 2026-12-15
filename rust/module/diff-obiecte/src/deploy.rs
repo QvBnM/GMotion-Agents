@@ -381,19 +381,14 @@ fn parti_nume(text: &str) -> Vec<String> {
     parti.iter().map(|p| p.to_lowercase()).collect()
 }
 
-/// Numele pe care il creeaza efectiv codul, daca se poate citi: ultimele doua
-/// parti ale numelui de dupa `CREATE OR ALTER <tip>`, ca `schema.nume`. O
-/// singura parte iese fara schema — adica obiectul ar ajunge in schema
-/// implicita a celui care ruleaza scriptul, nu neaparat cea din plan.
-fn numele_creat(cod: &str) -> Option<String> {
+/// Partile numelui pe care il creeaza efectiv codul (dupa `CREATE OR ALTER
+/// <tip>`), daca se poate citi. O singura parte inseamna fara schema — adica
+/// obiectul ar ajunge in schema implicita a celui care ruleaza scriptul, nu
+/// neaparat cea din plan.
+fn numele_creat(cod: &str) -> Option<Vec<String>> {
     let (_, tip_sfarsit) = capul(cod)?;
     let (s, f) = span_nume(cod, tip_sfarsit)?;
-    let parti = parti_nume(&cod[s..f]);
-    match parti.as_slice() {
-        [] => None,
-        [nume] => Some(nume.clone()),
-        [.., schema, nume] => Some(format!("{schema}.{nume}")),
-    }
+    Some(parti_nume(&cod[s..f])).filter(|p| !p.is_empty())
 }
 
 /// `CREATE`/`ALTER <tip>` de rescris: tipul cu majuscule si unde se termina
@@ -655,11 +650,12 @@ pub fn problema(o: &DeDeployat) -> Option<Eroare> {
         // de mana, alt apelant al modulului) poate avea in cod un nume pe
         // care nu l-a vazut nimeni. Un cod fara `CREATE <tip>` nu se
         // verifica: acolo nu se poate sti ce creeaza.
-        if let Some(gasit) = numele_creat(&o.cod) {
-            if gasit != o.obiect && parti_nume(&gasit) != parti_nume(&o.obiect) {
+        if let Some(parti) = numele_creat(&o.cod) {
+            if !acelasi_nume(&parti, &o.obiect) {
+                let n = parti.len();
                 return Err(Eroare::NumeDinDefinitie {
                     obiect: o.obiect.clone(),
-                    gasit,
+                    gasit: parti[n.saturating_sub(2)..].join("."),
                 });
             }
         }
@@ -1296,13 +1292,17 @@ fn scrie_totul(
 /// O schema cu punct (`[my.s].[x]`, deci `my.s.x`) nu se mai desparte gresit
 /// la primul punct: era rescrisa in `[my].[s.x]`, alt obiect (auditul
 /// 2026-11-23).
+///
+/// `obiect` vine din `sys.objects` (`schema.nume`), nu e SQL: se compara
+/// literal, fara lexer. Citit ca SQL, `dbo.my proc` devenea `dbo.myproc`, iar
+/// `dbo.[x]` devenea `dbo.x`, deci deploy-ul scria peste alt obiect
+/// (K-DEPLOY-5).
 fn acelasi_nume(parti_def: &[String], obiect: &str) -> bool {
-    if parti_def == parti_nume(obiect).as_slice() {
-        return true;
-    }
+    let obiect = obiect.to_lowercase();
     match parti_def {
-        [.., schema, nume] => format!("{schema}.{nume}") == obiect.to_lowercase(),
-        _ => false,
+        [nume] => *nume == obiect,
+        [.., schema, nume] => format!("{schema}.{nume}") == obiect,
+        [] => false,
     }
 }
 
@@ -1705,18 +1705,16 @@ mod teste {
 
     #[test]
     fn numele_se_citeste_si_cand_e_in_ghilimele_sau_cu_baza_in_fata() {
+        let n = |cod: &str| numele_creat(cod).map(|p| p.join("."));
         assert_eq!(
-            numele_creat("CREATE PROCEDURE \"dbo\".\"p\" AS SELECT 1").as_deref(),
+            n("CREATE PROCEDURE \"dbo\".\"p\" AS SELECT 1").as_deref(),
             Some("dbo.p")
         );
         assert_eq!(
-            numele_creat("CREATE PROCEDURE Baza.dbo.p AS SELECT 1").as_deref(),
-            Some("dbo.p")
+            n("CREATE PROCEDURE Baza.dbo.p AS SELECT 1").as_deref(),
+            Some("baza.dbo.p")
         );
-        assert_eq!(
-            numele_creat("CREATE PROCEDURE p AS SELECT 1").as_deref(),
-            Some("p")
-        );
+        assert_eq!(n("CREATE PROCEDURE p AS SELECT 1").as_deref(), Some("p"));
         // fara `CREATE <tip>` nu se poate sti ce creeaza codul
         assert_eq!(numele_creat("SELECT 1"), None);
     }
@@ -3006,6 +3004,51 @@ mod teste {
             Some("GM-MOD-011")
         );
         std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// K-DEPLOY-5 (auditul Kamikaze): numele din plan vine din `sys.objects`,
+    /// nu e SQL. Trecut prin lexer, `dbo.my proc` devenea `dbo.myproc`, iar
+    /// `dbo.[x]` / `dbo."x"` deveneau `dbo.x`: alt obiect, fara GM-MOD-014.
+    #[test]
+    fn numele_din_plan_nu_se_citeste_ca_sql() {
+        for (obiect, def, asteptat) in [
+            (
+                "dbo.my proc",
+                "CREATE PROCEDURE dbo.myproc AS SELECT 1",
+                "CREATE OR ALTER PROCEDURE [dbo].[my proc] AS SELECT 1",
+            ),
+            (
+                "dbo.[x]",
+                "CREATE PROCEDURE dbo.x AS SELECT 1",
+                "CREATE OR ALTER PROCEDURE [dbo].[[x]]] AS SELECT 1",
+            ),
+            (
+                "dbo.\"x\"",
+                "CREATE PROCEDURE dbo.x AS SELECT 1",
+                "CREATE OR ALTER PROCEDURE [dbo].[\"x\"] AS SELECT 1",
+            ),
+        ] {
+            assert_eq!(aplica_create_or_alter(def, obiect), asteptat, "{obiect:?}");
+            // un cod construit altfel, cu numele altui obiect: garda il opreste
+            let pas = o(obiect, &def.replacen("CREATE", "CREATE OR ALTER", 1));
+            assert_eq!(
+                problema(&pas).map(|e| e.cod()),
+                Some("GM-MOD-014"),
+                "{obiect:?}"
+            );
+        }
+        // acelasi obiect, scris cu paranteze sau cu alte majuscule: trece
+        for (obiect, def) in [
+            (
+                "dbo.my proc",
+                "CREATE OR ALTER PROCEDURE [dbo].[my proc] AS SELECT 1",
+            ),
+            ("dbo.P", "CREATE OR ALTER PROCEDURE [DBO].p AS SELECT 1"),
+            ("my.s.x", "CREATE OR ALTER PROCEDURE [my.s].[x] AS SELECT 1"),
+        ] {
+            assert!(problema(&o(obiect, def)).is_none(), "{obiect:?}");
+            assert_eq!(aplica_create_or_alter(def, obiect), def, "{obiect:?}");
+        }
     }
 
     /// K-DEPLOY-4 (auditul Kamikaze): scriptul e pentru `sqlcmd -b`, care
