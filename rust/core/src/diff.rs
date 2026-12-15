@@ -15,7 +15,7 @@ use regex::Regex;
 
 use crate::lexer::Fel;
 use crate::normalizare::{scor_maxim_posibil, scor_pe_tokeni, tokeni_scor, HINTURI};
-use crate::segmentare::{cheie_bloc, segmenteaza, split_statements, Segmentare};
+use crate::segmentare::{segmenteaza, split_statements, Segmentare};
 use crate::seqmatch::{SequenceMatcher, Tag};
 
 static RE_TOKEN: Lazy<Regex> =
@@ -556,12 +556,51 @@ fn e_antet(cheie: &str) -> bool {
 /// Perechea lui o cauta `plan_blocuri` doar in golurile dintre ancore, de la
 /// capatul golului.
 pub fn e_bloc_banal(bloc: &str) -> bool {
-    let n = crate::normalizare::norm(bloc).to_lowercase();
+    banal_din_norm(&crate::normalizare::norm(bloc))
+}
+
+/// [`e_bloc_banal`] din forma deja normalizata (`norm(bloc)`).
+fn banal_din_norm(n: &str) -> bool {
+    let n = n.to_lowercase();
     let cuvinte: Vec<&str> = n
         .split(|c: char| c.is_whitespace() || c == ';')
         .filter(|w| !w.is_empty())
         .collect();
     !cuvinte.is_empty() && cuvinte.len() <= 2 && cuvinte.iter().all(|w| CUVINTE_BANALE.contains(w))
+}
+
+/// Ce cere imperecherea de la fiecare bloc, dintr-o singura normalizare a
+/// lui: cheia ([`cheie_bloc`]), daca e banal ([`e_bloc_banal`]) si cati
+/// tokeni de scor are ([`tokeni_scor`]). Inainte, fiecare din ele isi
+/// normaliza blocul: trei normalizari pe bloc, jumatate din costul listei pe
+/// un obiect de 100.000 de linii (K-CORE-20).
+struct Profil {
+    chei: Vec<String>,
+    banale: Vec<bool>,
+    tokeni: Vec<usize>,
+}
+
+impl Profil {
+    fn din<'a>(blocuri: impl Iterator<Item = &'a str>) -> Self {
+        let mut p = Profil {
+            chei: Vec::new(),
+            banale: Vec::new(),
+            tokeni: Vec::new(),
+        };
+        for b in blocuri {
+            let n = crate::normalizare::norm(b);
+            p.chei.push(crate::segmentare::cheie_din_norm(&n));
+            p.banale.push(banal_din_norm(&n));
+            // `tokeni_scor` normalizeaza dupa `unifica_linii`; fara `\r`
+            // textul e acelasi, deci si forma
+            p.tokeni.push(if b.contains('\r') {
+                tokeni_scor(b).len()
+            } else {
+                n.split(' ').count()
+            });
+        }
+        p
+    }
 }
 
 /// Imperecherea blocurilor, fara sa se uite in interiorul lor.
@@ -587,10 +626,11 @@ pub fn e_bloc_banal(bloc: &str) -> bool {
 fn plan_blocuri(
     sv: &[String],
     sn: &[String],
-    kv: &[String],
-    kn: &[String],
+    pv: &Profil,
+    pn: &Profil,
     pozitionale: &mut usize,
 ) -> Vec<RandPlan> {
+    let (kv, kn) = (&pv.chei[..], &pn.chei[..]);
     let (n, m) = (kv.len(), kn.len());
     let mut fixe: Vec<(usize, usize)> = Vec::new();
     let mut luat_i = vec![false; n];
@@ -603,12 +643,12 @@ fn plan_blocuri(
     // After: tot ce era intre ele iesea „doar intr-o parte", cu golul in
     // fata (BO_Reconcile, Mihai 2026-11-25). Divergenta deliberata fata de
     // v3.4, in `JURNAL.md`.
-    let ancora = |chei: &[String], texte: &[String], p: char| -> Vec<String> {
+    let ancora = |chei: &[String], banale: &[bool], p: char| -> Vec<String> {
         chei.iter()
-            .zip(texte)
+            .zip(banale)
             .enumerate()
-            .map(|(k, (c, t))| {
-                if e_bloc_banal(t) {
+            .map(|(k, (c, &banal))| {
+                if banal {
                     format!("\u{0}{p}{k}")
                 } else {
                     c.clone()
@@ -616,7 +656,7 @@ fn plan_blocuri(
             })
             .collect()
     };
-    let (av, an) = (ancora(kv, sv, 'v'), ancora(kn, sn, 'n'));
+    let (av, an) = (ancora(kv, &pv.banale, 'v'), ancora(kn, &pn.banale, 'n'));
     for op in SequenceMatcher::new(&av, &an).opcodes() {
         if op.tag == Tag::Equal {
             for k in 0..(op.i2 - op.i1) {
@@ -654,10 +694,8 @@ fn plan_blocuri(
         let lj: Vec<usize> = gj.clone().filter(|&k| liber_j[k]).collect();
         // cele banale de la capatul golului: `END`-urile se inchid din afara
         // spre inauntru, deci ultimul cu ultimul
-        let (banale_i, rest_i): (Vec<usize>, Vec<usize>) =
-            li.iter().partition(|&&k| e_bloc_banal(&sv[k]));
-        let (banale_j, rest_j): (Vec<usize>, Vec<usize>) =
-            lj.iter().partition(|&&k| e_bloc_banal(&sn[k]));
+        let (banale_i, rest_i): (Vec<usize>, Vec<usize>) = li.iter().partition(|&&k| pv.banale[k]);
+        let (banale_j, rest_j): (Vec<usize>, Vec<usize>) = lj.iter().partition(|&&k| pn.banale[k]);
         let inv = |v: &[usize]| v.iter().rev().copied().collect::<Vec<usize>>();
         for (a, b) in perechi_identice(kv, kn, &rest_i, &rest_j)
             .into_iter()
@@ -794,16 +832,12 @@ pub struct Comparare {
 pub fn compara(text_referinta: &str, text_curent: &str, uneste_cursor: bool) -> Comparare {
     let referinta = segmenteaza(text_referinta, uneste_cursor);
     let tinta = segmenteaza(text_curent, uneste_cursor);
-    let kv: Vec<String> = referinta
-        .blocuri
-        .iter()
-        .map(|b| cheie_bloc(&b.text))
-        .collect();
-    let kn: Vec<String> = tinta.blocuri.iter().map(|b| cheie_bloc(&b.text)).collect();
     let sv: Vec<String> = referinta.blocuri.iter().map(|b| b.text.clone()).collect();
     let sn: Vec<String> = tinta.blocuri.iter().map(|b| b.text.clone()).collect();
+    let pv = Profil::din(sv.iter().map(String::as_str));
+    let pn = Profil::din(sn.iter().map(String::as_str));
     let mut segmente_pozitionale = 0usize;
-    let plan = plan_blocuri(&sv, &sn, &kv, &kn, &mut segmente_pozitionale);
+    let plan = plan_blocuri(&sv, &sn, &pv, &pn, &mut segmente_pozitionale);
     let mut blocuri_fara_cuvinte = 0usize;
     Comparare {
         randuri: randuri_din_plan(plan, &sv, &sn, &mut blocuri_fara_cuvinte),
@@ -940,11 +974,18 @@ pub struct Masura {
 /// acelasi, s-a mutat doar. Faptul ca s-a mutat se vede in `mutate` si in
 /// rezumat — care e exact rostul lui `Mutat`.
 pub fn masoara(randuri: &[RandDiff]) -> Masura {
-    masoara_din(
-        randuri
-            .iter()
-            .map(|r| (r.tip, r.stanga.as_deref(), r.dreapta.as_deref())),
-    )
+    masoara_din(randuri.iter().map(|r| {
+        // la `Modificat` numararea nu se foloseste: tokenii se iau intregi
+        let numara = r.tip != TipDiferenta::Modificat;
+        fn cu_tokeni(t: Option<&str>, numara: bool) -> Option<(&str, usize)> {
+            t.map(|x| (x, if numara { tokeni_scor(x).len() } else { 0 }))
+        }
+        (
+            r.tip,
+            cu_tokeni(r.stanga.as_deref(), numara),
+            cu_tokeni(r.dreapta.as_deref(), numara),
+        )
+    }))
 }
 
 /// Rezumatul si masura dintr-o singura trecere, fara diferentele din
@@ -953,9 +994,9 @@ pub fn masoara(randuri: &[RandDiff]) -> Masura {
 pub fn rezumat_si_masura_rapide(text_referinta: &str, text_curent: &str) -> (String, Masura) {
     let sv = split_statements(text_referinta, false);
     let sn = split_statements(text_curent, false);
-    let kv: Vec<String> = sv.iter().map(|b| cheie_bloc(b)).collect();
-    let kn: Vec<String> = sn.iter().map(|b| cheie_bloc(b)).collect();
-    let plan = plan_blocuri(&sv, &sn, &kv, &kn, &mut 0);
+    let pv = Profil::din(sv.iter().map(String::as_str));
+    let pn = Profil::din(sn.iter().map(String::as_str));
+    let plan = plan_blocuri(&sv, &sn, &pv, &pn, &mut 0);
     let numara = |t: TipDiferenta| plan.iter().filter(|r| r.tip == t).count();
     let rezumat = formateaza_rezumat(
         numara(TipDiferenta::Modificat),
@@ -968,31 +1009,43 @@ pub fn rezumat_si_masura_rapide(text_referinta: &str, text_curent: &str) -> (Str
     let masura = masoara_din(plan.iter().map(|r| {
         (
             r.tip,
-            r.i.map(|i| sv[i].as_str()),
-            r.j.map(|j| sn[j].as_str()),
+            r.i.map(|i| (sv[i].as_str(), pv.tokeni[i])),
+            r.j.map(|j| (sn[j].as_str(), pn.tokeni[j])),
         )
     }));
     (rezumat, masura)
 }
 
+/// Fiecare parte vine cu numarul ei de tokeni de scor, deja calculat.
+#[allow(clippy::type_complexity)]
 fn masoara_din<'a>(
-    randuri: impl Iterator<Item = (TipDiferenta, Option<&'a str>, Option<&'a str>)>,
+    randuri: impl Iterator<
+        Item = (
+            TipDiferenta,
+            Option<(&'a str, usize)>,
+            Option<(&'a str, usize)>,
+        ),
+    >,
 ) -> Masura {
     let mut m = Masura::default();
     let (mut potrivit, mut total) = (0f64, 0f64);
     for (tip, stanga, dreapta) in randuri {
-        let r = Parti { stanga, dreapta };
-        let tok = |t: &Option<&str>| t.map_or(0usize, |x| tokeni_scor(x).len());
+        let tok = |t: &Option<(&str, usize)>| t.map_or(0usize, |(_, n)| n);
+        let r = Parti {
+            stanga: stanga.map(|(t, _)| t),
+            dreapta: dreapta.map(|(t, _)| t),
+        };
+        let (stanga, dreapta) = (&stanga, &dreapta);
         match tip {
             TipDiferenta::Egal => {
                 m.egale += 1;
-                let n = (tok(&r.stanga) + tok(&r.dreapta)) as f64;
+                let n = (tok(stanga) + tok(dreapta)) as f64;
                 potrivit += n;
                 total += n;
             }
             TipDiferenta::Mutat => {
                 m.mutate += usize::from(r.stanga.is_some());
-                let n = (tok(&r.stanga) + tok(&r.dreapta)) as f64;
+                let n = (tok(stanga) + tok(dreapta)) as f64;
                 potrivit += n;
                 total += n;
             }
@@ -1008,11 +1061,11 @@ fn masoara_din<'a>(
             }
             TipDiferenta::Sters => {
                 m.sterse += 1;
-                total += tok(&r.stanga) as f64;
+                total += tok(stanga) as f64;
             }
             TipDiferenta::Adaugat => {
                 m.adaugate += 1;
-                total += tok(&r.dreapta) as f64;
+                total += tok(dreapta) as f64;
             }
         }
     }
@@ -1136,6 +1189,7 @@ mod teste_b11 {
 mod teste {
     use super::*;
     use crate::normalizare::scor_similaritate;
+    use crate::segmentare::cheie_bloc;
 
     fn tipuri(r: &[RandDiff]) -> Vec<&'static str> {
         r.iter().map(|x| x.tip.eticheta()).collect()
@@ -1277,6 +1331,27 @@ mod teste {
         // K-CORE-14: un rand gol aparut in string se vede, ca in `norm`
         let m = marcat("PRINT 'a\n  b'", "PRINT 'a\n\n  b'");
         assert!(!m.is_empty(), "randul gol aparut in string se vede");
+    }
+
+    /// K-CORE-20: profilul (o singura normalizare pe bloc) da exact ce dau
+    /// functiile publice, fiecare cu normalizarea ei; si cu `\r` in sir.
+    #[test]
+    fn profilul_da_ce_dau_functiile_publice() {
+        let blocuri = [
+            "SELECT a FROM dbo.t",
+            "END",
+            "  BEGIN  ",
+            "",
+            "PRINT 'a\r\n  b'",
+            "SELECT [x\ry] -- c\rFROM t",
+            "COMMIT TRAN;",
+        ];
+        let p = Profil::din(blocuri.iter().copied());
+        for (k, b) in blocuri.iter().enumerate() {
+            assert_eq!(p.chei[k], cheie_bloc(b), "{b:?}");
+            assert_eq!(p.banale[k], e_bloc_banal(b), "{b:?}");
+            assert_eq!(p.tokeni[k], tokeni_scor(b).len(), "{b:?}");
+        }
     }
 
     /// F-M1: un bloc modificat are mereu ceva aprins.

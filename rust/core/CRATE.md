@@ -1,6 +1,6 @@
 # gmotion-core
 
-<!-- api-hash: f207c64930d1c350 -->
+<!-- api-hash: 571d61b92d8c9e4f -->
 
 ## Rol
 

@@ -791,18 +791,23 @@ pub fn segmenteaza(cod: &str, uneste_cursor: bool) -> Segmentare {
 /// din 2026-11-17 erau 32 de biti de MD5 (ca in JS): o coliziune s-a gasit in
 /// 0,1 s, iar editorul arata „egal" la o modificare reala.
 pub fn cheie_bloc(bloc: &str) -> String {
+    cheie_din_norm(&norm(bloc))
+}
+
+/// [`cheie_bloc`] din forma deja normalizata (`norm(bloc)`): cine are nevoie
+/// si de alte lucruri din ea nu normalizeaza de doua ori (K-CORE-20).
+pub(crate) fn cheie_din_norm(n: &str) -> String {
     const CUVINTE: [&str; 14] = [
         "select", "insert", "update", "delete", "set", "exec", "if", "while", "return", "create",
         "begin", "end", "declare", "union",
     ];
-    let n = norm(bloc);
     let tip = CUVINTE
         .iter()
         .find(|kw| n.starts_with(**kw))
         .copied()
         .unwrap_or("other");
     let prefix: String = n.chars().take(40).collect();
-    let h = crate::calc_hash(&n);
+    let h = crate::calc_hash(n);
     format!("{}:{}:{}", tip, prefix, &h[..32])
 }
 
