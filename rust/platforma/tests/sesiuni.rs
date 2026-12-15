@@ -245,5 +245,20 @@ fn serverul_scris_altfel_e_aceeasi_sesiune() {
         "alt port, alt server"
     );
     assert_eq!(gmotion_platforma::server_normalizat("SRV,1433"), "srv");
+    // K-PLATFORMA-10: portul dat bate instanta, deci `SRV\INST,1433` e alt
+    // server decat `SRV\INST`; `.` si `(local)` sunt `localhost`
+    let n = gmotion_platforma::server_normalizat;
+    assert_ne!(n("SRV\\INST,1433"), n("SRV\\INST"));
+    assert_eq!(n("SRV\\INST"), n("srv\\inst"));
+    for local in [
+        ".",
+        "(local)",
+        "(LOCAL)",
+        "localhost,1433",
+        "localhost:1433",
+    ] {
+        assert_eq!(n(local), "localhost", "{local}");
+    }
+    assert_eq!(n(".\\SQLEXPRESS"), "localhost\\sqlexpress");
     std::fs::remove_dir_all(&dir).ok();
 }
