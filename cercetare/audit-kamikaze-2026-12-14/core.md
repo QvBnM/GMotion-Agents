@@ -194,6 +194,7 @@ linii, 20.000 de `UPDATE` fara `SET`, 20.000 de `IF`, 3.000 de cursoare: liniara
 - Reproducere: `structura::verifica("SELECT 'abc''")`, `("SELECT [a]]")`, `("SELECT \"a\"\"")` -> `[]`.
 - Ce ar trebui: lexerul sa spuna explicit daca segmentul s-a inchis (camp in `Segment`),
   in loc ca `structura` sa ghiceasca din ultimul caracter.
+- Reparat: 3611b1d (lexerul pune `inchis` pe fiecare segment; `structura` il citeste in loc sa ghiceasca din ultimul caracter)
 
 ### K-CORE-13: invarianta 1b („aceeasi forma normalizata => aceeasi segmentare") e falsa in general
 - Gravitate: MIC
@@ -208,6 +209,7 @@ linii, 20.000 de `UPDATE` fara `SET`, 20.000 de `IF`, 3.000 de cursoare: liniara
   vs `SELECT 1;WITH c AS ...`.
 - Ce ar trebui: fie 1b reformulata (doar „identic" nu foloseste segmentarea), fie
   editorul sa nu arate diferente cand hash-ul e egal.
+- Reparat: c80deb6 (invarianta era falsa, codul corect: 1b reformulata, segmentarea e aceeasi doar pentru antet; test pe ambele jumatati)
 
 ### K-CORE-14: in siruri, orice spatiere care trece de rand e egala cu un spatiu
 - Gravitate: MIC (de confirmat cu Mihai; vine din decizia C2 din auditul 2026-11-22)
@@ -220,6 +222,7 @@ linii, 20.000 de `UPDATE` fara `SET`, 20.000 de `IF`, 3.000 de cursoare: liniara
 - Reproducere: `normalizeaza("...SELECT 'x y' AS c") == normalizeaza("...SELECT 'x\r\n\r\n   y' AS c")` -> true.
 - Ce ar trebui: macar numarul de capete de rand pastrat (`\n` x k), sau „difera doar in
   spatierea sirurilor" ca amprenta separata (ca hinturile).
+- Reparat: 99dc9fe (in siruri ramane numarul de capete de rand, se strang doar indentarea si spatiile de la capat; acelasi lucru in evidentiere; de confirmat de Mihai)
 
 ### K-CORE-15: „Aplica toate" dubleaza linii cand dreapta are un `/*` neinchis
 - Gravitate: MIC
@@ -234,6 +237,7 @@ linii, 20.000 de `UPDATE` fara `SET`, 20.000 de `IF`, 3.000 de cursoare: liniara
   fuzz de 3 ori in 1500.
 - Ce ar trebui: 1e extinsa explicit la `/*` (si spus in CRATE.md), sau refuz de aplicare
   cand `structura::verifica(dreapta)` are `ComentariuNeinchis`.
+- Reparat: 324e724 (1e extinsa la `/*`; testul pazeste ca rezultatul ramane cu comentariul neinchis, deci GM-MOD-019 il opreste)
 
 ### K-CORE-16: `e_cte` e patratic pe `, nume (` neinchise
 - Gravitate: MIC
@@ -244,6 +248,7 @@ linii, 20.000 de `UPDATE` fara `SET`, 20.000 de `IF`, 3.000 de cursoare: liniara
 - Reproducere (debug): `analizeaza(&", a (\n".repeat(30_000))` -> 14,2 s.
 - Ce ar trebui: cautarea limitata (ca `tabel_alias`, 300 de jetoane) sau adancime de
   paranteze precalculata.
+- Reparat: b065a6f (lista de coloane citita doar cat are nume si virgule; parantezele imperecheate o data pe batch si in `sfarsit_cte`, gasit tot patratic; 18 s si 29 s -> sub 0,4 s in debug)
 
 ### K-CORE-17: dupa primul `IF` din batch, tot restul batch-ului e „conditionat"
 - Gravitate: MIC
@@ -255,6 +260,7 @@ linii, 20.000 de `UPDATE` fara `SET`, 20.000 de `IF`, 3.000 de cursoare: liniara
 - Reproducere: `analizeaza("IF 1=1 PRINT 1\nDELETE FROM dbo.Clienti")` -> `cond=true`.
 - Ce ar trebui: conditionat doar corpul `IF`-ului (instructiunea urmatoare sau blocul
   `BEGIN...END`).
+- Reparat: 62ed66f (corpul `IF` / `WHILE` / `ELSE` calculat: instructiunea de dupa conditie, blocul `BEGIN ... END` sau `TRY`/`CATCH`, ramura `ELSE`)
 
 ### K-CORE-18: normalizarea face egale nume care se rezolva diferit
 - Gravitate: MIC
@@ -268,6 +274,7 @@ linii, 20.000 de `UPDATE` fara `SET`, 20.000 de `IF`, 3.000 de cursoare: liniara
 - Reproducere: `normalizeaza` pe perechile de mai sus -> egale.
 - Ce ar trebui: `dbo.` pastrat inaintea unui nume `sp_*` si inaintea unui apel `(`;
   restul, decizie documentata.
+- Reparat: 450e6f7 (`dbo.` pastrat inaintea unui `sp_*` si a unui apel scalar `nume(`; `[select]` si marcajele raman egale, documentat in `norm`)
 
 ### K-CORE-19: `linii_go` ignora `GO` din comentarii bloc; batch-parserul clientului poate sa nu o faca
 - Gravitate: MIC
@@ -281,6 +288,7 @@ linii, 20.000 de `UPDATE` fara `SET`, 20.000 de `IF`, 3.000 de cursoare: liniara
   neinchis). Comportamentul clientului: neverificat.
 - Ce ar trebui: verificat in SSMS si sqlcmd; daca taie, `linii_go` sa raporteze si `GO`
   din comentarii (partea sigura: refuz).
+- Reparat: a4499b2 (partea sigura: `linii_go` raporteaza si `GO` din comentariu bloc, deci deploy-ul refuza; analiza scriptului avertizeaza; comportamentul SSMS/sqlcmd ramane de verificat de Mihai)
 
 ### K-CORE-20: obiect de 100.000 de linii: ~17 s pana la aliniere (debug)
 - Gravitate: MIC
@@ -292,3 +300,5 @@ linii, 20.000 de `UPDATE` fara `SET`, 20.000 de `IF`, 3.000 de cursoare: liniara
 - Reproducere: `kamikaze_core_min::k_cost` (sters), textul de mai sus.
 - Ce ar trebui: masurat in release inainte de orice decizie; daca ramane peste o secunda,
   hash pe blocuri inainte de seqmatch.
+- Reparat: 269af1a (masurat in release: seqmatch era ~0,1 s, restul trei normalizari pe bloc; acum una: `rezumat_rapid` 1,93 -> 0,79 s, `aliniaza` 1,96 -> 1,05 s)
+
