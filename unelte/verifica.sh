@@ -645,25 +645,38 @@ fi
 # instantaneu sintetic. node e arbitrul pentru rezumatele care difera; fara el,
 # orice corectura ar arata ca regresie, deci se sare explicit.
 titlu "paritate Python v3.4 / gmotion"
+# Calea binarului o spune cargo (`executable` din --message-format=json), nu
+# `rust/target/debug/gmotion` scris aici: cu `CARGO_TARGET_DIR` sau
+# `build.target-dir` mutat, paritatea rula un binar ramas de la o compilare
+# veche, verde pe cod vechi (audit Kamikaze, K-LIVRARE-16).
+binar_gmotion() {
+  cargo build --manifest-path rust/Cargo.toml -p gmotion-cli --bin gmotion --message-format=json 2>/dev/null \
+    | python3 -I -c '
+import json, sys
+cai = [json.loads(l).get("executable") for l in sys.stdin if l.startswith("{")]
+cai = [c for c in cai if c]
+print(cai[-1] if cai else "")
+'
+}
 if [ "$MOD" = rapid ]; then
   sare "paritate" "mod rapid"
 elif ! command -v python3 >/dev/null || ! command -v node >/dev/null; then
   sare "paritate" "cere python3 si node"
-elif ! cargo build -q --manifest-path rust/Cargo.toml -p gmotion-cli 2>/dev/null; then
+elif ! gm="$(binar_gmotion)" || [ -z "$gm" ]; then
   cade "paritate: binarul gmotion nu se construieste"
 else
   # --strict: si diferentele „de verificat" cad. Diferentele deliberate fata
   # de v3.4 stau in <fixture>.asteptari.json, fiecare cu motivul ei, si
   # fiecare trebuie sa apara (o asteptare care nu mai apare cade si ea).
   ruleaza "paritate pe instantaneul din cazuri" \
-    python3 -I referinta/paritate.py --din-cazuri --strict --gmotion rust/target/debug/gmotion
+    python3 -I referinta/paritate.py --din-cazuri --strict --gmotion "$gm"
   # Fixture-uri extrase de pe baze reale (referinta/extrage.py). Fiecare cu
   # baza lui de referinta: instantaneul nu o retine.
   while read -r fisier referinta; do
     asteptari=()
     [ -f "${fisier%.json}.asteptari.json" ] && asteptari=(--asteptari "${fisier%.json}.asteptari.json")
     ruleaza "paritate pe $(basename "$fisier")" \
-      python3 -I referinta/paritate.py "$fisier" --referinta "$referinta" --strict "${asteptari[@]}" --gmotion rust/target/debug/gmotion
+      python3 -I referinta/paritate.py "$fisier" --referinta "$referinta" --strict "${asteptari[@]}" --gmotion "$gm"
   done <<'FIXTURI'
 referinta/instantanee/testsimilitudine.json CharismaERP_GetsBet
 FIXTURI
