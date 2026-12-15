@@ -48,6 +48,16 @@ fn out(o: &Output) -> String {
     String::from_utf8_lossy(&o.stdout).to_string()
 }
 
+/// Amprenta pe care o arata `gmotion plan` (K-DEPLOY-11), ceruta de
+/// `deploy --plan`.
+fn amprenta(o: &Output) -> String {
+    let text = format!("{}{}", out(o), err(o));
+    text.lines()
+        .find_map(|l| l.trim().strip_prefix("Amprenta planului: "))
+        .unwrap_or_else(|| panic!("plan nu spune amprenta: {text}"))
+        .to_string()
+}
+
 fn err(o: &Output) -> String {
     String::from_utf8_lossy(&o.stderr).to_string()
 }
@@ -755,6 +765,7 @@ fn deploy_cu_plan_se_opreste_daca_baza_s_a_schimbat() {
         plan.to_str().unwrap(),
     ]);
     assert!(o.status.success(), "{}", err(&o));
+    let amp = amprenta(&o);
     let p: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&plan).unwrap()).unwrap();
     assert_eq!(
@@ -781,6 +792,8 @@ fn deploy_cu_plan_se_opreste_daca_baza_s_a_schimbat() {
         "Referinta",
         "--plan",
         plan.to_str().unwrap(),
+        "--amprenta",
+        &amp,
         "-d",
         iesire.to_str().unwrap(),
     ]);
@@ -800,6 +813,8 @@ fn deploy_cu_plan_se_opreste_daca_baza_s_a_schimbat() {
         "Referinta",
         "--plan",
         plan.to_str().unwrap(),
+        "--amprenta",
+        &amp,
         "-d",
         iesire.to_str().unwrap(),
     ]);
@@ -939,6 +954,73 @@ fn diferente_pe_un_obiect_dintr_o_singura_parte() {
     std::fs::remove_dir_all(&d).ok();
 }
 
+/// K-DEPLOY-11: `plan` spune amprenta planului, iar `deploy --plan` o cere
+/// (`--amprenta`). Un plan schimbat dupa aprobare (un pas scos sau adaugat,
+/// alt text final) sau dat fara amprenta se refuza cu `GM-MOD-021`, nimic
+/// scris. Pana la audit, garda vedea doar amprentele din fisier.
+#[test]
+fn deploy_cu_plan_cere_amprenta_aprobata() {
+    let d = dir("plan-amprenta");
+    let inst = d.join("inst.json");
+    scrie_instantaneu(&inst);
+    let plan = d.join("plan.json");
+    let o = ruleaza(&[
+        "plan",
+        "--sursa",
+        inst.to_str().unwrap(),
+        "--referinta",
+        "Referinta",
+        "-o",
+        plan.to_str().unwrap(),
+    ]);
+    assert!(o.status.success(), "{}", err(&o));
+    let text = out(&o);
+    let amprenta = amprenta(&o);
+    assert!(text.contains(&format!("--amprenta {amprenta}")), "{text}");
+
+    let deploy = |plan: &std::path::Path, amprenta: Option<&str>, iesire: &str| {
+        let iesire = d.join(iesire);
+        let mut a = vec![
+            "deploy",
+            "--sursa",
+            inst.to_str().unwrap(),
+            "--referinta",
+            "Referinta",
+            "--plan",
+            plan.to_str().unwrap(),
+            "-d",
+            iesire.to_str().unwrap(),
+        ];
+        if let Some(x) = amprenta {
+            a.extend(["--amprenta", x]);
+        }
+        (ruleaza(&a), iesire)
+    };
+
+    // fara amprenta: refuzat
+    let (o, iesire) = deploy(&plan, None, "fara");
+    assert!(!o.status.success(), "fara --amprenta trebuia refuzat");
+    assert!(err(&o).contains("GM-MOD-021"), "{}", err(&o));
+    assert!(!iesire.exists(), "nu trebuia scris nimic");
+
+    // un pas scos din plan dupa aprobare: refuzat
+    let mut p: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&plan).unwrap()).unwrap();
+    p["pasi"].as_array_mut().unwrap().pop();
+    let schimbat = d.join("schimbat.json");
+    std::fs::write(&schimbat, serde_json::to_string_pretty(&p).unwrap()).unwrap();
+    let (o, iesire) = deploy(&schimbat, Some(&amprenta), "schimbat");
+    assert!(!o.status.success(), "planul schimbat trebuia refuzat");
+    assert!(err(&o).contains("GM-MOD-021"), "{}", err(&o));
+    assert!(!iesire.exists(), "nu trebuia scris nimic");
+
+    // planul aprobat, cu amprenta lui: trece (si cu majuscule)
+    let (o, iesire) = deploy(&plan, Some(&amprenta.to_uppercase()), "bun");
+    assert!(o.status.success(), "{}", err(&o));
+    assert!(iesire.exists());
+    std::fs::remove_dir_all(&d).ok();
+}
+
 #[test]
 fn planul_altei_referinte_e_refuzat() {
     let d = dir("plan-ref");
@@ -955,6 +1037,7 @@ fn planul_altei_referinte_e_refuzat() {
         plan.to_str().unwrap(),
     ]);
     assert!(o.status.success(), "{}", err(&o));
+    let amp = amprenta(&o);
     let o = ruleaza(&[
         "deploy",
         "--sursa",
@@ -963,6 +1046,8 @@ fn planul_altei_referinte_e_refuzat() {
         "Client1",
         "--plan",
         plan.to_str().unwrap(),
+        "--amprenta",
+        &amp,
         "-d",
         d.join("out").to_str().unwrap(),
     ]);
@@ -1731,6 +1816,7 @@ fn deploy_cu_plan_se_opreste_daca_textul_final_s_a_schimbat() {
         Some(&date),
     );
     assert!(o.status.success(), "{}", err(&o));
+    let amp = amprenta(&o);
     let deploy = |dest: &str| {
         let iesire = d.join(dest);
         let o = ruleaza_in(
@@ -1742,6 +1828,8 @@ fn deploy_cu_plan_se_opreste_daca_textul_final_s_a_schimbat() {
                 "Referinta",
                 "--plan",
                 plan.to_str().unwrap(),
+                "--amprenta",
+                &amp,
                 "-d",
                 iesire.to_str().unwrap(),
             ],
@@ -2146,17 +2234,17 @@ fn deciziile_cazute_opresc_deploy_ul() {
 
     // 3. omis dupa plan
     let plan = d.join("plan.json");
-    assert!(rul(&[
+    let o = rul(&[
         "plan",
         "--sursa",
         &o1,
         "--referinta",
         "M",
         "-o",
-        plan.to_str().unwrap()
-    ])
-    .status
-    .success());
+        plan.to_str().unwrap(),
+    ]);
+    assert!(o.status.success(), "{}", err(&o));
+    let amp = amprenta(&o);
     assert!(rul(&[
         "revizuire",
         "--sursa",
@@ -2168,7 +2256,11 @@ fn deciziile_cazute_opresc_deploy_ul() {
     ])
     .status
     .success());
-    let (o, _) = deploy(&o1, "d3", &["--plan", plan.to_str().unwrap()]);
+    let (o, _) = deploy(
+        &o1,
+        "d3",
+        &["--plan", plan.to_str().unwrap(), "--amprenta", &amp],
+    );
     assert!(!o.status.success(), "omis dupa plan");
     assert!(err(&o).contains("GM-MOD-018"), "{}", err(&o));
 }

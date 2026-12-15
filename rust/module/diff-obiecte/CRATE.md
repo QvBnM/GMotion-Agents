@@ -1,6 +1,6 @@
 # gmotion-modul-diff-obiecte
 
-<!-- api-hash: 531471fb7e72a7dd -->
+<!-- api-hash: 2bf1c7133eb94683 -->
 
 ## Rol
 
@@ -97,6 +97,9 @@ Numerele sunt citate din cod si teste; nu se renumeroteaza.
 
 **Garzi intre plan si deploy**
 
+8a. **Planul aprobat are o amprenta** (`Plan::amprenta`, SHA-256 peste tot
+   planul); `deploy --plan` o cere (`Plan::verifica_amprenta`), deci un plan
+   schimbat dupa aprobare se refuza (`GM-MOD-021`, K-DEPLOY-11).
 8b. **Garda „baza n-a mai fost atinsa" e pe amprenta exacta**, pe tinta si pe
    referinta, cu obiecte **recitite** (`GM-MOD-012`). Textele finale sunt
    pazite la fel.
@@ -131,6 +134,7 @@ Numerele sunt citate din cod si teste; nu se renumeroteaza.
 | `GM-MOD-006/007` eroare de la platforma / date; codul original ramane in text | `eroare.rs` |
 | `GM-MOD-008/009/011/013..017/019/020` obiectul nu se poate scrie in siguranta | `deploy.rs` (`problema`) |
 | `GM-MOD-012` baza sau referinta s-a schimbat de la plan | `plan.rs` |
+| `GM-MOD-021` planul fara amprenta sau schimbat dupa aprobare | `plan.rs` (`Plan::verifica_amprenta`) |
 | `GM-MOD-018` decizie salvata cazuta | `Editari::cazute`, `Revizuire::omise_cazute`; ridicata din `cli` |
 | Obiect „modificat" care se deschide identic | `core/src/segmentare.rs`: lista si editorul cheama acelasi motor |
 | „Aplica" scrie in alt loc decat arata ecranul | `plasari_obiect`, `core::aplica_blocuri` |

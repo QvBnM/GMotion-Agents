@@ -1,6 +1,6 @@
 # gmotion-cli
 
-<!-- api-hash: 1814894ca39888a4 -->
+<!-- api-hash: 9d00f1b58f7297c9 -->
 
 ## Rol
 
@@ -44,7 +44,7 @@ comenzile de mai jos, cu argumentele si codurile lor de iesire.
 | `editare` | textul final al unui obiect: diferentele numerotate, `--aplica 1,3`, `--aplica-toate`, `--reset`, `--la N` (lasa diferenta pe linia N, ca tragerea), `--din-fisier` (scris de mana; un text care n-ar trece de deploy se refuza pe loc), `--arata-final` (textul final pe iesirea standard); aceeasi sesiune si acelasi `uneste_cursor` (din configurare) ca fereastra |
 | `diferente` | diff-ul unui singur obiect, linie cu linie |
 | `plan` | ce intra in deploy, cu amprentele de acum, intr-un `.json` |
-| `deploy` | scripturile, cu codul din referinta (sau textul final din editor, daca e valabil; fara cele omise), si revenirea in `revenire/`. Cu `--plan`, intai verifica ca baza n-a mai fost atinsa (`GM-MOD-012`) |
+| `deploy` | scripturile, cu codul din referinta (sau textul final din editor, daca e valabil; fara cele omise), si revenirea in `revenire/`. Cu `--plan`, cere `--amprenta` (cea aratata de `plan`; alt plan: `GM-MOD-021`), apoi verifica ca baza n-a mai fost atinsa (`GM-MOD-012`) |
 | `export` | CSV pentru Excel |
 
 Argumente comune: `--server`/`--port`/`--certificat` sau `--sursa`,

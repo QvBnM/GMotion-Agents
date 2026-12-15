@@ -369,6 +369,11 @@ enum Comanda {
         /// s-a schimbat ceva, deploy-ul se opreste si spune ce (GM-MOD-012).
         #[arg(long, value_name = "PLAN.JSON", conflicts_with = "baze")]
         plan: Option<PathBuf>,
+
+        /// Amprenta planului aprobat, cum a aratat-o `gmotion plan`. Ceruta
+        /// cu --plan: un plan schimbat dupa aprobare se refuza (GM-MOD-021).
+        #[arg(long, value_name = "HEX", requires = "plan")]
+        amprenta: Option<String>,
     },
 
     /// Scrie planul de deploy: ce intra, cu amprentele de acum ale fiecarui
@@ -560,6 +565,7 @@ fn main() -> std::process::ExitCode {
             cate,
             doar,
             plan,
+            amprenta,
         } => (|| {
             if cate.is_some() && !matches!(mod_fisiere, ModArg::CateN) {
                 return Err("[GM-CLI-001] --cate merge doar cu --mod-fisiere cate-n".to_string());
@@ -583,7 +589,7 @@ fn main() -> std::process::ExitCode {
                     ),
                 },
                 doar.as_deref(),
-                plan.as_deref(),
+                plan.as_deref().map(|p| (p, amprenta.as_deref())),
                 format,
             )
         })(),

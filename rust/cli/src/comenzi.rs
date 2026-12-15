@@ -1488,10 +1488,12 @@ pub fn plan(
     nu_e_intrarea(args, &cale)?;
     gmotion_platforma::cai::scrie_atomic(&cale, text.as_bytes())
         .map_err(|e| format!("[GM-CLI-007] nu pot scrie {}: {e}", cale.display()))?;
+    let amprenta = p.amprenta();
     format.progres(&format!(
         "Scris {} ({} pasi{}).\n\
-         Deploy-ul, cu verificarea ca baza n-a mai fost atinsa:\n  \
-         gmotion deploy <SURSA> --referinta {referinta} --plan {}",
+         Amprenta planului: {amprenta}\n\
+         Deploy-ul, cu verificarea ca planul e cel aprobat si ca baza n-a mai fost atinsa:\n  \
+         gmotion deploy <SURSA> --referinta {referinta} --plan {} --amprenta {amprenta}",
         cale.display(),
         p.pasi.len(),
         if p.sarite > 0 {
@@ -1515,9 +1517,10 @@ pub fn deploy(
     director: Option<PathBuf>,
     mod_impartire: modul::ModImpartire,
     doar: Option<&str>,
-    cale_plan: Option<&Path>,
+    plan_aprobat: Option<(&Path, Option<&str>)>,
     format: Format,
 ) -> Result<(), String> {
+    let cale_plan = plan_aprobat.map(|(c, _)| c);
     // Cu `--plan`: bazele sunt cele din plan, iar ce se citeste acum e
     // verificat contra amprentelor de atunci. Fara: planul se face acum, din
     // ce tocmai s-a citit, deci garda e trivial adevarata.
@@ -1527,6 +1530,9 @@ pub fn deploy(
                 .map_err(|e| format!("[GM-CLI-003] nu pot citi planul {}: {e}", c.display()))?;
             let plan: modul::Plan = serde_json::from_str(&text)
                 .map_err(|e| format!("[GM-CLI-004] planul {} nu e valid: {e}", c.display()))?;
+            // planul e cel aprobat, inainte de orice citire din baze
+            plan.verifica_amprenta(plan_aprobat.and_then(|(_, a)| a))
+                .map_err(|e| e.to_string())?;
             if plan.referinta != referinta {
                 return Err(format!(
                     "[GM-CLI-004] planul e facut cu martorul {:?}, nu {referinta:?}",

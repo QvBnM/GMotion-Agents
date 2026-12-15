@@ -184,6 +184,26 @@ fn in_baza<'a, 'b>(c: &'b [(&str, Cautare<'a>)], baza: &str) -> Option<&'b Cauta
 }
 
 impl Plan {
+    /// Amprenta planului: SHA-256 peste tot ce contine (martorul, data, pasii
+    /// cu amprentele si textele finale, cele sarite). `gmotion plan` o arata
+    /// celui care aproba, iar `deploy --plan` o cere ([`Plan::verifica_amprenta`]):
+    /// altfel un pas adaugat sau scos din fisier dupa aprobare trecea de garda,
+    /// care vede doar amprentele din fisier (K-DEPLOY-11).
+    pub fn amprenta(&self) -> String {
+        calc_hash(&serde_json::to_string(self).expect("planul se serializeaza mereu"))
+    }
+
+    /// `data` e amprenta aprobata ([`Plan::amprenta`]); lipsa sau alta:
+    /// `GM-MOD-021`. Hex-ul se compara fara sa conteze majusculele.
+    pub fn verifica_amprenta(&self, data: Option<&str>) -> Rezultat<()> {
+        match data {
+            Some(d) if d.trim().eq_ignore_ascii_case(&self.amprenta()) => Ok(()),
+            _ => Err(Eroare::AmprentaPlan {
+                data: data.map(|d| d.trim().to_string()),
+            }),
+        }
+    }
+
     /// Planul din randurile alese ale unei comparari.
     ///
     /// Intra doar ce se poate deploia: un rand `extra` n-are cod in referinta,
@@ -550,6 +570,51 @@ mod teste_a4 {
 #[cfg(test)]
 mod teste {
     use super::*;
+
+    /// K-DEPLOY-11: orice schimbare in plan schimba amprenta, iar
+    /// `verifica_amprenta` cere exact amprenta planului.
+    #[test]
+    fn amprenta_planului_prinde_orice_schimbare() {
+        let pas = Pas {
+            baza: "B".into(),
+            obiect: "dbo.p".into(),
+            tip: "P".into(),
+            referinta: "r".into(),
+            tinta: Some("t".into()),
+            tip_tinta: None,
+            text_final: None,
+        };
+        let plan = Plan {
+            referinta: "M".into(),
+            facut_la: "2026-12-15".into(),
+            pasi: vec![pas.clone()],
+            sarite: 0,
+        };
+        let a = plan.amprenta();
+        assert_eq!(a.len(), 64);
+        assert!(plan.verifica_amprenta(Some(&a)).is_ok());
+        assert!(plan.verifica_amprenta(Some(&a.to_uppercase())).is_ok());
+        assert_eq!(
+            plan.verifica_amprenta(None).unwrap_err().cod(),
+            "GM-MOD-021"
+        );
+        let mut text_final = plan.clone();
+        text_final.pasi[0].text_final = Some("x".into());
+        let mut pas_nou = plan.clone();
+        pas_nou.pasi.push(Pas {
+            obiect: "dbo.q".into(),
+            ..pas
+        });
+        let mut sarite = plan.clone();
+        sarite.sarite = 1;
+        for alt in [text_final, pas_nou, sarite] {
+            assert_ne!(alt.amprenta(), a);
+            assert_eq!(
+                alt.verifica_amprenta(Some(&a)).unwrap_err().cod(),
+                "GM-MOD-021"
+            );
+        }
+    }
     use crate::comparare::{compara, pregateste};
     use gmotion_db::{Obiect, Setari};
 
