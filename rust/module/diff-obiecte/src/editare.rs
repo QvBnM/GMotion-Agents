@@ -125,7 +125,9 @@ impl Editari {
 
     /// Ca [`Self::aplica_blocuri`], dar blocurile merg unde le-a lasat omul
     /// (`gmotion_core::aplica_blocuri_la`): tragerea pe alt loc decat cel
-    /// sugerat.
+    /// sugerat. `None`, si nimic pus, cand niciun bloc n-are ce aduce din
+    /// sursa: textul curent pus ca text final ar fi decizia „pastreaza tinta",
+    /// pe care omul n-a luat-o (K-CLI-01).
     pub fn aplica_blocuri_la(
         &mut self,
         r: &Rand,
@@ -134,12 +136,12 @@ impl Editari {
         uneste_cursor: bool,
         blocuri: &[usize],
         loc: gmotion_core::Loc,
-    ) -> String {
+    ) -> Option<String> {
         let curent = self.curent(r, text_baza).to_string();
         let text =
-            gmotion_core::aplica_blocuri_la(text_sursa, &curent, uneste_cursor, blocuri, loc);
+            gmotion_core::aplica_blocuri_la(text_sursa, &curent, uneste_cursor, blocuri, loc)?;
         self.pune(r, text.clone(), false);
-        text
+        Some(text)
     }
 
     /// „Aplica toate": textul exact al sursei, nu o compunere — altfel

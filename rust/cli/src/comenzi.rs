@@ -1060,6 +1060,8 @@ pub fn editare(
         ActiuneEditare::Aplica(numere, la) => {
             let curent = editari.curent(&rand, &text_baza).to_string();
             let (a, grupuri) = grupuri_editare(&text_sursa, &curent, uneste);
+            let cerute: Vec<String> = numere.iter().map(|n| n.to_string()).collect();
+            let cerute = cerute.join(",");
             let mut blocuri = Vec::new();
             for n in numere {
                 let g = n
@@ -1073,10 +1075,8 @@ pub fn editare(
                     })?;
                 blocuri.extend_from_slice(g);
             }
-            match la {
-                None => {
-                    editari.aplica_blocuri(&rand, &text_sursa, &text_baza, uneste, &blocuri);
-                }
+            let text = match la {
+                None => editari.aplica_blocuri(&rand, &text_sursa, &text_baza, uneste, &blocuri),
                 Some(linie) => {
                     let total = curent.lines().count();
                     if linie == 0 || linie > total + 1 {
@@ -1086,16 +1086,25 @@ pub fn editare(
                         ));
                     }
                     let loc = gmotion_core::loc_la_linie(&a, linie - 1);
-                    editari.aplica_blocuri_la(
-                        &rand,
-                        &text_sursa,
-                        &text_baza,
-                        uneste,
-                        &blocuri,
-                        loc,
-                    );
+                    // o diferenta care exista doar in modificata n-are ce
+                    // aduce: fara asta se salva modificata ca text final, iar
+                    // deploy-ul scotea obiectul din script (K-CLI-01)
+                    editari
+                        .aplica_blocuri_la(&rand, &text_sursa, &text_baza, uneste, &blocuri, loc)
+                        .ok_or_else(|| {
+                            format!(
+                                "[GM-CLI-001] diferenta {cerute} nu are ce aduce din martor \
+                                 (exista doar in {baza}); foloseste --aplica {cerute} fara --la"
+                            )
+                        })?
                 }
-            }
+            };
+            // ce iese din aplicare trece prin aceeasi verificare ca
+            // `--din-fisier`: altfel se salva, cu iesire 0, un text care oprea
+            // apoi tot deploy-ul (K-CLI-02). Editarile din memorie nu se
+            // salveaza: eroarea iese inainte de `in_sesiune`.
+            modul::verifica_text_final(&rand.obiect, &rand.tip, &text)
+                .map_err(|e| e.to_string())?;
             true
         }
         ActiuneEditare::AplicaToate => {
