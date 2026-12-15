@@ -1,6 +1,6 @@
 # gmotion-platforma
 
-<!-- api-hash: b2d200f4ea52790c -->
+<!-- api-hash: afeee517138e2a71 -->
 
 ## Rol
 
@@ -33,7 +33,7 @@ unei unelte sta in crate-ul uneltei.
 | `jurnal` | `porneste_cu_fisier(director)` (jurnalul sesiunii si intr-un fisier `gmotion-<moment>.log`, `gmotion` la debug; se pastreaza `PASTRATE` = 10), `porneste`, `linii(de_la)` (forma unei linii: `[NIVEL] ora tinta mesaj camp=valoare`; panoul de jurnal din fereastra o taie pe coloane), `adauga_linie`, `goleste` (Sterge log: uita liniile fara sa dea indexul inapoi) |
 | `semnatura` | `verifica` (formatul `ssh-keygen -Y sign`, Ed25519, prin `ed25519-compact`), `CHEIE_PUBLICA` (`cheie-actualizare.pub`), `SPATIU`, `semneaza` (doar pentru probe) |
 | `modul` | `Modul`, `CerinteBaze`, `Ecran`, `Registru`, `Ruta`, `METODE_PLATFORMA` |
-| `actualizare` | `Manifest` (`versiune.json` din release-ul `ultima`, `din_json` valideaza), `versiune_curenta` (`GMOTION_COMMIT` / `GMOTION_DATA` / `GMOTION_NUMAR` puse de workflow), `compara` -> `Verdict` (dupa `numar`, nu dupa data) (`LaZi`, `Noua`, `MaiNouaDecatPublicata`, `Local`), `Descarcator` + `Curl` (curl-ul sistemului), `url_baza` (`GMOTION_ACTUALIZARE_URL` sau `URL_IMPLICIT`; doar `https://`, `file://` doar la depanare), `citeste_manifest` (cere `versiune.json.sig` valid; `citeste_manifest_semnat` cu alta cheie, `VAR_CHEIE` doar la depanare), `aplica` (descarca si verifica tot, apoi inlocuieste totul sau nimic), `aplica_cu_pasi` + `PasActualizare` (acelasi drum, dar spune pe unde a ajuns: fereastra arata progresul), `curata` (`*.vechi` / `*.nou` ramase), `amprenta` (SHA-256) |
+| `actualizare` | `Manifest` (`versiune.json` din release-ul `ultima`, `din_json` valideaza), `versiune_curenta` (`GMOTION_COMMIT` / `GMOTION_DATA` / `GMOTION_NUMAR` puse de workflow), `compara` -> `Verdict` (dupa `numar`, nu dupa data) (`LaZi`, `Noua`, `MaiNouaDecatPublicata`, `Local`), `Descarcator` + `Curl` (curl-ul sistemului), `url_baza` (`GMOTION_ACTUALIZARE_URL` sau `URL_IMPLICIT`; doar `https://`, `file://` doar la depanare), `citeste_manifest` (cere `versiune.json.sig` valid; `citeste_manifest_semnat` cu alta cheie, `VAR_CHEIE` doar la depanare), `aplica` (descarca si verifica tot, apoi inlocuieste totul sau nimic; descarca `FisierPublicat::descarca`, numele cu numarul versiunii, cand manifestul il da), `aplica_cu_pasi` + `PasActualizare` (acelasi drum, dar spune pe unde a ajuns: fereastra arata progresul), `curata` (`*.vechi` / `*.nou` ramase), `amprenta` (SHA-256) |
 
 ### Contractul de modul
 

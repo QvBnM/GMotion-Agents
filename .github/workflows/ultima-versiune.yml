@@ -94,16 +94,19 @@ jobs:
           export MESAJ BRANCH="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
           python - <<'EOF'
           import hashlib, json, os
+          numar = int(os.environ["GMOTION_NUMAR"])
           fisiere = {}
           for n in ("gmotion-ui.exe", "gmotion.exe"):
               b = open(os.path.join("iesire", n), "rb").read()
-              fisiere[n] = {"marime": len(b), "sha256": hashlib.sha256(b).hexdigest()}
+              # `descarca`: asset-ul cu numar, urcat de `publica` (K-LIVRARE-21)
+              fisiere[n] = {"marime": len(b), "sha256": hashlib.sha256(b).hexdigest(),
+                            "descarca": n.replace(".exe", f"-{numar}.exe")}
           m = {
               "format": 1,
               "commit": os.environ["GMOTION_COMMIT"],
               "branch": os.environ["BRANCH"],
               "data": os.environ["GMOTION_DATA"],
-              "numar": int(os.environ["GMOTION_NUMAR"]),
+              "numar": numar,
               "mesaj": os.environ["MESAJ"],
               "fisiere": fisiere,
           }
@@ -162,6 +165,7 @@ jobs:
             exit 1
           fi
           echo "de publicat: $NUMAR, publicat: $PUBLICAT"
+          echo "publicat=$PUBLICAT" >> "$GITHUB_OUTPUT"
           if (( NUMAR > PUBLICAT )); then
             echo "publica=da" >> "$GITHUB_OUTPUT"
           else
@@ -191,9 +195,12 @@ jobs:
 
       - name: Publica in release-ul ultima
         if: steps.verifica.outputs.publica == 'da'
+        env:
+          PUBLICAT: ${{ steps.verifica.outputs.publicat }}
         run: |
           set -euo pipefail
           GMOTION_DATA=$(python3 -c "import json;print(json.load(open('iesire/versiune.json'))['data'])")
+          NUMAR=$(python3 -c "import json;print(json.load(open('iesire/versiune.json'))['numar'])")
           NOTE="Ultima versiune GMotion: ${GITHUB_SHA:0:7}, $GMOTION_DATA.
 
           Descarca gmotion-ui.exe, pune-l intr-un folder al tau si porneste-l.
@@ -212,12 +219,29 @@ jobs:
           if ! gh release view ultima >/dev/null 2>&1; then
             gh release create ultima --target "$GITHUB_SHA" --title "Ultima versiune" --notes "$NOTE"
           fi
-          # exe-urile intai, manifestul si semnatura la urma: un manifest nou
-          # nu arata niciodata spre exe-uri vechi. Intre manifest si semnatura
-          # o aplicatie poate vedea o pereche nepotrivita: refuza (GM-PLAT-014)
-          # si reincearca data viitoare, nu instaleaza nimic.
+          # 1. exe-urile sub numele cu numar (`descarca` din manifest): nume
+          # noi, nu le citeste nimeni inca. Manifestul publicat acum arata
+          # spre ale lui, care raman, deci in timpul publicarii o aplicatie nu
+          # mai vede exe nou cu manifest vechi (K-LIVRARE-21).
+          cp iesire/gmotion-ui.exe "iesire/gmotion-ui-$NUMAR.exe"
+          cp iesire/gmotion.exe "iesire/gmotion-$NUMAR.exe"
+          gh release upload ultima "iesire/gmotion-ui-$NUMAR.exe" "iesire/gmotion-$NUMAR.exe" --clobber
+          # 2. numele fixe: linkul din README si aplicatiile de dinainte de
+          # campul `descarca` (pentru ele fereastra de cateva secunde ramane)
           gh release upload ultima iesire/gmotion-ui.exe iesire/gmotion.exe --clobber
+          # 3. manifestul si semnatura la urma: un manifest nou nu arata
+          # niciodata spre exe-uri lipsa. Intre manifest si semnatura o
+          # aplicatie poate vedea o pereche nepotrivita: refuza (GM-PLAT-014)
+          # si reincearca data viitoare, nu instaleaza nimic.
           gh release upload ultima iesire/versiune.json iesire/versiune.json.sig --clobber
+          # 4. raman exe-urile cu numar ale versiunii de acum si ale celei de
+          # dinainte (o aplicatie poate fi chiar acum la jumatatea descarcarii
+          # lor); cele mai vechi se sterg
+          gh release view ultima --json assets --jq '.assets[].name' | while read -r a; do
+            if [[ "$a" =~ ^gmotion(-ui)?-([0-9]+)\.exe$ ]] && (( BASH_REMATCH[2] < PUBLICAT )); then
+              gh release delete-asset ultima "$a" --yes
+            fi
+          done
           # tag-ul `ultima` arata commit-ul publicat (fara git push: cu API-ul)
           gh api -X PATCH "repos/$GH_REPO/git/refs/tags/ultima" -f sha="$GITHUB_SHA" -F force=true >/dev/null \
             || gh api -X POST "repos/$GH_REPO/git/refs" -f ref=refs/tags/ultima -f sha="$GITHUB_SHA" >/dev/null
