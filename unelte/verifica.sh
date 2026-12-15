@@ -304,6 +304,24 @@ PY
   rm -f "$RADACINA/.msrv.json"
 fi
 
+# ---------------------------------------------------------------- 6c. RustSec
+# Nimeni nu verifica dependintele contra vulnerabilitatilor cunoscute (audit
+# Kamikaze, K-LIVRARE-19). Regulile in `rust/deny.toml` (cargo deny il ia
+# din directorul manifestului); fara unealta se sare
+# explicit. Cere retea (baza RustSec); o baza care nu se poate aduce face
+# poarta rosie, nu verde.
+titlu "vulnerabilitati in dependinte (RustSec)"
+if [ "$MOD" = rapid ]; then
+  sare "cargo deny" "mod rapid"
+elif ! command -v cargo >/dev/null; then
+  sare "cargo deny" "cargo nu e instalat"
+elif ! cargo deny --version >/dev/null 2>&1; then
+  sare "cargo deny" "unealta lipseste: cargo install --locked cargo-deny"
+else
+  ruleaza "cargo deny check advisories" \
+    cargo deny --manifest-path rust/Cargo.toml --locked check advisories
+fi
+
 # ---------------------------------------------------------------- 7. CRATE.md
 # Cauza de eroare proprie: documentatia ramasa in urma codului. Singurul fel de
 # bug pe care nu-l prinde niciun test.
