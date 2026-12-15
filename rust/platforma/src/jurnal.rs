@@ -208,22 +208,53 @@ fn curata_linie(s: &str) -> String {
             out.push_str(" …[taiat]");
             break;
         }
-        match c {
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            // si caracterele de directie (U+202E inverseaza textul afisat) si
-            // separatorii de rand Unicode: nu sunt `is_control`, dar fac o
-            // linie sa arate altceva decat contine (F-B7)
-            c if c.is_control()
-                || matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{2028}' | '\u{2029}') =>
-            {
-                out.push_str(&format!("\\u{{{:x}}}", c as u32))
-            }
-            c => out.push(c),
-        }
+        scapa(c, &mut out);
     }
     out
+}
+
+/// Un caracter scris ca secventa vizibila: control (rand nou, ESC, NEL), orice
+/// invizibil (Unicode Cf, cu bidi: aceeasi regula ca in `cli`,
+/// `db::caracter_invizibil`) si separatorii de rand Unicode. Toate fac o linie
+/// sa arate altceva decat contine (F-B7, K-PLATFORMA-12).
+fn scapa(c: char, out: &mut String) {
+    match c {
+        '\n' => out.push_str("\\n"),
+        '\r' => out.push_str("\\r"),
+        '\t' => out.push_str("\\t"),
+        c if c.is_control()
+            || gmotion_db::caracter_invizibil(c)
+            || matches!(c, '\u{2028}' | '\u{2029}') =>
+        {
+            out.push_str(&format!("\\u{{{:x}}}", c as u32))
+        }
+        c => out.push(c),
+    }
+}
+
+/// Campurile unui eveniment (si mesajul), curatate cu [`scapa`], pentru
+/// fisierul de jurnal si pentru terminal. Pana la K-PLATFORMA-12 doar
+/// tamponul le curata: in fisier si pe stderr un nume cu `ESC[8m` ascundea
+/// restul liniei, `U+202E` o intorcea, iar `U+2028` fabrica linii `[ERROR]`
+/// false. Culorile vin doar de la formatter (`with_ansi`), nu din date.
+fn campuri_curate() -> impl for<'w> tracing_subscriber::fmt::FormatFields<'w> + 'static {
+    use tracing_subscriber::field::MakeExt;
+    tracing_subscriber::fmt::format::debug_fn(
+        |w: &mut tracing_subscriber::fmt::format::Writer<'_>,
+         camp: &tracing::field::Field,
+         val: &dyn std::fmt::Debug| {
+            let mut v = String::new();
+            for c in format!("{val:?}").chars() {
+                scapa(c, &mut v);
+            }
+            if camp.name() == "message" {
+                write!(w, "{v}")
+            } else {
+                write!(w, "{}={v}", camp.name())
+            }
+        },
+    )
+    .delimited(" ")
 }
 
 /// Porneste jurnalul. Sigur de chemat de mai multe ori: a doua chemare nu face
@@ -337,6 +368,7 @@ fn porneste_intern(fisier: Option<std::fs::File>) {
         tracing_subscriber::fmt::layer()
             .with_target(true)
             .with_ansi(false)
+            .fmt_fields(campuri_curate())
             .with_writer(Mutex::new(Curatat(f)))
             .with_filter(tracing_subscriber::EnvFilter::new(
                 "info,tiberius=error,gmotion=debug",
@@ -354,6 +386,7 @@ fn porneste_intern(fisier: Option<std::fs::File>) {
                 // Culori doar pe terminal: redirectat intr-un fisier sau
                 // capturat de alt program, codurile ANSI devin gunoi.
                 .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stderr()))
+                .fmt_fields(campuri_curate())
                 .with_writer(|| Curatat(std::io::stderr()))
                 .with_filter(env()),
         )
@@ -400,6 +433,14 @@ mod teste {
     fn caracterele_de_directie_se_scapa() {
         let l = curata_linie("a\u{202e}b\u{2028}c");
         assert_eq!(l, "a\\u{202e}b\\u{2028}c");
+    }
+
+    /// K-PLATFORMA-12: aceeasi regula ca in `cli` (Unicode Cf, `db::
+    /// caracter_invizibil`): latimea zero si BOM-ul din mijloc nu se ascund.
+    #[test]
+    fn caracterele_invizibile_se_scapa() {
+        let l = curata_linie("a\u{200b}b\u{feff}c\u{85}d\u{2029}e");
+        assert_eq!(l, "a\\u{200b}b\\u{feff}c\\u{85}d\\u{2029}e");
     }
 
     #[test]
@@ -478,6 +519,46 @@ mod teste {
             curata_linie("\"citat\" la capete \""),
             "\"citat\" la capete \""
         );
+    }
+
+    /// K-PLATFORMA-12: in fisier si pe terminal, un camp cu ESC, bidi,
+    /// `U+2028` sau NEL iese scapat; culorile formatului raman.
+    #[test]
+    fn campurile_se_curata_si_in_fisier_si_pe_terminal() {
+        use tracing_subscriber::layer::SubscriberExt;
+        #[derive(Clone, Default)]
+        struct Tinta(std::sync::Arc<Mutex<Vec<u8>>>);
+        impl std::io::Write for Tinta {
+            fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(b);
+                Ok(b.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let rau = "SRV\x1b[8mASCUNS\x1b[0m\u{202e}exe.txt\u{2028}[ERROR] fals\u{85}x";
+        for ansi in [false, true] {
+            let t = Tinta::default();
+            let t2 = t.clone();
+            let sub = tracing_subscriber::registry().with(
+                tracing_subscriber::fmt::layer()
+                    .with_ansi(ansi)
+                    .fmt_fields(campuri_curate())
+                    .with_writer(move || Curatat(t2.clone())),
+            );
+            tracing::subscriber::with_default(sub, || {
+                tracing::info!(target: "gmotion::proba", server = %rau, "mesaj {}", rau);
+            });
+            let iesire = String::from_utf8(t.0.lock().unwrap().clone()).unwrap();
+            assert!(!iesire.contains("\x1b[8m"), "{iesire:?}");
+            for brut in ['\u{202e}', '\u{2028}', '\u{85}'] {
+                assert!(!iesire.contains(brut), "{iesire:?}");
+            }
+            assert!(iesire.contains("server=SRV\\u{1b}[8mASCUNS"), "{iesire:?}");
+            assert!(iesire.contains("mesaj SRV\\u{1b}[8m"), "{iesire:?}");
+            assert_eq!(iesire.lines().count(), 1, "{iesire:?}");
+        }
     }
 
     /// Jurnalul din fereastra arata doar ce scrie aplicatia: winit, TLS si
