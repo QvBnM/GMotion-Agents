@@ -398,6 +398,47 @@ fn instantaneu_nu_inlocuieste_un_link_si_nu_scrie_prin_temporar() {
     std::fs::remove_dir_all(&d).ok();
 }
 
+/// K-CLI-04 (auditul Kamikaze): `-o` egal cu `--sursa` distrugea
+/// instantaneul, adesea singura copie a unui bug de pe productie.
+#[test]
+fn iesirea_nu_poate_fi_chiar_instantaneul_de_intrare() {
+    let d = dir("k-cli-04");
+    let inst = d.join("inst.json");
+    scrie_instantaneu(&inst);
+    let original = std::fs::read(&inst).unwrap();
+    let i = inst.to_str().unwrap();
+    // aceeasi cale, scrisa altfel
+    let altfel = d.join(".").join("inst.json");
+    let a = altfel.to_str().unwrap();
+    for args in [
+        vec!["export", "--sursa", i, "--referinta", "Referinta", "-o", a],
+        vec!["plan", "--sursa", i, "--referinta", "Referinta", "-o", i],
+        vec!["instantaneu", "--sursa", i, "-o", a],
+    ] {
+        let o = ruleaza_in(&args, Some(&d));
+        assert!(!o.status.success(), "{args:?}: {}", out(&o));
+        assert!(err(&o).contains("GM-CLI-010"), "{args:?}: {}", err(&o));
+        assert_eq!(std::fs::read(&inst).unwrap(), original, "{args:?}");
+    }
+    // alt fisier existent se suprascrie, ca pana acum (alegerea lui Mihai)
+    let alt = d.join("alt.csv");
+    std::fs::write(&alt, "vechi").unwrap();
+    let o = ruleaza_in(
+        &[
+            "export",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+            "-o",
+            alt.to_str().unwrap(),
+        ],
+        Some(&d),
+    );
+    assert!(o.status.success(), "{}", err(&o));
+    std::fs::remove_dir_all(&d).ok();
+}
+
 #[test]
 fn esecurile_dau_cod_nenul_si_scriu_pe_erori() {
     let d = dir("esecuri");

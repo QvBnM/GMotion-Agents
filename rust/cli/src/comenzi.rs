@@ -189,6 +189,27 @@ pub fn testeaza(args: &ArgumenteSursa, format: Format) -> Result<(), String> {
     }
 }
 
+/// `GM-CLI-010`: fisierul de iesire e chiar instantaneul de intrare. Scris
+/// peste, se pierdea adesea singura copie a unui bug de pe productie
+/// (K-CLI-04). Alt fisier existent se suprascrie, ca pana acum.
+fn nu_e_intrarea(args: &ArgumenteSursa, iesire: &Path) -> Result<(), String> {
+    let Some(sursa) = args.sursa.as_deref() else {
+        return Ok(());
+    };
+    let acelasi = match (std::fs::canonicalize(sursa), std::fs::canonicalize(iesire)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    };
+    if acelasi {
+        return Err(format!(
+            "[GM-CLI-010] fisierul de iesire {} e chiar instantaneul de intrare; \
+             scris peste, s-ar pierde. Alege alta cale cu -o",
+            iesire.display()
+        ));
+    }
+    Ok(())
+}
+
 pub fn instantaneu(
     args: &ArgumenteSursa,
     baze_cerute: Option<&str>,
@@ -196,6 +217,7 @@ pub fn instantaneu(
     nota: &str,
     format: Format,
 ) -> Result<(), String> {
+    nu_e_intrarea(args, iesire)?;
     let mut s = args.deschide()?;
     let lista_baze = match baze_cerute {
         Some(b) => lista(b),
@@ -1263,6 +1285,7 @@ pub fn export(
     }
     let cale =
         iesire.unwrap_or_else(|| PathBuf::from(format!("gmotion_export_{}.csv", acum_compact())));
+    nu_e_intrarea(args, &cale)?;
     // starea de revizuire vine din sesiune: altfel „Rezolvat" si „Omis" ies
     // mereu NU, iar exportul minte despre munca facuta (F-C2 din auditul QA)
     let (revizuire, _) = salvate(args, referinta)?;
@@ -1462,6 +1485,7 @@ pub fn plan(
     decizii_cazute(&p, &r.comparare.randuri, &revizuire, &editari, false)?;
     let cale = iesire.unwrap_or_else(|| PathBuf::from(format!("plan_{}.json", acum_compact())));
     let text = serde_json::to_string_pretty(&p).map_err(|e| e.to_string())?;
+    nu_e_intrarea(args, &cale)?;
     gmotion_platforma::cai::scrie_atomic(&cale, text.as_bytes())
         .map_err(|e| format!("[GM-CLI-007] nu pot scrie {}: {e}", cale.display()))?;
     format.progres(&format!(
