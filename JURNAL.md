@@ -4288,3 +4288,17 @@ data mai noua, iar de la ea incolo cer semnatura si numar.
 
 **Dupa merge (Mihai):** cu actualizarea reparata, rapoartele auditului intra
 in repo, in `cercetare/audit-kamikaze-2026-12-14/`, prin PR.
+
+## 2026-12-15 — `--aplica N --la L` fara nimic de adus: refuz, nu stergere
+
+K-CLI-01 din auditul Kamikaze. O diferenta care exista doar in modificata,
+aplicata fara `--la`, se sterge. Cu `--la`, `core::aplica_blocuri_la` o
+ignora (A2, 2026-11-22: tras peste alt bloc, nu-l sterge pe acela) si
+intorcea textul neschimbat, care se salva ca text final.
+
+**Decizia:** `aplica_blocuri_la` intoarce `None` cand niciun bloc n-are ce
+aduce; `editare` refuza cu GM-CLI-001 si trimite la `--aplica N` fara `--la`.
+
+**Alternativa respinsa:** ca `--la` sa stearga blocul pe locul lui, ca fara
+`--la`. Ar schimba si tragerea din editor (un bloc tras ar disparea), iar
+locul dat de om n-ar mai insemna nimic. Refuzul nu schimba editorul.

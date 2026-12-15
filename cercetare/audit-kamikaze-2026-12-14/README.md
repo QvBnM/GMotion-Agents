@@ -28,7 +28,16 @@ a reparat actualizarea:
 Raman din livrare: actiunile neprinse la SHA (K-LIVRARE-3) si datele
 clientului din repo (K-LIVRARE-13, decizia lui Mihai).
 
-**Urmatoarea gasire critica, nereparata:** K-CLI-01.
+Branch-ul `claude/zen-lamport-4q28r7` (2026-12-15):
+
+- K-CLI-01, commit `def5f1f`: `core::aplica_blocuri_la` intoarce `None`
+  cand n-are ce aduce; `editare --aplica N --la L` refuza cu GM-CLI-001,
+  nimic salvat.
+- K-CLI-02, partial, commit `ae31b65`: textul din `--aplica` trece prin
+  `verifica_text_final`. Ramane: `--la` pe o linie identica in ambele texte
+  o inlocuieste, desi ajutorul spune ca insereaza (`core::loc_la_linie`).
+
+Nu mai e nicio gasire CRITIC nereparata. Urmatoarele sunt cele MARE.
 
 Restul gasirilor e nereparat. Cine repara una o noteaza aici: codul gasirii,
 commit-ul.
