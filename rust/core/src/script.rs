@@ -578,11 +578,12 @@ struct Corpuri<'a> {
     blocuri: Vec<usize>,
     /// Jetonul e primul de pe randul lui.
     la_inceput_de_rand: Vec<bool>,
+    /// Pentru un `IF` / `WHILE`, capatul (exclus) instructiunii lui
+    /// ([`Corpuri::sfarsit_if`]). Calculate de la coada batch-ului spre cap:
+    /// un `IF` pus in corpul altuia e mai la dreapta, deci e deja calculat,
+    /// fara recursie si fara sa-l calculeze fiecare `IF` dinaintea lui.
+    ifuri: Vec<usize>,
 }
-
-/// Cat de adanc se urmaresc `IF`-uri puse direct unul in corpul altuia;
-/// mai adanc, corpul tine pana la capatul batch-ului (ca inainte).
-const MAX_IF_IN_IF: usize = 16;
 
 impl<'a> Corpuri<'a> {
     fn new(batch: &str, j: &'a [Jeton], paranteze: &'a [usize]) -> Self {
@@ -612,12 +613,19 @@ impl<'a> Corpuri<'a> {
                         .is_some_and(|intre| intre.contains(['\n', '\r']))
             })
             .collect();
-        Corpuri {
+        let mut c = Corpuri {
             j,
             paranteze,
             blocuri,
             la_inceput_de_rand,
+            ifuri: vec![j.len(); j.len()],
+        };
+        for k in (0..j.len()).rev() {
+            if e_unul(j.get(k), &["if", "while"]) {
+                c.ifuri[k] = c.sfarsit_if(k);
+            }
         }
+        c
     }
 
     /// Sare peste paranteza sau blocul `CASE` / `BEGIN` care incepe la `k`.
@@ -633,10 +641,7 @@ impl<'a> Corpuri<'a> {
 
     /// Capatul (exclus) instructiunii `IF` / `WHILE` de la `i`: conditia,
     /// corpul si, la `IF`, ramura `ELSE`.
-    fn sfarsit_if(&self, i: usize, adancime: usize) -> usize {
-        if adancime > MAX_IF_IN_IF {
-            return self.j.len();
-        }
+    fn sfarsit_if(&self, i: usize) -> usize {
         // conditia tine pana la primul cuvant care incepe o instructiune, in
         // afara parantezelor; `UPDATE(col)` dintr-un trigger e functie
         let mut k = i + 1;
@@ -648,9 +653,9 @@ impl<'a> Corpuri<'a> {
             }
             k = self.peste(k);
         }
-        let mut e = self.sfarsit_corp(k, adancime + 1);
+        let mut e = self.sfarsit_corp(k);
         if e_cuvant(self.j.get(i), "if") && e_cuvant(self.j.get(e), "else") {
-            e = self.sfarsit_corp(e + 1, adancime + 1);
+            e = self.sfarsit_corp(e + 1);
         }
         e
     }
@@ -658,7 +663,7 @@ impl<'a> Corpuri<'a> {
     /// Capatul (exclus) corpului care incepe la `k`: un bloc `BEGIN ... END`
     /// (cu `BEGIN CATCH`-ul de dupa un `END TRY`), un `IF` / `WHILE` intreg
     /// sau o singura instructiune.
-    fn sfarsit_corp(&self, k: usize, adancime: usize) -> usize {
+    fn sfarsit_corp(&self, k: usize) -> usize {
         let j = self.j;
         if k >= j.len() {
             return j.len();
@@ -674,7 +679,7 @@ impl<'a> Corpuri<'a> {
             return e;
         }
         if e_unul(j.get(k), &["if", "while"]) {
-            return self.sfarsit_if(k, adancime);
+            return self.ifuri.get(k).copied().unwrap_or(j.len());
         }
         // o singura instructiune: pana la `;`, la `ELSE`, la `END`-ul
         // blocului care o cuprinde, la un cuvant care nu poate fi decat
@@ -1089,13 +1094,13 @@ impl Cititor<'_> {
             let t = &j[i];
             // ce urmeaza dupa un `IF` / `WHILE` poate sa nu ruleze
             if e_unul(Some(t), &["if", "while"]) {
-                conditionat_pana = conditionat_pana.max(corpuri.sfarsit_if(i, 0));
+                conditionat_pana = conditionat_pana.max(corpuri.ifuri[i]);
                 i += 1;
                 continue;
             }
             // un `ELSE` ramas fara `IF`-ul lui (corpul citit prea scurt)
             if e_cuvant(Some(t), "else") {
-                conditionat_pana = conditionat_pana.max(corpuri.sfarsit_corp(i + 1, 0));
+                conditionat_pana = conditionat_pana.max(corpuri.sfarsit_corp(i + 1));
                 i += 1;
                 continue;
             }
