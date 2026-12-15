@@ -151,6 +151,14 @@ impl Instantaneu {
     /// `x];DROP DATABASE Prod;--` sau doua obiecte cu acelasi nume (ultimul
     /// castiga, tacut) treceau mai departe.
     fn valideaza(&self) -> Result<(), String> {
+        // serverul declarat intra in cheia sesiunii, in bara laterala si in
+        // jurnal: ESC, NUL sau rand nou fabricau linii false (K-PLATFORMA-17)
+        if self.server.chars().any(crate::eroare::caracter_ascuns) {
+            return Err(format!(
+                "serverul declarat {:?} contine caractere de control sau invizibile",
+                self.server
+            ));
+        }
         for (baza, obiecte) in &self.baze {
             if crate::eroare::valideaza_baza(baza).is_err() {
                 return Err(format!("numele de baza {baza:?} nu e valid"));
@@ -446,6 +454,28 @@ mod teste {
             r#"{{"versiune":1,"server":"S","creat":"c","baze":{{"B":[{PA}],"C":[{PB}]}}}}"#
         );
         assert_eq!(din_text("fara-dublura", &json).unwrap().baze.len(), 2);
+    }
+
+    /// K-PLATFORMA-17: serverul declarat intra in cheia sesiunii, in bara
+    /// laterala si in jurnal: aceeasi regula ca numele de baza.
+    #[test]
+    fn serverul_declarat_in_instantaneu_se_valideaza() {
+        for server in [
+            "PROD\\u001b[2J",
+            "PROD\\u0000",
+            "PROD\\n[ERROR] fals",
+            "P\\u202eX",
+        ] {
+            let json = format!(
+                r#"{{"versiune":1,"server":"{server}","creat":"c","baze":{{"B":[{PA}]}}}}"#
+            );
+            let e = din_text("server", &json).unwrap_err();
+            assert_eq!(e.cod(), "GM-DB-007", "{server}");
+        }
+        let json = format!(
+            r#"{{"versiune":1,"server":"SRV01\\SQL, 2019","creat":"c","baze":{{"B":[{PA}]}}}}"#
+        );
+        assert!(din_text("server-bun", &json).is_ok());
     }
 
     /// K-CLI-05: un director, un fisier peste limita (rar, deci fara sa

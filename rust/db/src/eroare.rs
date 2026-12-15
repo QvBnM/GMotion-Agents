@@ -147,15 +147,17 @@ pub fn valideaza_nume(n: &str) -> Rezultat<()> {
 /// antetul scripturilor si in lista de baze aratand altceva (K-PLATFORMA-16).
 /// Limita de 128 e in unitati UTF-16, cum numara SQL Server `sysname`.
 pub fn valideaza_baza(n: &str) -> Rezultat<()> {
-    if n.trim().is_empty()
-        || n.encode_utf16().count() > 128
-        || n.chars().any(|c| {
-            c.is_control() || caracter_invizibil(c) || matches!(c, '\u{2028}' | '\u{2029}')
-        })
-    {
+    if n.trim().is_empty() || n.encode_utf16().count() > 128 || n.chars().any(caracter_ascuns) {
         return Err(Eroare::BazaInvalida(n.to_string()));
     }
     Ok(())
+}
+
+/// Un caracter care face un nume sa arate altceva decat contine: control
+/// (rand nou, ESC), invizibil (Unicode Cf) sau separator de rand
+/// (`U+2028`/`U+2029`). Aceeasi regula pentru baze si serverul declarat.
+pub(crate) fn caracter_ascuns(c: char) -> bool {
+    c.is_control() || caracter_invizibil(c) || matches!(c, '\u{2028}' | '\u{2029}')
 }
 
 /// Caracterele de directie (bidi): schimba ordinea in care se afiseaza
