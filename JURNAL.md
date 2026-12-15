@@ -4285,3 +4285,6 @@ data mai noua, iar de la ea incolo cer semnatura si numar.
   semneaza. Semnatura protejeaza release-ul, nu lantul de aprovizionare.
 - Workflow-ul din `GMotion-rust` publica inca de pe `claude/**`, pentru
   aplicatiile care n-au trecut pe `GMotion-Agents`.
+
+**Dupa merge (Mihai):** cu actualizarea reparata, rapoartele auditului intra
+in repo, in `cercetare/audit-kamikaze-2026-12-14/`, prin PR.

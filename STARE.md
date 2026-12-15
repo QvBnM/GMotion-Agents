@@ -74,15 +74,14 @@ creat, cu tot istoricul; `CLAUDE_CODE_OAUTH_TOKEN` pus; `main-la-zi`
 oprit si sters; repo-ul e public. Actualizarile vin din `GMotion-Agents`;
 o ultima versiune publicata in `GMotion-rust` muta pe ele aplicatiile deja
 instalate. Ruleset-ul pe `main` e pus.
-Audit Kamikaze (2026-12-14): 115 gasiri, rapoartele **in afara repo-ului**
-pana se repara actualizarea (Mihai). Branch-ul `claude/actualizare-sigura`
-repara actualizarea: publicare doar de pe `main` dupa teste, semnatura,
-numar in loc de data, inlocuire totul sau nimic (JURNAL, 2026-12-14).
-**Asteptat de la Mihai:** cheia de semnare (secretul
-`GMOTION_CHEIE_SEMNARE` + linia publica in `cheie-actualizare.pub`), apoi
-merge la PR #1 si la PR-ul actualizarii, cu merge commit.
-**Urmatorul pas:** dupa merge, celelalte gasiri ale auditului, pe gravitate
-(2 CRITIC: K-CLI-01, K-LIVRARE-1, rezolvat aici); apoi pasul 5.
+Audit Kamikaze (2026-12-14): 115 gasiri, in
+`cercetare/audit-kamikaze-2026-12-14/` (README = sumar si ce s-a reparat).
+Actualizarea e reparata si publicata semnat (PR #2, numar 452; JURNAL,
+2026-12-14).
+**Urmatorul pas:** K-CLI-01 (`editare --aplica` salveaza textul gresit),
+apoi restul gasirilor pe gravitate si pasul 5 din plan (corpusul de
+caracterizare), cand il da Mihai. **Decizie la Mihai:** K-LIVRARE-13, date
+ale clientului in repo-ul public.
 
 ---
 
