@@ -1,7 +1,11 @@
 """Ruleaza cazurile de test prin motorul PYTHON (motor.py) si scrie rezultatele.
 
 Se ruleaza din radacina repo-ului:
-    python3 -I referinta/genereaza.py
+    python3 -I referinta/genereaza.py            scrie referinta/rezultate_python.json
+    python3 -I referinta/genereaza.py <iesire>   scrie in <iesire>, fixture-ul neatins
+
+Poarta foloseste a doua forma si compara: o poarta oprita la jumatate nu
+mai poate lasa fixture-ul regenerat pe disc (audit Kamikaze, K-LIVRARE-8).
 """
 import json
 import os
@@ -34,7 +38,7 @@ for c in cazuri:
         "tipuri": [r["tip"] for r in randuri],
     })
 
-cale = os.path.join(AICI, "rezultate_python.json")
+cale = sys.argv[1] if len(sys.argv) > 1 else os.path.join(AICI, "rezultate_python.json")
 # `newline=""`: in modul text, pe Windows, Python traduce "\n" in "\r\n", deci
 # fixture-ul ieseai altul decat pe Linux si poarta de pe Windows, care il
 # compara octet cu octet, cadea pe o divergenta care nu exista (2026-11-25).

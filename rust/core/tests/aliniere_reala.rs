@@ -10,6 +10,13 @@
 //! antetul obiectului (primul `CREATE` / `ALTER` din fiecare text) e perechea
 //! antetului, oricat de diferite ar fi.
 
+// I/O are voie aici (fixture-uri, ceas); `rust/core/clippy.toml` e pentru biblioteca.
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    clippy::disallowed_macros
+)]
+
 use gmotion_core::{diff_aliniat, pregateste_afisare, TipDiferenta};
 
 fn alinierea(before: &str, after: &str) -> Vec<gmotion_core::RandDiff> {

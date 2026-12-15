@@ -3,6 +3,13 @@
 //! sunt toate valide, deci nu au voie sa iasa probleme. Un fals pozitiv aici
 //! ar fi un avertisment rosu pe fiecare obiect al utilizatorului.
 
+// I/O are voie aici (fixture-uri, ceas); `rust/core/clippy.toml` e pentru biblioteca.
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    clippy::disallowed_macros
+)]
+
 #[test]
 fn obiectele_reale_nu_au_probleme_de_structura() {
     let cale = concat!(

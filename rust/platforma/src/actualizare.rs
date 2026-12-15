@@ -84,6 +84,15 @@ pub struct FisierPublicat {
     pub marime: u64,
     /// SHA-256, hex cu litere mici.
     pub sha256: String,
+    /// Numele asset-ului de descarcat, daca difera de cheie
+    /// (`gmotion-ui-612.exe`). Un nume cu numarul versiunii nu se inlocuieste
+    /// niciodata, deci un manifest arata mereu spre fisiere care exista si se
+    /// potrivesc; cu numele fix, cine actualiza in secundele publicarii lua
+    /// exe nou cu manifest vechi si „amprenta nu se potriveste" (audit
+    /// Kamikaze, K-LIVRARE-21). Lipseste in manifestele mai vechi: atunci
+    /// se descarca dupa cheie.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub descarca: Option<String>,
 }
 
 impl Manifest {
@@ -110,6 +119,11 @@ impl Manifest {
         for (nume, f) in &m.fisiere {
             if !nume_valid(nume) {
                 return Err(eroare_manifest(format!("nume de fisier invalid: {nume:?}")));
+            }
+            if let Some(d) = f.descarca.as_deref().filter(|d| !nume_valid(d)) {
+                return Err(eroare_manifest(format!(
+                    "nume de descarcare invalid pentru {nume}: {d:?}"
+                )));
             }
             if f.sha256.len() != 64
                 || !f
@@ -447,10 +461,11 @@ pub fn aplica_cu_pasi(
             let tinta = director.join(nume);
             let nou = cu_sufix(&tinta, SUFIX_NOU);
             noi.push((nou.clone(), tinta));
-            let url = format!("{baza}/{nume}");
+            let publicat = &m.fisiere[nume.as_str()];
+            let url = format!("{baza}/{}", publicat.descarca.as_deref().unwrap_or(nume));
             tracing::info!(target: TINTA, %url, "descarc");
             d.fisier(&url, &nou)?;
-            verifica_fisier(&nou, nume, &m.fisiere[nume.as_str()])?;
+            verifica_fisier(&nou, nume, publicat)?;
         }
         Ok(())
     })();
