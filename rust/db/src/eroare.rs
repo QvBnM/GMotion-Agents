@@ -141,11 +141,17 @@ pub fn valideaza_nume(n: &str) -> Rezultat<()> {
 /// strica jurnalele si scripturile) si numele peste limita SQL Server.
 ///
 /// Refuzate si caracterele bidi (`U+202E`...): intorc vizual numele in
-/// terminal si in fereastra, deci o baza poate parea alta (K-CLI-14).
+/// terminal si in fereastra, deci o baza poate parea alta (K-CLI-14). La fel
+/// orice caracter invizibil (Unicode Cf: latime zero, BOM), separatorii de
+/// rand `U+2028`/`U+2029` si numele doar din spatii: ajungeau in jurnal, in
+/// antetul scripturilor si in lista de baze aratand altceva (K-PLATFORMA-16).
+/// Limita de 128 e in unitati UTF-16, cum numara SQL Server `sysname`.
 pub fn valideaza_baza(n: &str) -> Rezultat<()> {
-    if n.is_empty()
-        || n.chars().count() > 128
-        || n.chars().any(|c| c.is_control() || caracter_bidi(c))
+    if n.trim().is_empty()
+        || n.encode_utf16().count() > 128
+        || n.chars().any(|c| {
+            c.is_control() || caracter_invizibil(c) || matches!(c, '\u{2028}' | '\u{2029}')
+        })
     {
         return Err(Eroare::BazaInvalida(n.to_string()));
     }
@@ -326,15 +332,40 @@ mod teste {
     fn bidi_se_refuza_in_numele_de_baza_si_invizibilele_se_recunosc() {
         assert!(valideaza_baza("Ref\u{202E}").is_err());
         assert!(valideaza_baza("Contabilitate 2024").is_ok());
-        assert!(
-            valideaza_baza("Ba\u{200B}za").is_ok(),
-            "latime zero: doar ascuns la afisare"
-        );
         assert!(caracter_invizibil('\u{200B}') && caracter_invizibil('\u{FEFF}'));
         assert!(caracter_bidi('\u{2067}') && !caracter_bidi('a'));
         assert!(
             !caracter_invizibil('\u{0219}'),
             "diacriticele nu sunt invizibile"
         );
+    }
+
+    /// K-PLATFORMA-16: trec doar numele care se vad cum sunt. Separatorii de
+    /// rand (`U+2028`), latimea zero, BOM-ul si numele doar din spatii se
+    /// refuza; limita de 128 e in unitati UTF-16, ca la SQL Server.
+    #[test]
+    fn numele_de_baza_care_nu_se_vad_cum_sunt_se_refuza() {
+        let emoji = "\u{1F600}".repeat(65);
+        for n in [
+            "a\u{2028}b",
+            "a\u{2029}b",
+            "a\u{200b}b",
+            "\u{feff}Prod",
+            "Ba\u{200B}za",
+            " ",
+            "   ",
+            "\u{3000}",
+            emoji.as_str(),
+        ] {
+            assert_eq!(
+                valideaza_baza(n).map_err(|e| e.cod()),
+                Err("GM-DB-011"),
+                "{n:?}"
+            );
+        }
+        let la_limita = "\u{1F600}".repeat(64);
+        for n in ["Prod ", " Prod", la_limita.as_str(), &"x".repeat(128)] {
+            assert!(valideaza_baza(n).is_ok(), "{n:?}");
+        }
     }
 }

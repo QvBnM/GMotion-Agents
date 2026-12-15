@@ -74,7 +74,7 @@ se testeaza fara SQL Server.
    `SursaSqlServer` (pe `Autentificare` era derivat pana la audit).
 2. **Numele se valideaza inainte de conectare,** nu dupa. Serverul: doar
    litere, cifre, `_ - . \ ,` (`valideaza_nume`). Baza: orice nume valid in
-   SQL Server, fara caractere de control si bidi (`valideaza_baza`) — ajunge doar in
+   SQL Server, fara control, Cf sau `U+2028` (`valideaza_baza`) — ajunge doar in
    login-ul TDS, niciodata in text SQL. Configuratia se construieste pe
    campuri, nu prin text de conexiune cu `;`.
 3. **Obiectele vin brute.** Nicio transformare in afara de `trim()` pe tip.
@@ -119,7 +119,7 @@ Codurile sunt stabile si apar si in jurnal si pe ecran. Registrul e in
 | `GM-DB-002` | autentificare refuzata: parola, utilizator, drepturi pe baza; si cont blocat (18486), parola expirata (18487) sau de schimbat (18488) | `src/sqlserver.rs`, `cod_conectare` |
 | `GM-DB-003` | auth integrata ceruta pe un sistem care nu o are (orice non-Windows) | `src/sqlserver.rs` |
 | `GM-DB-004` | interogarea cade: drepturi lipsa pe `sys.sql_modules`, baza offline | `src/sqlserver.rs` |
-| `GM-DB-011` | nume de baza gol, peste 128 de caractere, sau cu caractere de control | `src/eroare.rs` |
+| `GM-DB-011` | nume de baza gol, doar spatii, peste 128 unitati UTF-16, control sau invizibile | `src/eroare.rs` |
 | `GM-DB-012` | verificarea pe server ceruta pe un instantaneu | `src/sursa.rs` |
 | `GM-DB-013` | serverul n-a confirmat `PARSEONLY` / `NOEXEC` (un `SELECT 1` a intors randuri): codul nu s-a trimis | `src/sqlserver.rs`, `verifica_pe_conexiune` |
 | `GM-DB-005` | baza ceruta nu exista in sursa | `src/sqlserver.rs`, `src/fixture.rs` |
