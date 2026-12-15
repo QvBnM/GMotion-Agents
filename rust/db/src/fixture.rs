@@ -122,7 +122,7 @@ impl Instantaneu {
                 cale: cale.display().to_string(),
                 detaliu: e.to_string(),
             })?;
-        let text = text_din_octeti(&octeti).map_err(|detaliu| Eroare::CitireInstantaneu {
+        let text = text_din_vec(octeti).map_err(|detaliu| Eroare::CitireInstantaneu {
             cale: cale.display().to_string(),
             detaliu,
         })?;
@@ -304,7 +304,7 @@ pub fn citeste_text(cale: &Path) -> Rezultat<String> {
         cale: cale.display().to_string(),
         detaliu: e.to_string(),
     })?;
-    text_din_octeti(&octeti).map_err(|detaliu| Eroare::FisierNuEText {
+    text_din_vec(octeti).map_err(|detaliu| Eroare::FisierNuEText {
         cale: cale.display().to_string(),
         detaliu,
     })
@@ -353,6 +353,20 @@ pub fn citeste_octeti(cale: &Path, limita: u64) -> std::io::Result<Vec<u8>> {
         return Err(prea_mare());
     }
     Ok(octeti)
+}
+
+/// Ca [`text_din_octeti`], dar pe vectorul citit, fara copie cand e UTF-8:
+/// un instantaneu de sute de MB ocupa altfel de doua ori memoria inainte de
+/// parsare (K-PLATFORMA-18; plafonul e `LIMITA_INSTANTANEU`, K-CLI-05).
+fn text_din_vec(mut o: Vec<u8>) -> Result<String, String> {
+    match o.as_slice() {
+        [0xFF, 0xFE, ..] | [0xFE, 0xFF, ..] => text_din_octeti(&o),
+        [0xEF, 0xBB, 0xBF, ..] => {
+            o.drain(..3);
+            String::from_utf8(o).map_err(|e| e.to_string())
+        }
+        _ => String::from_utf8(o).map_err(|e| e.to_string()),
+    }
 }
 
 /// Textul unui instantaneu: UTF-8 cu sau fara BOM, sau UTF-16 cu BOM (un
@@ -476,6 +490,22 @@ mod teste {
             r#"{{"versiune":1,"server":"SRV01\\SQL, 2019","creat":"c","baze":{{"B":[{PA}]}}}}"#
         );
         assert!(din_text("server-bun", &json).is_ok());
+    }
+
+    /// K-PLATFORMA-18: drumul fara copie da acelasi text ca `text_din_octeti`.
+    #[test]
+    fn textul_din_vector_e_acelasi_ca_din_octeti() {
+        let mut le = vec![0xFF, 0xFE];
+        le.extend("ab".encode_utf16().flat_map(u16::to_le_bytes));
+        for o in [
+            b"abc".to_vec(),
+            vec![0xEF, 0xBB, 0xBF, b'x'],
+            le,
+            vec![0xC3],
+            vec![],
+        ] {
+            assert_eq!(text_din_vec(o.clone()), text_din_octeti(&o), "{o:?}");
+        }
     }
 
     /// K-CLI-05: un director, un fisier peste limita (rar, deci fara sa
