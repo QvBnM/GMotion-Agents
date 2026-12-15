@@ -3304,3 +3304,35 @@ fn revizuirile_in_paralel_nu_se_pierd() {
     assert_eq!(v["revizuite"], n, "{v}");
     std::fs::remove_dir_all(&d).ok();
 }
+
+/// K-CLI-07 (auditul Kamikaze): o scriere esuata pe iesirea standard (disc
+/// plin la redirectare) dadea cod 0: o rulare programata raporta succes cu un
+/// fisier gol. Iesirea inchisa (`>&-`) nu se poate prinde: Rust o redeschide
+/// pe `/dev/null` la pornire, deci e totuna cu `> /dev/null`.
+#[cfg(target_os = "linux")]
+#[test]
+fn iesirea_care_nu_se_poate_scrie_da_cod_nenul() {
+    let d = dir("k-cli-07");
+    let inst = d.join("inst.json");
+    scrie_instantaneu(&inst);
+    let i = inst.to_str().unwrap();
+    for json in [false, true] {
+        let mut args = vec!["compara", "--sursa", i, "--referinta", "Referinta"];
+        if json {
+            args.insert(0, "--json");
+        }
+        let plin = std::fs::OpenOptions::new()
+            .write(true)
+            .open("/dev/full")
+            .unwrap();
+        let o = Command::new(EXE)
+            .args(&args)
+            .env("GMOTION_JURNAL", "error")
+            .stdout(plin)
+            .output()
+            .unwrap();
+        assert!(!o.status.success(), "json={json}: {}", err(&o));
+        assert!(err(&o).contains("GM-CLI-011"), "json={json}: {}", err(&o));
+    }
+    std::fs::remove_dir_all(&d).ok();
+}

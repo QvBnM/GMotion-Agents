@@ -615,6 +615,14 @@ fn main() -> std::process::ExitCode {
         } => comenzi::export(sursa, referinta, baze.as_deref(), iesire.clone(), format),
     };
 
+    // ce n-a ajuns pe iesirea standard e esec, nu succes (K-CLI-07); o
+    // eroare a comenzii ramane cea spusa
+    let rezultat = rezultat.and_then(|()| match afisare::esec_iesire() {
+        Some(e) => Err(format!(
+            "[GM-CLI-011] iesirea standard nu s-a putut scrie: {e}"
+        )),
+        None => Ok(()),
+    });
     match rezultat {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(mesaj) => {

@@ -34,10 +34,15 @@ impl Format {
         match self {
             // progresul nu e rezultatul comenzii: o teava inchisa nu opreste
             // un deploy inainte sa scrie (N8 din auditul 2026-11-23)
+            // alta eroare (disc plin) se tine minte: iesirea redirectata e
+            // jurnalul rularii, si lipsa lui da cod nenul la final (K-CLI-07)
             Format::Text => {
-                use std::io::Write;
                 let mut o = std::io::stdout().lock();
-                let _ = writeln!(o, "{mesaj}");
+                if let Err(e) = writeln!(o, "{mesaj}") {
+                    if e.kind() != std::io::ErrorKind::BrokenPipe {
+                        tine_minte(&e);
+                    }
+                }
             }
             Format::Json => eprintln!("{mesaj}"),
         }
@@ -378,14 +383,21 @@ pub fn cod_din_mesaj(mesaj: &str) -> Option<&str> {
         .filter(|c| c.len() <= 20 && c.chars().all(|x| x.is_ascii_alphanumeric() || x == '-'))
 }
 
+///
+/// O eroare de scriere nu se intoarce: se tine minte (`esec_iesire`) si da
+/// `GM-CLI-011` la final, ca la `scrie!`.
 pub fn scrie_json<T: serde::Serialize>(v: &T) -> std::io::Result<()> {
     let text = serde_json::to_string_pretty(v)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
     let mut o = std::io::stdout().lock();
-    teava(
+    if let Err(e) = teava(
         o.write_all(text.as_bytes())
-            .and_then(|()| o.write_all(b"\n")),
-    )
+            .and_then(|()| o.write_all(b"\n"))
+            .and_then(|()| o.flush()),
+    ) {
+        tine_minte(&e);
+    }
+    Ok(())
 }
 
 /// Text fara rand nou la final (tabelele), cu aceeasi regula de teava ca
@@ -393,18 +405,38 @@ pub fn scrie_json<T: serde::Serialize>(v: &T) -> std::io::Result<()> {
 pub fn bucata(text: &str) {
     let mut o = std::io::stdout().lock();
     if let Err(e) = teava(o.write_all(text.as_bytes())) {
-        eprintln!("Eroare la scrierea iesirii: {e}");
+        tine_minte(&e);
     }
 }
 
 /// O linie pe iesirea standard (`scrie!`).
 pub fn linie(args: std::fmt::Arguments<'_>) {
     let mut o = std::io::stdout().lock();
-    // o alta eroare de scriere (disc plin la redirectare) nu are unde fi spusa
-    // decat pe erori; comanda merge mai departe, ca `println!` pana acum
+    // o alta eroare de scriere (disc plin la redirectare) se tine minte si da
+    // cod nenul la final; comanda merge mai departe (K-CLI-07)
     if let Err(e) = teava(o.write_fmt(args).and_then(|()| o.write_all(b"\n"))) {
-        eprintln!("Eroare la scrierea iesirii: {e}");
+        tine_minte(&e);
     }
+}
+
+/// Prima eroare de scriere pe iesirea standard (alta decat teava inchisa).
+static ESEC_IESIRE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+fn tine_minte(e: &std::io::Error) {
+    let _ = ESEC_IESIRE.set(e.to_string());
+}
+
+/// Ce n-a ajuns pe iesirea standard: `main` intoarce atunci `GM-CLI-011`,
+/// nu 0. Inainte, `gmotion compara > /dev/full` spunea eroarea si iesea cu 0
+/// (K-CLI-07).
+pub fn esec_iesire() -> Option<&'static str> {
+    // la final, ce a ramas in tampon trebuie sa ajunga si el
+    if let Err(e) = std::io::stdout().lock().flush() {
+        if e.kind() != std::io::ErrorKind::BrokenPipe {
+            tine_minte(&e);
+        }
+    }
+    ESEC_IESIRE.get().map(String::as_str)
 }
 
 /// Cititorul a inchis teava (`| head`): nu mai e nimeni de anuntat, deci
