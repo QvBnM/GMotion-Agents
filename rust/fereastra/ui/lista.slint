@@ -2051,9 +2051,11 @@ export component FereastraLista inherits Rectangle {
                     padding-left: 24px;
                     padding-right: 24px;
                     spacing: 18px;
-                    // scurtaturile se taie cand nu incap (1024 px), in loc sa
-                    // impinga serverele afara din ecran (auditul 2026-11-22)
-                    Rectangle {
+                    // scurtaturile pleaca cand nu incap (1024 px), in loc sa
+                    // impinga serverele afara din ecran (auditul 2026-11-22).
+                    // Pleaca intregi, de la dreapta: taiate, ramanea un „c" sau
+                    // un „ctrl" orfan lipit de cale (K-UI-7).
+                    scurtaturi := Rectangle {
                         clip: true;
                         horizontal-stretch: 1;
                         min-width: 0px;
@@ -2062,11 +2064,14 @@ export component FereastraLista inherits Rectangle {
                             alignment: start;
                             for k in [{ t: "ctrl j k", e: Texte.obiect-mic }, { t: Texte.tasta-clic, e: Texte.detalii-mic }, { t: Texte.tasta-dublu-clic, e: Texte.deschide-mic }, { t: "ctrl r", e: Texte.revizuit-mic }, { t: "ctrl i", e: Texte.in-plan-mic }, { t: "ctrl o", e: Texte.omite-mic }, { t: "ctrl h", e: Texte.harta-mic }, { t: "ctrl f", e: Texte.cauta-mic }]: HorizontalLayout {
                                 spacing: 6px;
+                                visible: self.x + self.preferred-width <= scurtaturi.width;
                                 Text { text: k.t; font-family: Tema.font-mono; font-size: 11.5px; color: Tema.text; vertical-alignment: center; }
                                 Text { text: k.e; font-family: Tema.font-ui; font-size: 12px; color: Tema.text-tert; vertical-alignment: center; }
                             }
                         }
                     }
+                    // despartitorul dintre scurtaturi si server / cale
+                    VerticalLayout { alignment: center; Rectangle { width: 1px; height: 14px; background: Tema.linie; } }
                     Text { text: root.servere; font-family: Tema.font-ui; font-size: 12px; color: Tema.text-tert; vertical-alignment: center; overflow: elide; min-width: 0px; max-width: 420px; }
                 }
             }
