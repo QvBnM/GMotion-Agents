@@ -501,7 +501,11 @@ fn verifica_nume(nume: &str) -> Rezultat<()> {
     // un nume gol (plan `.json` scris de mana) dadea `CREATE OR ALTER
     // PROCEDURE []`, adica un script invalid la rulare in loc de un refuz
     // inainte de scriere, care e regula zonei (COSMETIC, auditul 2026-11-23)
-    if nume.trim().is_empty() || nume.chars().any(char::is_control) {
+    // U+2028 / U+2029 nu sunt de control, dar `linii_go` le ia drept capat
+    // de linie (ca un editor sau SSMS): in `USE` si in garda `DB_NAME()` un
+    // `GO` despartit asa ar taia batch-ul (K-DEPLOY-7)
+    let rand_nou = |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}');
+    if nume.trim().is_empty() || nume.chars().any(rand_nou) {
         return Err(Eroare::NumeNesigur {
             nume: nume.to_string(),
         });
@@ -3003,6 +3007,35 @@ mod teste {
             problema(&o("dbo.p", "  ")).map(|e| e.cod()),
             Some("GM-MOD-011")
         );
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// K-DEPLOY-7 (auditul Kamikaze): U+2028 / U+2029 sunt capat de linie
+    /// pentru `linii_go` (si poate pentru SSMS), dar treceau de `verifica_nume`;
+    /// in `USE`, in garda `DB_NAME()` si in comentariul blocului ar fi devenit
+    /// linii `GO`.
+    #[test]
+    fn numele_cu_separator_de_linie_unicode_e_refuzat() {
+        for nume in ["dbo.p\u{2028}GO\u{2028}x", "dbo.p\u{2029}x"] {
+            assert_eq!(
+                problema(&o(nume, "CREATE OR ALTER PROCEDURE dbo.p AS SELECT 1")).map(|e| e.cod()),
+                Some("GM-MOD-008"),
+                "{nume:?}"
+            );
+        }
+        let d = dir("baza-u2028");
+        let r = scrie(
+            &d,
+            "Ref",
+            &o_baza(
+                "B\u{2028}GO\u{2028}x",
+                o("dbo.p", "CREATE OR ALTER PROCEDURE dbo.p AS SELECT 1"),
+            ),
+            ModImpartire::PerBaza,
+            0,
+            "acum",
+        );
+        assert_eq!(r.map_err(|e| e.cod()).err(), Some("GM-MOD-008"));
         std::fs::remove_dir_all(&d).ok();
     }
 
