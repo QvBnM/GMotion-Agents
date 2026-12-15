@@ -1149,7 +1149,8 @@ fn ruleaza() -> Result<(), String> {
             let server = if spatiu {
                 gmotion_app::offline::SERVER.to_string()
             } else {
-                s.server.clone()
+                // „instantaneu SRV" in limba ferestrei (K-UI-11)
+                gmotion_app::pornire::sursa_afisata(&s.server, limba)
             };
             // Kit SQL: ce face scriptul in afara compararii de text
             let banda = s.banda_script(limba);

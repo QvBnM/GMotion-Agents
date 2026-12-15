@@ -1,6 +1,6 @@
 # gmotion-app
 
-<!-- api-hash: ec60b718ce792a6c -->
+<!-- api-hash: 9ab925f172d4180d -->
 
 ## Rol
 
@@ -50,6 +50,7 @@ contractul.
 | `deploy::{StareDeploy, Cheie, Deschis, asigura_planul, ecran, Garda, PasAfisat, EroareScriere, ...}` | ecranul de deploy: garda pe obiecte recitite, scrierea cu revenirea |
 | `pornire::{deschide, testeaza, citeste_bazele, compara, compara_cu, citeste, reciteste, Comparata, ...}` | sursa din formular, compararea si citirea pe fir, anulabile |
 | `pornire::{citeste_sql, obiecte_din_instantaneu, fisier_tras, instantanee_gasite}` | sursele panoului offline |
+| `pornire::sursa_afisata` | sursa din bara listei in limba ferestrei; identitatea ramane cheia sesiunii |
 | `offline::{Offline, Spatiu, Sosite, pregateste_spatiul, MAX_SESIUNI, MAX_OCTETI, ...}` | compararea offline: perechile si spatiul lor, pe un singur fir |
 | `fir::{Rulare, Lucru}` | lucrurile lungi pe alt fir, cu nume, durata si progres |
 

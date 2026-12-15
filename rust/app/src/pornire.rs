@@ -191,10 +191,14 @@ pub fn testeaza(c: &Conectare, p: &Parte) -> Result<String, String> {
         let mut s = SursaFixture::din_fisier(cale).map_err(|e| e.to_string())?;
         let baze = s.baze().map_err(|e| e.to_string())?;
         let l = c.limba;
+        // nu `descriere()`: aceea e pentru jurnal, in romana (K-UI-11)
+        let identitate = s.identitate();
+        let server = identitate
+            .strip_prefix("instantaneu ")
+            .unwrap_or(&identitate);
         return Ok(format!(
-            "{} · {} · {}",
+            "{} · {cale} (server {server}) · {}",
             l.alege("instantaneu", "snapshot"),
-            s.descriere(),
             l.numar(baze.len(), ("baza", "baze"), ("database", "databases"))
         ));
     }
@@ -224,6 +228,17 @@ pub fn testeaza(c: &Conectare, p: &Parte) -> Result<String, String> {
     // utilizatorului: altfel „Testeaza" ar cadea acolo unde conectarea merge
     let info = s.verifica("master").map_err(|e| e.to_string())?;
     Ok(descrie_serverul(&info, c.limba))
+}
+
+/// Sursa compararii asa cum se scrie in bara listei, in limba ferestrei.
+/// Identitatea unui instantaneu („instantaneu SRV") e si cheia sesiunii,
+/// deci nu se schimba; doar cuvantul din fata se traduce la afisare
+/// (K-UI-11).
+pub fn sursa_afisata(sursa: &str, l: Limba) -> String {
+    match sursa.strip_prefix("instantaneu ") {
+        Some(rest) => format!("{} {rest}", l.alege("instantaneu", "snapshot")),
+        None => sursa.to_string(),
+    }
 }
 
 /// Propozitia din ecran, din ce a raspuns serverul.
@@ -1050,6 +1065,35 @@ mod teste {
         let t = testeaza(&c, &c.sursa).expect("instantaneul se citeste");
         assert!(t.starts_with("instantaneu · "), "{t}");
         assert!(t.ends_with("2 baze"), "{t}");
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// In engleza, descrierea instantaneului si sursa din bara listei nu au
+    /// cuvinte romanesti: „snapshot · instantaneu /cale (server X)" (K-UI-11,
+    /// auditul Kamikaze 2026-12-14). Identitatea ramane cum e: e cheia
+    /// sesiunii.
+    #[test]
+    fn instantaneul_se_descrie_in_limba_ferestrei() {
+        let d = std::env::temp_dir().join(format!("gmotion-test-snap-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let cale = d.join("inst.json");
+        instantaneu(&cale);
+        let mut c = Conectare::noua();
+        c.instantaneu = Some(cale.to_string_lossy().to_string());
+        c.limba = Limba::Engleza;
+        let t = testeaza(&c, &c.sursa).expect("instantaneul se citeste");
+        assert!(t.starts_with("snapshot · "), "{t}");
+        assert!(!t.contains("instantaneu"), "{t}");
+        assert!(t.ends_with("2 databases"), "{t}");
+        assert_eq!(
+            sursa_afisata("instantaneu SRV", Limba::Engleza),
+            "snapshot SRV"
+        );
+        assert_eq!(
+            sursa_afisata("instantaneu SRV · Kit", Limba::Romana),
+            "instantaneu SRV · Kit"
+        );
+        assert_eq!(sursa_afisata("srv-dev", Limba::Engleza), "srv-dev");
         std::fs::remove_dir_all(&d).ok();
     }
 
