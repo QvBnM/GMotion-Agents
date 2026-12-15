@@ -1988,6 +1988,27 @@ fn ruleaza() -> Result<(), String> {
     fn indice(i: i32) -> Option<usize> {
         usize::try_from(i).ok()
     }
+    // Randul clicat, dupa obiectul pe care il arata fereastra, nu dupa
+    // pozitie: detaliile vin pe loturi si resorteaza lista intre desenare si
+    // clic, iar pozitia veche nimerea alt obiect (K-UI-14). Fara obiect pe
+    // rand, ramane pozitia.
+    let pozitia_clicata =
+        {
+            let s = stare.clone();
+            let l = lista_ui.as_weak();
+            move |i: i32| -> Option<usize> {
+                let rand = l.upgrade().and_then(|u| {
+                    use slint::Model;
+                    u.get_randuri().row_data(usize::try_from(i).ok()?)
+                });
+                match rand {
+                    Some(r) => s.borrow().app.as_ref().and_then(|a| {
+                        a.pozitia_cheii(&r.baza, &format!("{}.{}", r.schema, r.nume))
+                    }),
+                    None => indice(i),
+                }
+            }
+        };
 
     // --- lista
     {
@@ -2015,12 +2036,22 @@ fn ruleaza() -> Result<(), String> {
         pe_comanda!(lista_ui.on_alege_randul(|i| Comanda::Selecteaza(indice(i).unwrap_or(0))));
         // un clic: selecteaza si deschide / inchide detaliile. Dublul clic nu
         // mai deschide obiectul (Mihai, 2026-11-25): deschide butonul de pe rand
-        pe_comanda!(lista_ui.on_clic_rand(|i| Comanda::ClicPeRand(indice(i).unwrap_or(0))));
         let c = comanda.clone();
+        let p = pozitia_clicata.clone();
+        lista_ui.on_clic_rand(move |i| {
+            actiune("lista", "clic_rand", &format!("{:?}", (&i,)), false);
+            if let Some(poz) = p(i) {
+                c(Comanda::ClicPeRand(poz));
+            }
+        });
+        let c = comanda.clone();
+        let p = pozitia_clicata.clone();
         lista_ui.on_deschide_randul(move |i| {
             actiune("lista", "deschide_randul", &format!("{:?}", (&i,)), false);
-            c(Comanda::Selecteaza(indice(i).unwrap_or(0)));
-            c(Comanda::Deschide);
+            if let Some(poz) = p(i) {
+                c(Comanda::Selecteaza(poz));
+                c(Comanda::Deschide);
+            }
         });
         // numele se taie pe latimea coloanei: o latime noua le reface (amanat,
         // `changed` vine din mijlocul unei aranjari).
@@ -2061,7 +2092,19 @@ fn ruleaza() -> Result<(), String> {
         pe_comanda!(lista_ui.on_reseteaza_filtrele(|| Comanda::ResetFiltre));
         pe_comanda!(lista_ui.on_deschide_obiectul(|| Comanda::Deschide));
         // „+" pe rand / „+ Tab nou" in panou (etapa 33); -1 = selectia
-        pe_comanda!(lista_ui.on_deschide_in_tab_nou(|i| Comanda::DeschideInTabNou(indice(i))));
+        let c = comanda.clone();
+        let p = pozitia_clicata.clone();
+        lista_ui.on_deschide_in_tab_nou(move |i| {
+            actiune(
+                "lista",
+                "deschide_in_tab_nou",
+                &format!("{:?}", (&i,)),
+                false,
+            );
+            if let Some(poz) = p(i) {
+                c(Comanda::DeschideInTabNou(Some(poz)));
+            }
+        });
         pe_comanda!(lista_ui.on_comuta_omis(|| Comanda::ComutaOmis));
         pe_comanda!(lista_ui.on_nota_editata(|baza, id, text| {
             Comanda::PuneNota(baza.to_string(), id.to_string(), text.to_string())

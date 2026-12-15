@@ -805,6 +805,17 @@ impl Aplicatie {
     pub fn id_obiect(&self) -> Option<String> {
         self.obiect()
             .map(|o| format!("{}/{}.{}", o.baza, o.schema, o.nume))
+    /// Pozitia de acum, intre vizibile, a obiectului `(baza, schema.nume)`.
+    /// Un clic poarta obiectul de pe randul aratat, nu pozitia: detaliile vin
+    /// pe loturi si resorteaza lista intre desenare si clic, iar pozitia
+    /// veche nimerea alt obiect (K-UI-14).
+    pub fn pozitia_cheii(&self, baza: &str, id: &str) -> Option<usize> {
+        self.lista.vizibile().iter().position(|&i| {
+            self.lista
+                .obiecte()
+                .get(i)
+                .is_some_and(|o| o.baza == baza && o.id() == id)
+        })
     }
 
     /// Randul obiectului, dupa `(baza, schema.nume)`: acelasi obiect apare o
@@ -2164,6 +2175,27 @@ mod teste {
         assert!(!app.lista().descrescator());
         assert_eq!(app.lista().vizibile().len(), implicite);
         assert!(app.lista().selectat().is_some());
+    /// Un clic poarta obiectul de pe randul aratat, nu pozitia: lista se
+    /// poate resorta (detaliile vin pe loturi) intre desenare si clic.
+    /// `pozitia_cheii` gaseste randul de acum al obiectului clicat (K-UI-14,
+    /// auditul Kamikaze 2026-12-14).
+    #[test]
+    fn clicul_gaseste_obiectul_dupa_cheie_si_dupa_resortare() {
+        use gmotion_fereastra::model_lista::Ordine;
+        let mut app = aplicatie();
+        app.comanda(Comanda::Filtreaza(None));
+        app.comanda(Comanda::Sorteaza(Ordine::Nume));
+        let inainte = app.pozitia_cheii("Client1", "dbo.pA");
+        app.comanda(Comanda::Sorteaza(Ordine::Nume));
+        let dupa = app.pozitia_cheii("Client1", "dbo.pA");
+        assert_ne!(inainte, dupa, "resortata, pA si-a schimbat randul");
+        let p = dupa.expect("pA e vizibil");
+        app.comanda(Comanda::ClicPeRand(p));
+        assert_eq!(app.lista().obiect(p).map(|o| o.id()), Some("dbo.pA".into()));
+        assert_eq!(app.pozitia_cheii("Client1", "dbo.nuExista"), None);
+        assert_eq!(app.pozitia_cheii("AltaBaza", "dbo.pA"), None);
+    }
+
     }
 
     #[test]
