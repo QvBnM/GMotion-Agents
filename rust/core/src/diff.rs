@@ -596,7 +596,7 @@ impl Profil {
             p.tokeni.push(if b.contains('\r') {
                 tokeni_scor(b).len()
             } else {
-                n.split(' ').count()
+                crate::normalizare::forma_scor(&n).split(' ').count()
             });
         }
         p

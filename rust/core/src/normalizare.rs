@@ -503,11 +503,22 @@ pub fn round_py(x: f64, zecimale: u32) -> f64 {
 /// din `diff` compara fiecare bloc din referinta cu fiecare bloc din tinta,
 /// deci renormalizarea la fiecare pereche ar face `n * m` normalizari ale
 /// acelorasi texte.
+///
+/// Capetele de rand pastrate in siruri (K-CORE-14) conteaza pentru hash, nu
+/// pentru scor: un sir de `\n` e un singur spatiu, ca inainte, deci scorul
+/// nu se schimba ([`forma_scor`]).
 pub fn tokeni_scor(text: &str) -> Vec<String> {
-    normalizeaza(text)
+    forma_scor(&normalizeaza(text))
         .split(' ')
         .map(|t| t.to_string())
         .collect()
+}
+
+/// Forma normalizata cum o taie scorul: fiecare sir de `\n` (ramas doar in
+/// siruri, K-CORE-14) devine un spatiu.
+pub(crate) fn forma_scor(n: &str) -> std::borrow::Cow<'_, str> {
+    static RE_RANDURI: Lazy<Regex> = Lazy::new(|| Regex::new(r"\n+").unwrap());
+    RE_RANDURI.replace_all(n, " ")
 }
 
 /// Marginea de sus a scorului, calculata **numai** din lungimi.
