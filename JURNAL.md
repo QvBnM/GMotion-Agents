@@ -4318,3 +4318,55 @@ separat).
 **Alternative respinse:** sa ramana „orice bloc", cu ajutorul corectat
 (antetul stricat il prinde oricum `verifica_text_final`); sa fie protejat
 doar antetul.
+
+## 2026-12-15 — Scriptul de deploy verifica tinta la rulare si se opreste de tot
+
+**Context.** K-DEPLOY-1: garda pe amprenta tintei (GM-MOD-012) ruleaza cand
+se scrie fisierul; scriptul poate rula zile mai tarziu si suprascria un
+hotfix fara semn, iar revenirea il pierdea si ea.
+
+**Alternative.** La o tinta schimbata: (a) RAISERROR + `SET NOEXEC ON`,
+nimic nu mai ruleaza; (b) se sare doar obiectul; (c) garda doar in deploy,
+nu si in revenire.
+
+**Motiv.** (a), alegerea lui Mihai: aceeasi forma ca celelalte garzi. Garda
+accepta versiunea de la plan (sau lipsa, la un obiect nou) si pe cea
+deployata, cu sau fara CRLF inainte de `GO`: scriptul se poate relua dupa o
+oprire, iar revenirea merge si dupa un deploy partial. Amprenta e
+`HASHBYTES('SHA2_256', OBJECT_DEFINITION(...))`, calculata in `core`
+(`hashbytes_sha256`, UTF-16LE). **Neprobat pe SQL Server.**
+
+## 2026-12-15 — `$(` in codul unui obiect: refuz la scriere (GM-MOD-020)
+
+**Context.** K-DEPLOY-4: `sqlcmd` executa liniile de comanda (`:!!`, `:r`,
+`EXIT`...) si inlocuieste `$(X)` oriunde, si in siruri.
+
+**Alternative.** Pentru `$(`: (a) refuz; (b) antetul cere `sqlcmd -x`, iar
+`$(` trece (SSMS in modul SQLCMD l-ar inlocui totusi).
+
+**Motiv.** (a), alegerea lui Mihai: rar in T-SQL, iar un sir se rescrie
+`'$' + '('`. Comenzile se refuza oricum. Regula e una, in
+`core::lexer::linii_sqlcmd`, folosita si de `script::analizeaza`.
+`GM-MOD-019` e comentariul bloc neinchis (K-DEPLOY-3).
+
+## 2026-12-15 — `-o` egal cu intrarea: refuz; alt fisier se suprascrie ca pana acum
+
+**Context.** K-CLI-04: `export`, `plan`, `instantaneu -o` scriau si peste
+instantaneul de intrare.
+
+**Alternative.** (a) refuz doar cand iesirea e intrarea (GM-CLI-010);
+(b) refuz pe orice fisier existent, cu `--suprascrie`.
+
+**Motiv.** (a), alegerea lui Mihai: comenzile folosite azi raman la fel.
+
+## 2026-12-15 — Fisierele GMotion se scriu dintr-un singur loc
+
+**Context.** K-CLI-03: `Instantaneu::scrie` (in `db`) avea propriul temporar
+cu nume fix si `rename`, deci inlocuia linkuri si fisiere speciale.
+
+**Alternative.** (a) `scrie_atomic` in `db`, cu `platforma` dependenta de
+`db`; (b) `scrie_atomic` ramane in `platforma` (public), iar `db` da doar
+textul (`Instantaneu::in_json`).
+
+**Motiv.** (b): fara dependinta noua, iar `platforma` scria deja sesiunile
+si configurarea asa. Refuza o tinta care exista si nu e fisier obisnuit.
