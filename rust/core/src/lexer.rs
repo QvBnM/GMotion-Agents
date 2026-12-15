@@ -40,6 +40,17 @@ pub struct Segment {
     pub sfarsit: usize,
 }
 
+/// La `b[j]` incepe un capat de linie fara `\n`: CR singur, NEL (U+0085),
+/// U+2028 sau U+2029.
+fn capat_fara_lf(b: &[u8], j: usize) -> bool {
+    match b[j] {
+        b'\r' => b.get(j + 1) != Some(&b'\n'),
+        0xC2 => b.get(j + 1) == Some(&0x85),
+        0xE2 => b.get(j + 1) == Some(&0x80) && matches!(b.get(j + 2), Some(0xA8 | 0xA9)),
+        _ => false,
+    }
+}
+
 /// Imparte textul in segmente consecutive care il acopera complet.
 ///
 /// Un string, identificator sau comentariu neinchis se intinde pana la final —
@@ -66,8 +77,12 @@ pub fn segmente(text: &str) -> Vec<Segment> {
     while i < n {
         let (fel, sfarsit) = match b[i] {
             b'-' if i + 1 < n && b[i + 1] == b'-' => {
+                // si la capetele de linie fara `\n` (CR singur, NEL, U+2028,
+                // U+2029), ca `GO` in `linii_go`: inchis doar la `\n`,
+                // comentariul ascundea codul de dupa un CR singur (K-CORE-8).
+                // `\r\n` ramane cum era: `\r` intra in comentariu.
                 let mut j = i + 2;
-                while j < n && b[j] != b'\n' {
+                while j < n && b[j] != b'\n' && !capat_fara_lf(b, j) {
                     j += 1;
                 }
                 (Fel::ComentariuLinie, j)
@@ -296,6 +311,25 @@ fn e_linie_go(linie: &str) -> bool {
 #[cfg(test)]
 mod teste {
     use super::*;
+
+    /// K-CORE-8: comentariul `--` se inchide si la CR singur (si la NEL,
+    /// U+2028, U+2029), ca `GO` in `linii_go`. Inchis doar la `\n`, ascundea
+    /// de `script::analizeaza` un `DROP` pe care `normalizeaza` il vedea.
+    #[test]
+    fn comentariul_de_linie_se_inchide_si_la_cr_singur() {
+        for capat in ["\r", "\u{85}", "\u{2028}", "\u{2029}"] {
+            let text = format!("SELECT 1 -- nimic{capat}DROP TABLE dbo.Clienti");
+            let s = segmente(&text);
+            let com = s.iter().find(|x| x.fel == Fel::ComentariuLinie).unwrap();
+            assert_eq!(&text[com.start..com.sfarsit], "-- nimic", "{capat:?}");
+            let r = crate::script::analizeaza(&text);
+            assert_eq!(r.instructiuni.len(), 1, "{capat:?}");
+        }
+        // CRLF ramane cum era: `\r` e in comentariu, se opreste la `\n`
+        let text = "-- x\r\nSELECT 1";
+        let s = segmente(text);
+        assert_eq!(&text[s[0].start..s[0].sfarsit], "-- x\r");
+    }
 
     fn feluri(t: &str) -> Vec<(Fel, &str)> {
         segmente(t)
