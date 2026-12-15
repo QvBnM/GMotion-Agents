@@ -374,7 +374,7 @@ fn ruleaza_comparare(
     if !ref_obiecte.is_empty() {
         for (baza, ob) in &altele {
             if ob.is_empty() {
-                eprintln!(
+                eroare!(
                     "Atentie: baza {} nu are niciun obiect vizibil, desi martorul are {}. \
                      E o baza noua, sau utilizatorul nu vede modulele ei (verifica drepturile, \
                      VIEW DEFINITION): altfel deploy-ul ar rescrie tot.",
@@ -1243,16 +1243,24 @@ pub fn editare(
         },
         if manual { ", scris si de mana" } else { "" }
     );
+    // `scrie!`, nu `println!`: panica pe o teava inchisa (K-CLI-08); si fara
+    // caractere de control, ca restul iesirii: textul si mesajul serverului
+    // vin din baza
     for p in &probleme {
-        println!("Atentie: textul final nu se mai compileaza: {p}.");
+        scrie!(
+            "Atentie: textul final nu se mai compileaza: {}.",
+            afisare::fara_control(&p.to_string())
+        );
     }
     if let Some(v) = &server {
         for (ce, m) in [("sintaxa", &v.sintaxa), ("compilarea", &v.compilare)] {
             match m {
-                None => println!("Serverul, {ce}: fara erori."),
-                Some(m) => println!(
+                None => scrie!("Serverul, {ce}: fara erori."),
+                Some(m) => scrie!(
                     "Serverul, {ce}: eroarea {} la linia {}: {}",
-                    m.numar, m.linie, m.mesaj
+                    m.numar,
+                    m.linie,
+                    afisare::fara_control(&m.mesaj)
                 ),
             }
         }

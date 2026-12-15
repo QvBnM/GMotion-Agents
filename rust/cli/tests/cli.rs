@@ -3336,3 +3336,61 @@ fn iesirea_care_nu_se_poate_scrie_da_cod_nenul() {
     }
     std::fs::remove_dir_all(&d).ok();
 }
+
+/// K-CLI-08 (auditul Kamikaze): `eprintln!` da panica (101) cand iesirea de
+/// erori nu se poate scrie: o comanda reusita cu progresul pe un disc plin,
+/// sau o eroare cu `2>&1 | head`, ieseau cu 101 in loc de 0 / 1.
+#[cfg(target_os = "linux")]
+#[test]
+fn iesirea_de_erori_care_nu_se_scrie_nu_da_panica() {
+    let d = dir("k-cli-08");
+    let inst = d.join("inst.json");
+    scrie_instantaneu(&inst);
+    let i = inst.to_str().unwrap();
+    let ruleaza_plin = |args: &[&str]| {
+        let plin = std::fs::OpenOptions::new()
+            .write(true)
+            .open("/dev/full")
+            .unwrap();
+        Command::new(EXE)
+            .args(args)
+            .env("GMOTION_JURNAL", "error")
+            .stderr(plin)
+            .output()
+            .unwrap()
+    };
+    let o = ruleaza_plin(&[
+        "--json",
+        "compara",
+        "--sursa",
+        i,
+        "--referinta",
+        "Referinta",
+    ]);
+    assert_eq!(o.status.code(), Some(0), "{}", out(&o));
+    let o = ruleaza_plin(&["compara", "--sursa", i, "--referinta", "Inexistenta"]);
+    assert_eq!(o.status.code(), Some(1));
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// K-CLI-08: `println!` / `eprintln!` dau panica pe o teava inchisa sau pe
+/// un disc plin. Iesirea trece prin `scrie!`, erorile prin `eroare!`.
+#[test]
+fn sursele_cli_nu_folosesc_println() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    for f in std::fs::read_dir(&src).unwrap() {
+        let cale = f.unwrap().path();
+        let text = std::fs::read_to_string(&cale).unwrap();
+        for (nr, l) in text.lines().enumerate() {
+            let cod = l.split("//").next().unwrap_or("");
+            for m in ["println!", "print!(", "eprint!(", "eprintln!"] {
+                assert!(
+                    !cod.contains(m),
+                    "{}:{}: {m} poate da panica: {l}",
+                    cale.display(),
+                    nr + 1
+                );
+            }
+        }
+    }
+}

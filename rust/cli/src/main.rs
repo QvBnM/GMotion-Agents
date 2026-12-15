@@ -29,6 +29,16 @@ macro_rules! scrie {
     };
 }
 
+/// Ca `scrie!`, pe iesirea de erori. `eprintln!` da panica (101, sau 134 cu
+/// `panic = "abort"`) cand nici erorile nu se pot scrie: `2>&1 | head`, sau
+/// un disc plin (K-CLI-08). Aici o eroare de scriere se ignora: nu mai e
+/// unde fi spusa, iar codul de iesire ramane cel al comenzii.
+macro_rules! eroare {
+    ($($t:tt)*) => {
+        $crate::afisare::linie_erori(format_args!($($t)*))
+    };
+}
+
 mod acreditari;
 mod afisare;
 mod comenzi;
@@ -638,11 +648,11 @@ fn main() -> std::process::ExitCode {
                 let cod = afisare::cod_din_mesaj(&mesaj);
                 let obiect = serde_json::json!({ "eroare": { "cod": cod, "mesaj": mesaj } });
                 match serde_json::to_string_pretty(&obiect) {
-                    Ok(t) => eprintln!("{t}"),
-                    Err(_) => eprintln!("Eroare: {mesaj}"),
+                    Ok(t) => eroare!("{t}"),
+                    Err(_) => eroare!("Eroare: {mesaj}"),
                 }
             } else {
-                eprintln!("Eroare: {mesaj}");
+                eroare!("Eroare: {mesaj}");
             }
             std::process::ExitCode::FAILURE
         }

@@ -44,7 +44,7 @@ impl Format {
                     }
                 }
             }
-            Format::Json => eprintln!("{mesaj}"),
+            Format::Json => eroare!("{mesaj}"),
         }
     }
 }
@@ -400,8 +400,14 @@ pub fn scrie_json<T: serde::Serialize>(v: &T) -> std::io::Result<()> {
     Ok(())
 }
 
+/// O linie pe iesirea de erori (`eroare!`), fara panica.
+pub fn linie_erori(args: std::fmt::Arguments<'_>) {
+    let mut e = std::io::stderr().lock();
+    let _ = e.write_fmt(args).and_then(|()| e.write_all(b"\n"));
+}
+
 /// Text fara rand nou la final (tabelele), cu aceeasi regula de teava ca
-/// `scrie!`: `print!` dadea panica pe o teava inchisa (N7).
+/// `scrie!`: `print` dadea panica pe o teava inchisa (N7).
 pub fn bucata(text: &str) {
     let mut o = std::io::stdout().lock();
     if let Err(e) = teava(o.write_all(text.as_bytes())) {
