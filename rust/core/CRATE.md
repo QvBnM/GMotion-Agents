@@ -67,9 +67,12 @@ Numerele sunt citate din cod si teste; nu se renumeroteaza.
    odata cu ea.
 1d. **Comentariile si hinturile sunt vizibile fara sa fie „cod".** Au amprente
    proprii, aratate in „Difera in"; verdictul pe cod nu se schimba.
-1e. **Fals, deliberat, pe intrare malformata** (un `[` sau un `'` neinchis):
-   invarianta 5 si idempotenta lui `pregateste_afisare` cad. Acolo nu exista un
-   raspuns corect.
+1e. **Fals, deliberat, pe intrare malformata** (un `[`, un `'` sau un `/*`
+   neinchis): invarianta 5, idempotenta lui `pregateste_afisare` si a doua
+   jumatate din 5b cad. Un `/*` neinchis in dreapta face din restul ei
+   comentariu, iar „Aplica toate" pune blocurile stangii tot in el (liniile
+   apar de doua ori); rezultatul ramane cu comentariul neinchis, deci deploy-ul
+   il refuza (GM-MOD-019, K-CORE-15). Acolo nu exista un raspuns corect.
 2. `scor_similaritate(x, x) == 100.0`.
 3. `norm` e idempotenta.
 4. `split_statements` nu taie in interiorul unui literal, al unui comentariu
