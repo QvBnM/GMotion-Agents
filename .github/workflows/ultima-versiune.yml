@@ -72,6 +72,18 @@ jobs:
       - name: Teste
         run: cargo test --locked --manifest-path rust/Cargo.toml --workspace
 
+      # Inca o data, in profilul care se livreaza (lto, codegen-units=1,
+      # crt-static): o problema care apare doar acolo n-o vedea nimeni
+      # inainte de clienti (audit Kamikaze, K-LIVRARE-20). `panic = "abort"`
+      # nu se aplica testelor (cargo le compileaza cu unwind). Inainte de
+      # `Compileaza`: testele construiesc si binarele, fara versiune, in
+      # acelasi `target/release`; cu RUSTFLAGS identice, `Compileaza`
+      # refoloseste dependentele compilate aici.
+      - name: Teste (profilul release)
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo test --release --locked --manifest-path rust/Cargo.toml --workspace
+
       - name: Compileaza
         env:
           # runtime-ul C legat static: pe masina nu trebuie Visual C++ Redistributable

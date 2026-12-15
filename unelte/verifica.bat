@@ -12,11 +12,13 @@ set RC=0
 echo == format
 cargo fmt --manifest-path rust\Cargo.toml --all -- --check || set RC=1
 
+REM --locked, ca in CI: un Cargo.toml fara Cargo.lock actualizat cade aici,
+REM nu abia in CI (audit Kamikaze, K-LIVRARE-20).
 echo == clippy
-cargo clippy --manifest-path rust\Cargo.toml --all-targets --all-features -- -D warnings || set RC=1
+cargo clippy --locked --manifest-path rust\Cargo.toml --all-targets --all-features -- -D warnings || set RC=1
 
 echo == teste
-cargo test --manifest-path rust\Cargo.toml --all || set RC=1
+cargo test --locked --manifest-path rust\Cargo.toml --all || set RC=1
 
 REM Generatoarele **scriu** fixture-ul, deci rulate direct isi rescriu singure
 REM asteptarea pe care regula 2 din CLAUDE.md o declara intangibila (poarta de

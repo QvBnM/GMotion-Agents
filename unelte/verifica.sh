@@ -31,6 +31,10 @@ ruleaza() {
   if ies="$("$@" 2>&1)"; then pas "$nume"; else cade "$nume"; printf '%s\n' "$ies" | sed 's/^/      /'; fi
 }
 
+# `--locked` pe fiecare comanda cargo care rezolva dependentele, ca in CI: un
+# Cargo.toml schimbat fara Cargo.lock trecea poarta (cargo rescria lock-ul
+# local) si cadea abia in CI (audit Kamikaze, K-LIVRARE-20).
+
 # ---------------------------------------------------------------- 1. format
 titlu "format"
 if command -v cargo >/dev/null; then
@@ -42,7 +46,7 @@ fi
 # ---------------------------------------------------------------- 2. clippy
 titlu "clippy"
 if command -v cargo >/dev/null; then
-  ruleaza "clippy -D warnings" cargo clippy --manifest-path rust/Cargo.toml --all-targets --all-features -- -D warnings
+  ruleaza "clippy -D warnings" cargo clippy --locked --manifest-path rust/Cargo.toml --all-targets --all-features -- -D warnings
 else
   sare "clippy" "cargo nu e instalat"
 fi
@@ -59,7 +63,7 @@ avertismente_slint() {
   # 2026-11-23); nu se poate altfel fara sa ocolim cache-ul cargo.
   touch rust/fereastra/ui/fereastra.slint
   local ies
-  ies="$(cargo build --manifest-path rust/Cargo.toml -p gmotion-fereastra 2>&1)" || { printf '%s\n' "$ies"; return 1; }
+  ies="$(cargo build --locked --manifest-path rust/Cargo.toml -p gmotion-fereastra 2>&1)" || { printf '%s\n' "$ies"; return 1; }
   if printf '%s\n' "$ies" | grep -q "^warning: gmotion-fereastra@"; then
     printf '%s\n' "$ies" | grep "^warning: gmotion-fereastra@" | head -20
     return 1
@@ -76,7 +80,7 @@ titlu "teste"
 if command -v cargo >/dev/null; then
   # RUST_BACKTRACE=0: un backtrace are 20+ randuri si ar impinge afara
   # celelalte teste cazute. Cine vrea urma reruleaza testul de mana.
-  ies="$(RUST_BACKTRACE=0 cargo test --manifest-path rust/Cargo.toml --all 2>&1)"
+  ies="$(RUST_BACKTRACE=0 cargo test --locked --manifest-path rust/Cargo.toml --all 2>&1)"
   if [ $? -eq 0 ]; then
     # Din rezumatele `test result:`, nu din randurile `test ... ok`: jurnalul
     # testelor se poate intercala pe acelasi rand si numaratoarea ar varia.
@@ -107,7 +111,7 @@ elif ! command -v cargo >/dev/null; then
 elif ! rustup target list --installed 2>/dev/null | grep -qx wasm32-unknown-unknown; then
   sare "wasm32" "tinta lipseste: rustup target add wasm32-unknown-unknown"
 else
-  ruleaza "core compileaza pe wasm32" cargo build --manifest-path rust/Cargo.toml -p gmotion-core --target wasm32-unknown-unknown
+  ruleaza "core compileaza pe wasm32" cargo build --locked --manifest-path rust/Cargo.toml -p gmotion-core --target wasm32-unknown-unknown
 fi
 
 # Compilarea pe wasm32 **nu** dovedeste „fara I/O": `std::fs`, `std::net` si
@@ -178,7 +182,7 @@ elif ! rustup target list --installed 2>/dev/null | grep -qx x86_64-pc-windows-m
 else
   # clippy, nu doar check, si cu -D warnings: codul `cfg(windows)` nu e
   # vazut de nimic altceva pe masina de dezvoltare (auditul 2026-11-23)
-  ruleaza "clippy pe windows-msvc" cargo clippy --manifest-path rust/Cargo.toml --all-targets --target x86_64-pc-windows-msvc -- -D warnings
+  ruleaza "clippy pe windows-msvc" cargo clippy --locked --manifest-path rust/Cargo.toml --all-targets --target x86_64-pc-windows-msvc -- -D warnings
 fi
 
 # ---------------------------------------------------------------- 6. dependente
@@ -250,7 +254,7 @@ if ! command -v cargo >/dev/null; then
 elif [ "$MOD" = rapid ]; then
   sare "MSRV" "mod rapid"
 else
-  cargo metadata --manifest-path rust/Cargo.toml --format-version 1 --all-features 2>/dev/null > "$RADACINA/.msrv.json"
+  cargo metadata --locked --manifest-path rust/Cargo.toml --format-version 1 --all-features 2>/dev/null > "$RADACINA/.msrv.json"
   python3 - "$RADACINA/.msrv.json" <<'PY'
 import json, sys
 
@@ -650,7 +654,7 @@ titlu "paritate Python v3.4 / gmotion"
 # `build.target-dir` mutat, paritatea rula un binar ramas de la o compilare
 # veche, verde pe cod vechi (audit Kamikaze, K-LIVRARE-16).
 binar_gmotion() {
-  cargo build --manifest-path rust/Cargo.toml -p gmotion-cli --bin gmotion --message-format=json 2>/dev/null \
+  cargo build --locked --manifest-path rust/Cargo.toml -p gmotion-cli --bin gmotion --message-format=json 2>/dev/null \
     | python3 -I -c '
 import json, sys
 cai = [json.loads(l).get("executable") for l in sys.stdin if l.startswith("{")]
