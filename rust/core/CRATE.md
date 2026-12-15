@@ -1,6 +1,6 @@
 # gmotion-core
 
-<!-- api-hash: 51cd3c4202cf2a15 -->
+<!-- api-hash: 10a824b2addda798 -->
 
 ## Rol
 
@@ -23,10 +23,10 @@ contractul.
 
 | Modul | Elemente | Ce face |
 |---|---|---|
-| `lexer` | `segmente`, `linii_go`, `Segment`, `Fel` | granitele cod / sir / identificator / comentariu (in octeti); liniile `GO` ca in `sqlcmd` |
+| `lexer` | `segmente`, `linii_go`, `linii_sqlcmd`, `comentariu_neinchis`, `Segment`, `Fel` | granitele cod / sir / identificator / comentariu (in octeti); liniile `GO` si comenzile / variabilele `sqlcmd`; `/*` neinchis |
 | `structura` | `verifica`, `Problema`, `FelProblema`, `Bloc` | ce nu se inchide in text (`BEGIN`/`END`, `TRY`/`CATCH`, `CASE`, paranteze, siruri, `GO`), cu linia |
 | `script` | `analizeaza`, `instructiuni`, `Script`, `Instructiune`, `Actiune`, `FelObiect`, `antet_create` | ce atinge un script de deploy, batch cu batch, doar pe cod; antetul de modul adus la `CREATE <FEL>` pentru comparare |
-| `normalizare` | `norm`, `normalizeaza`, `pregateste_afisare`, `unifica_linii`, `calc_hash` | forma de comparare (doar pe cod), forma canonica, forma de afisare (care e si cea trimisa in baza), hash-ul |
+| `normalizare` | `norm`, `normalizeaza`, `pregateste_afisare`, `unifica_linii`, `calc_hash`, `hashbytes_sha256` | forma de comparare (doar pe cod), forma canonica, forma de afisare (care e si cea trimisa in baza), hash-ul; `HASHBYTES` ca pe server |
 | | `hinturi`, `amprenta_comentarii` | ce sterge normalizarea, ca amprente separate (invarianta 1d) |
 | | `scor_similaritate`, `scor_pe_tokeni`, `tokeni_scor`, `round_py`, `scor_maxim_posibil` | scorul 0-100, rotunjirea ca in Python, marginea exacta de sus a scorului |
 | `segmentare` | `segmenteaza`, `Segmentare`, `Bloc`, `split_statements`, `linii_start`, `cheie_bloc`, `are_cursor` | obiectul taiat in blocuri, **cu liniile pe care stau**; cheia de imperechere |

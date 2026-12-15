@@ -359,6 +359,17 @@ pub fn calc_hash(normalizat: &str) -> String {
     hex::encode(h.finalize())
 }
 
+/// `HASHBYTES('SHA2_256', text)` din SQL Server pe un `nvarchar` (deci pe
+/// octetii UTF-16LE), ca hex cu majuscule, gata de pus dupa `0x`. Scriptul
+/// de deploy compara cu ea `OBJECT_DEFINITION` la rulare (K-DEPLOY-1).
+pub fn hashbytes_sha256(text: &str) -> String {
+    let mut h = Sha256::new();
+    for u in text.encode_utf16() {
+        h.update(u.to_le_bytes());
+    }
+    hex::encode_upper(h.finalize())
+}
+
 /// Rotunjire identica cu `round()` din Python: pe valoarea zecimala exacta,
 /// la egalitate spre par.
 ///
@@ -457,6 +468,17 @@ mod teste_b11 {
 
 #[cfg(test)]
 mod teste {
+
+    #[test]
+    fn hashbytes_ca_sql_server_pe_nvarchar() {
+        // SELECT HASHBYTES('SHA2_256', N'abc')
+        assert_eq!(
+            hashbytes_sha256("abc"),
+            "13E228567E8249FCE53337F25D7970DE3BD68AB2653424C7B8F9FD05E33CAEDF"
+        );
+        // UTF-16: un caracter din afara BMP intra ca pereche surogat
+        assert_ne!(hashbytes_sha256("\u{1F600}"), hashbytes_sha256("?"));
+    }
     use super::*;
 
     #[test]

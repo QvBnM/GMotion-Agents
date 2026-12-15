@@ -89,8 +89,10 @@ impl StareDeploy {
                 .collect();
         };
         let mut out = Vec::new();
+        let revenire = self.revenirea();
         for (baza, obiecte) in pe_baza.iter() {
-            for i in modul::deploy::ordine_dupa_dependente(obiecte) {
+            let in_tinta = modul::deploy::refacute(revenire.as_ref(), baza);
+            for i in modul::deploy::ordine_dupa_dependente(obiecte, &in_tinta) {
                 let o = &obiecte[i];
                 let exista = self
                     .plan
@@ -373,7 +375,8 @@ pub fn ecran(
         Ok(pe_baza) => {
             for (baza, obiecte) in pe_baza {
                 let din_revenire = revenire.as_ref().and_then(|r| r.get(baza));
-                for i in modul::deploy::ordine_dupa_dependente(obiecte) {
+                let in_tinta = modul::deploy::refacute(revenire.as_ref(), baza);
+                for i in modul::deploy::ordine_dupa_dependente(obiecte, &in_tinta) {
                     let o = &obiecte[i];
                     let exista = st
                         .plan
@@ -443,7 +446,7 @@ pub fn ecran(
         }
     }
     let fisiere = match &de_scris {
-        Ok(pe_baza) => modul::deploy::nume_fisiere(pe_baza, &baze, st.impartire),
+        Ok(pe_baza) => modul::deploy::nume_fisiere(pe_baza, revenire.as_ref(), &baze, st.impartire),
         Err(_) => Vec::new(),
     };
     let fara_probleme = !pasi

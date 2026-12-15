@@ -1,6 +1,6 @@
 # gmotion-modul-diff-obiecte
 
-<!-- api-hash: dcd7c34a9d8cc1e4 -->
+<!-- api-hash: 531471fb7e72a7dd -->
 
 ## Rol
 
@@ -37,6 +37,7 @@ contractul.
 | `deploy` | `scrie`, `scrie_cu_revenire`, `DeDeployat`, `PasRevenire`, `ModImpartire`, `Raport` | scripturile de deploy si de revenire |
 | | `problema`, `verifica_text_final`, `aplica_create_or_alter` | ce ar opri un obiect la scriere; aceleasi reguli la salvarea textului final |
 | | `text_pas`, `text_pas_revenire`, `TextPas`, `nume_fisiere` | blocul exact si numele de fisier, aratate inainte de scriere |
+| | `ordine_dupa_dependente`, `refacute` | ordinea obiectelor in script, cu codul de pe server cand ruleaza; obiectele din tinta |
 | | `avertismente`, `avertismente_structura`, `Avertisment` | ce pierde `CREATE OR ALTER`; cod deployat care nu se inchide |
 | `editare` | `Editari`, `TextFinal` | textul final per obiect, legat de amprenta, salvat in sesiune |
 | `revizuire` | `Revizuire`, `Amprenta` | revizuit / omis / deployat pe amprenta, note pe nume, unire in trei cai |
@@ -76,7 +77,14 @@ Numerele sunt citate din cod si teste; nu se renumeroteaza.
    `QUOTED_IDENTIFIER`) din referinta; necunoscute -> `ON`/`ON`.
 6c'. **Dupa fiecare obiect, scriptul se opreste daca acela a cazut**, si in
    deploy, si in revenire. **Neprobat inca pe SQL Server.**
+6c''. **Inainte de fiecare obiect, scriptul verifica tinta la rulare**
+   (`HASHBYTES` pe `OBJECT_DEFINITION`): versiunea de la plan, lipsa daca e
+   nou, sau cea deployata; altfel se opreste (K-DEPLOY-1). La fel revenirea.
+   Amprenta tintei e `DeDeployat::amprenta_server`. **Neprobat pe SQL Server.**
 6d. **Obiectele unei baze se scriu dupa dependente**; ciclurile nu pierd obiecte.
+   Si dupa codul de pe server cand ruleaza (tinta la deploy, deployatul la
+   revenire): un obiect legat acolo cu `SCHEMABINDING` se schimba inaintea
+   celui de care e legat (K-DEPLOY-2).
 6e. **Fiecare fisier incepe cu garda de versiune** si se termina cu
    `SET NOEXEC OFF`.
 7. **Fiecare baza isi aduce propriul `USE [...]`**, urmat de verificarea
@@ -121,7 +129,7 @@ Numerele sunt citate din cod si teste; nu se renumeroteaza.
 | `GM-MOD-003` scripturile nu se scriu (drepturi, disc); `010` director negol | `deploy.rs` |
 | `GM-MOD-005` exportul CSV | `export.rs` |
 | `GM-MOD-006/007` eroare de la platforma / date; codul original ramane in text | `eroare.rs` |
-| `GM-MOD-008/009/011/013..017` obiectul nu se poate scrie in siguranta | `deploy.rs` (`problema`) |
+| `GM-MOD-008/009/011/013..017/019/020` obiectul nu se poate scrie in siguranta | `deploy.rs` (`problema`) |
 | `GM-MOD-012` baza sau referinta s-a schimbat de la plan | `plan.rs` |
 | `GM-MOD-018` decizie salvata cazuta | `Editari::cazute`, `Revizuire::omise_cazute`; ridicata din `cli` |
 | Obiect „modificat" care se deschide identic | `core/src/segmentare.rs`: lista si editorul cheama acelasi motor |

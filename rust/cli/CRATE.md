@@ -96,6 +96,7 @@ autoritati de certificare.
 | `GM-CLI-007` | un fisier de iesire nu se scrie | `src/comenzi.rs` |
 | `GM-CLI-008` | martorul nu s-a putut citi | `src/comenzi.rs` |
 | `GM-CLI-009` | scriptul dat la `analizeaza-script` nu creeaza, nu modifica si nu sterge niciun obiect | `src/comenzi.rs` |
+| `GM-CLI-010` | fisierul de iesire (`-o`) e chiar instantaneul de intrare | `src/comenzi.rs` (`nu_e_intrarea`) |
 | `GM-DB-007` | instantaneul nu se citeste | `gmotion-db`, `src/fixture.rs` |
 | `--json` da iesire neparsabila | ceva scrie la iesirea standard in afara de JSON | `src/afisare.rs`, `platforma/src/jurnal.rs` |
 | `GM-MOD-002` | tot ce e marcat exista doar in baza comparata | `gmotion-modul-diff-obiecte` |

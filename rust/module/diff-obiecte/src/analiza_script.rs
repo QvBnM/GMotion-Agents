@@ -40,7 +40,8 @@ pub enum StareScript {
     /// Scriptul nu-i schimba definitia, dar ii schimba datele, indecsii,
     /// drepturile sau numele.
     AltaSchimbare,
-    /// Scriptul il face in alta baza (`USE`) decat cea analizata.
+    /// Scriptul il face in alta baza (`USE`, sau numele pe 3-4 parti) decat
+    /// cea analizata.
     AltaBaza,
     /// Scriptul il sterge, dar baza nu-l are: nu se schimba nimic.
     StergereFaraEfect,
@@ -505,14 +506,15 @@ pub fn analizeaza_script(script: &str, baza: &str, obiecte: &[Obiect]) -> Analiz
                 ));
             }
         }
-        // `USE` catre alta baza: nimic din ce face aici nu atinge baza analizata
+        // alta baza (`USE`, sau numele pe 3-4 parti): nimic din ce face aici
+        // nu atinge baza analizata
         if let Some(b) = decide
             .baza
             .as_deref()
             .filter(|b| !b.eq_ignore_ascii_case(baza))
         {
             rand.stare = StareScript::AltaBaza;
-            rand.rezumat = format!("scriptul il face in baza {b} (USE), nu in {baza}");
+            rand.rezumat = format!("scriptul il face in baza {b}, nu in {baza}");
             randuri.push(rand);
             continue;
         }
@@ -713,6 +715,37 @@ mod teste {
         // DROP inainte de CREATE: CREATE nu cade; numele fara schema, da
         assert_eq!(r.avertizari.len(), 1, "{:?}", r.avertizari);
         assert!(r.avertizari[0].contains("fara schema"));
+    }
+
+    /// K-CORE-2 (auditul Kamikaze): un nume pe 3-4 parti pierdea baza si
+    /// serverul, deci `DROP TABLE AltaBaza.dbo.Clienti` aparea ca stergere in
+    /// baza analizata, care avea si ea un `dbo.Clienti`.
+    #[test]
+    fn numele_cu_baza_sau_server_merge_in_alta_baza() {
+        let baza = [ob("dbo", "Clienti", "U", ""), ob("dbo", "Facturi", "U", "")];
+        let script =
+            "USE B\nGO\nDROP TABLE AltaBaza.dbo.Clienti\nDELETE FROM Srv.AltaBaza.dbo.Facturi";
+        let a = analizeaza_script(script, "B", &baza);
+        assert_eq!(
+            stari(&a),
+            vec![
+                ("dbo.Clienti", StareScript::AltaBaza),
+                ("dbo.Facturi", StareScript::AltaBaza)
+            ]
+        );
+        assert!(
+            a.randuri[0].rezumat.contains("AltaBaza"),
+            "{}",
+            a.randuri[0].rezumat
+        );
+        assert!(
+            a.randuri[1].rezumat.contains("Srv.AltaBaza"),
+            "{}",
+            a.randuri[1].rezumat
+        );
+        // baza analizata scrisa in nume: e tot ea
+        let a = analizeaza_script("DROP TABLE b.dbo.Clienti", "B", &baza);
+        assert_eq!(stari(&a), vec![("dbo.Clienti", StareScript::DeSters)]);
     }
 
     #[test]

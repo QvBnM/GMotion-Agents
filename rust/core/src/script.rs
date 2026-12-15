@@ -17,7 +17,7 @@
 //! trigger) e singur in batch-ul lui, deci dupa antetul lui restul batch-ului
 //! e corp si nu se mai cauta nimic in el.
 
-use crate::lexer::{linii_go, segmente, Fel};
+use crate::lexer::{bucati_go, segmente, Fel};
 
 /// Ce face o instructiune cu obiectul.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,8 +144,9 @@ pub struct Instructiune {
     /// spatiile de la capete. Doar la module create sau modificate: asta
     /// ajunge in `sys.sql_modules`.
     pub text: Option<String>,
-    /// Baza din ultimul `USE` dinaintea instructiunii; `None` daca scriptul
-    /// n-are `USE` (sau numele bazei e o variabila `sqlcmd`).
+    /// Baza din numele pe 3 parti (`Baza.dbo.T`; pe 4, `Server.Baza`), altfel
+    /// din ultimul `USE` dinaintea instructiunii; `None` daca scriptul n-are
+    /// `USE` (sau numele bazei e o variabila `sqlcmd`).
     pub baza: Option<String>,
     /// `SET ANSI_NULLS` / `SET QUOTED_IDENTIFIER` in vigoare, daca scriptul le
     /// da explicit inainte de instructiune.
@@ -448,17 +449,15 @@ fn alter_tabel(j: &[Jeton], mut i: usize) -> Option<String> {
     }
 }
 
-/// Textul cu liniile de comanda `sqlcmd` (`:r`, `:setvar`, `:on error`...)
-/// inlocuite cu spatii, octet cu octet: pozitiile si liniile raman aceleasi.
+/// Textul cu liniile de comanda `sqlcmd` (`:r`, `:setvar`, `:on error`...,
+/// aceeasi regula ca `lexer::linii_sqlcmd`) inlocuite cu spatii, octet cu octet: pozitiile si liniile raman aceleasi.
 fn fara_sqlcmd(text: &str) -> String {
     let mut rez = String::with_capacity(text.len());
     for (k, l) in text.split('\n').enumerate() {
         if k > 0 {
             rez.push('\n');
         }
-        let t = l.trim_start();
-        let comanda = t.starts_with(':') && t[1..].starts_with(|c: char| c.is_ascii_alphabetic());
-        if comanda {
+        if crate::lexer::e_comanda_sqlcmd(l) {
             rez.extend(std::iter::repeat_n(' ', l.len()));
         } else {
             rez.push_str(l);
@@ -572,6 +571,9 @@ struct Cititor<'a> {
     /// Numele CTE-urilor din batch-ul curent (`WITH c AS (...)`): un
     /// `UPDATE c` nu atinge un obiect cu numele asta.
     cte: std::collections::HashSet<String>,
+    /// Jetonul de dupa un `SET ... ON|OFF` din batch-ul curent: acolo incepe
+    /// o instructiune noua, deci `ON`-ul dinainte nu e `ON DELETE` (K-CORE-1).
+    dupa_set: Option<usize>,
 }
 
 impl Cititor<'_> {
@@ -590,6 +592,17 @@ impl Cititor<'_> {
         if nume.is_empty() || e_temporar(&nume) {
             return;
         }
+        // `AltaBaza.dbo.T` / `Srv.AltaBaza.dbo.T`: baza (si serverul) din nume
+        // bat `USE`-ul; altfel operatia aparea pe baza analizata (K-CORE-2)
+        let baza = match parti {
+            [server, baza, _, _] if !baza.is_empty() => Some(if server.is_empty() {
+                baza.clone()
+            } else {
+                format!("{server}.{baza}")
+            }),
+            [baza, _, _] if !baza.is_empty() => Some(baza.clone()),
+            _ => self.sesiune.baza.clone(),
+        };
         self.rez.instructiuni.push(Instructiune {
             actiune,
             fel,
@@ -597,7 +610,7 @@ impl Cititor<'_> {
             nume,
             linie,
             text,
-            baza: self.sesiune.baza.clone(),
+            baza,
             ansi_nulls: self.sesiune.ansi_nulls,
             quoted_identifier: self.sesiune.quoted_identifier,
             conditionat,
@@ -613,17 +626,13 @@ impl Cititor<'_> {
         // unui `CREATE PROC` ar parea o instructiune in fata lui
         let golit = fara_sqlcmd(text_original);
         let text = golit.as_str();
-        let go: std::collections::BTreeSet<usize> = linii_go(text).into_iter().collect();
         let nl = randuri_noi(text);
         let mut start = 0usize;
-        let mut poz = 0usize;
-        for (nr, l) in text.split('\n').enumerate() {
-            let sf = poz + l.len();
-            if go.contains(&(nr + 1)) {
-                self.batch(text, &nl, start, poz, linie_baza, conditionat);
-                start = (sf + 1).min(text.len());
-            }
-            poz = (sf + 1).min(text.len());
+        // pe bucatile `GO` (si cele despartite cu CR singur), nu pe linia
+        // fizica: ce sta langa `GO` pe aceeasi linie ramane in analiza (K-CORE-3)
+        for (st, sf) in bucati_go(text) {
+            self.batch(text, &nl, start, st, linie_baza, conditionat);
+            start = sf;
         }
         if start < text.len() {
             self.batch(text, &nl, start, text.len(), linie_baza, conditionat);
@@ -671,6 +680,7 @@ impl Cititor<'_> {
         let mut i = 0usize;
         let mut conditionat = conditionat_extern;
         self.cte.clear();
+        self.dupa_set = None;
         while i < j.len() {
             let t = &j[i];
             // ce urmeaza dupa un `IF` / `WHILE` poate sa nu ruleze
@@ -695,6 +705,7 @@ impl Cititor<'_> {
                 continue;
             }
             if let Some(dupa) = self.sesiune_din(&j, i) {
+                self.dupa_set = Some(dupa);
                 i = dupa;
                 continue;
             }
@@ -767,7 +778,8 @@ impl Cititor<'_> {
     }
 
     /// `USE baza`, `SET ANSI_NULLS ON`, `SET QUOTED_IDENTIFIER OFF`,
-    /// `SET ANSI_NULLS, QUOTED_IDENTIFIER ON`.
+    /// `SET ANSI_NULLS, QUOTED_IDENTIFIER ON`; orice alt `SET <optiuni> ON|OFF`
+    /// si `SET IDENTITY_INSERT <tabel> ON|OFF` se consuma, fara efect.
     fn sesiune_din(&mut self, j: &[Jeton], i: usize) -> Option<usize> {
         if e_cuvant(j.get(i), "use") {
             let (parti, dupa) = citeste_nume(j, i + 1)?;
@@ -777,6 +789,11 @@ impl Cititor<'_> {
         }
         if !e_cuvant(j.get(i), "set") {
             return None;
+        }
+        // `SET IDENTITY_INSERT dbo.T ON`: optiunea are un nume de tabel
+        if e_cuvant(j.get(i + 1), "identity_insert") {
+            let (_, dupa) = citeste_nume(j, i + 2)?;
+            return e_unul(j.get(dupa), &["on", "off"]).then_some(dupa + 1);
         }
         let mut k = i + 1;
         let mut optiuni = Vec::new();
@@ -1066,8 +1083,11 @@ impl Cititor<'_> {
     fn date(&mut self, j: &[Jeton], i: usize, linie: usize, conditionat: bool) -> Option<usize> {
         // `ON DELETE CASCADE`, `FOR UPDATE OF`, `WHEN MATCHED THEN UPDATE`
         // (clauza unui MERGE): nu sunt instructiuni proprii
+        // `ON`-ul unui `SET NOCOUNT ON` scris fara `;` nu e o clauza: dupa el
+        // incepe o instructiune (K-CORE-1)
         let inainte = i.checked_sub(1).and_then(|p| j.get(p));
-        if e_unul(inainte, &["on", "for", "then"]) || e_semn(inainte, ",") {
+        let clauza = e_unul(inainte, &["on", "for", "then"]) || e_semn(inainte, ",");
+        if clauza && self.dupa_set != Some(i) {
             return None;
         }
         let (cod, mut k) = if e_cuvant(j.get(i), "insert") {
@@ -1334,6 +1354,7 @@ pub fn analizeaza(script: &str) -> Script {
         rez: &mut rez,
         sesiune: Sesiune::default(),
         cte: Default::default(),
+        dupa_set: None,
     };
     c.text(script, 1, false);
     rez.avertizari.sort();
@@ -1593,6 +1614,111 @@ mod teste {
                 ("ALTER", "F", true),
             ]
         );
+    }
+
+    /// K-CORE-2 (auditul Kamikaze): baza si serverul din nume nu se pierd.
+    #[test]
+    fn baza_si_serverul_din_nume_bat_use_ul() {
+        let r = instructiuni(
+            "USE B\nGO\nDROP TABLE AltaBaza.dbo.Clienti\nDELETE FROM Srv.AltaBaza.dbo.Facturi\nDELETE FROM X..T\nDELETE FROM dbo.Local",
+        );
+        let baze: Vec<_> = r
+            .iter()
+            .map(|i| (i.nume.as_str(), i.baza.as_deref()))
+            .collect();
+        assert_eq!(
+            baze,
+            vec![
+                ("Clienti", Some("AltaBaza")),
+                ("Facturi", Some("Srv.AltaBaza")),
+                ("T", Some("X")),
+                ("Local", Some("B")),
+            ]
+        );
+    }
+
+    /// K-CORE-3 (auditul Kamikaze): `linii_go` vede un `GO` despartit cu CR
+    /// singur (sau NEL, U+2028), dar batch-ul se taia pe linia fizica `\n`,
+    /// deci tot ce era pe ea, inainte si dupa `GO`, nu mai era analizat.
+    #[test]
+    fn go_despartit_cu_cr_singur_taie_doar_bucata_lui() {
+        for s in [
+            "SELECT 1\rGO\rDROP TABLE dbo.Clienti",
+            "SELECT 1\u{2028}GO\u{2028}DROP TABLE dbo.Clienti",
+            "SELECT 1\r\nGO\r\nDROP TABLE dbo.Clienti",
+        ] {
+            assert_eq!(
+                scurt(s),
+                vec![(
+                    Actiune::Stergere,
+                    FelObiect::Tabel,
+                    Some("dbo".into()),
+                    "Clienti".into(),
+                    1 + s.matches('\n').count()
+                )],
+                "{s:?}"
+            );
+        }
+        // doua module pe aceeasi linie fizica, despartite cu CR: fiecare in batch-ul lui
+        let r =
+            instructiuni("CREATE PROC dbo.a AS SELECT 1\rGO\rCREATE PROC dbo.b AS SELECT 2\rGO");
+        let nume: Vec<_> = r
+            .iter()
+            .map(|i| (i.nume.as_str(), i.text.as_deref()))
+            .collect();
+        assert_eq!(
+            nume,
+            vec![
+                ("a", Some("CREATE PROC dbo.a AS SELECT 1")),
+                ("b", Some("CREATE PROC dbo.b AS SELECT 2"))
+            ]
+        );
+    }
+
+    /// K-CORE-1 (auditul Kamikaze): garda pentru `ON DELETE CASCADE` se uita
+    /// doar la jetonul dinainte, deci `ON`-ul de la capatul unui `SET ... ON`
+    /// scris fara `;` ascundea instructiunea urmatoare.
+    #[test]
+    fn instructiunea_de_dupa_set_on_fara_punct_si_virgula_se_vede() {
+        for (s, cod, nume) in [
+            (
+                "SET NOCOUNT ON\nDELETE FROM dbo.Clienti",
+                "DELETE",
+                "Clienti",
+            ),
+            (
+                "SET IDENTITY_INSERT dbo.T ON\nINSERT INTO dbo.T (id) VALUES (1)",
+                "INSERT",
+                "T",
+            ),
+            (
+                "SET XACT_ABORT ON\nTRUNCATE TABLE dbo.Facturi",
+                "TRUNCATE",
+                "Facturi",
+            ),
+            (
+                "SET NOCOUNT ON\nMERGE dbo.A AS t USING s ON 1 = 1 WHEN MATCHED THEN DELETE;",
+                "MERGE",
+                "A",
+            ),
+            (
+                "SET NOCOUNT ON\nUPDATE x SET a = 1 FROM dbo.A x",
+                "UPDATE",
+                "A",
+            ),
+            (
+                "SET ANSI_NULLS, QUOTED_IDENTIFIER OFF\nDELETE dbo.B",
+                "DELETE",
+                "B",
+            ),
+        ] {
+            let r = instructiuni(s);
+            let scurt: Vec<_> = r
+                .iter()
+                .map(|i| (i.actiune.cod(), i.nume.as_str()))
+                .collect();
+            assert_eq!(scurt, vec![(cod, nume)], "{s:?}");
+        }
     }
 
     #[test]

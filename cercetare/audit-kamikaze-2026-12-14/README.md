@@ -25,7 +25,7 @@ a reparat actualizarea:
   `http://`);
 - din K-LIVRARE-3, jobul de build fara token si fara secrete.
 
-Raman din livrare: actiunile neprinse la SHA (K-LIVRARE-3) si datele
+Raman din livrare: datele
 clientului din repo (K-LIVRARE-13, decizia lui Mihai).
 
 Branch-ul `claude/zen-lamport-4q28r7` (2026-12-15):
@@ -39,7 +39,19 @@ Branch-ul `claude/zen-lamport-4q28r7` (2026-12-15):
   aceeasi regula in `cli` si in editor; alegerea lui Mihai, JURNAL
   2026-12-15).
 
-Nu mai e nicio gasire CRITIC nereparata. Urmatoarele sunt cele MARE.
+Branch-ul `claude/kamikaze-mare-deploy` (2026-12-15), toate MARE cerute:
+
+- K-DEPLOY-3 `9036620`, K-DEPLOY-4 `b0c8a69`, K-DEPLOY-5 `aaa0d0a`,
+  K-DEPLOY-2 `ebaaff8`, K-DEPLOY-1 `184aee5`, K-DEPLOY-10 `cf97f51`;
+- K-CORE-1 `7098887`, K-CORE-3 `d1f57d5`, K-CORE-2 `b467014`;
+- K-CLI-03 `c9f3caa`, K-CLI-04 `38564ca`;
+- K-UI-1 `34b6a00`;
+- K-LIVRARE-3 `17fb508` (actiunile prinse la SHA);
+- MEDIU, aceeasi cauza: K-DEPLOY-7 `8ddf06a`, K-PLATFORMA-8 `399c844`,
+  K-PLATFORMA-9 `2566c61`.
+
+Nu mai e nicio gasire CRITIC sau MARE nereparata (in afara de
+K-LIVRARE-13, decizia lui Mihai). Urmeaza cele MEDIU.
 
 Restul gasirilor e nereparat. Cine repara una o noteaza aici: codul gasirii,
 commit-ul.

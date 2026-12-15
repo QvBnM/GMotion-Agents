@@ -42,6 +42,10 @@ pub struct DeDeployat {
     /// Setarile cu care a fost creat obiectul in referinta. `None`: necunoscute
     /// (instantaneu vechi) — se scrie `ON`/`ON`, ca SSMS.
     pub setari: Option<gmotion_db::Setari>,
+    /// `HASHBYTES('SHA2_256', ...)` al definitiei din tinta, neatinse
+    /// ([`gmotion_core::hashbytes_sha256`]); doar la [`PasRevenire::Reface`].
+    /// Din ea, scriptul verifica la rulare ca obiectul e cel de la plan.
+    pub amprenta_server: Option<String>,
 }
 
 /// Un pas din scriptul de revenire.
@@ -381,19 +385,14 @@ fn parti_nume(text: &str) -> Vec<String> {
     parti.iter().map(|p| p.to_lowercase()).collect()
 }
 
-/// Numele pe care il creeaza efectiv codul, daca se poate citi: ultimele doua
-/// parti ale numelui de dupa `CREATE OR ALTER <tip>`, ca `schema.nume`. O
-/// singura parte iese fara schema — adica obiectul ar ajunge in schema
-/// implicita a celui care ruleaza scriptul, nu neaparat cea din plan.
-fn numele_creat(cod: &str) -> Option<String> {
+/// Partile numelui pe care il creeaza efectiv codul (dupa `CREATE OR ALTER
+/// <tip>`), daca se poate citi. O singura parte inseamna fara schema — adica
+/// obiectul ar ajunge in schema implicita a celui care ruleaza scriptul, nu
+/// neaparat cea din plan.
+fn numele_creat(cod: &str) -> Option<Vec<String>> {
     let (_, tip_sfarsit) = capul(cod)?;
     let (s, f) = span_nume(cod, tip_sfarsit)?;
-    let parti = parti_nume(&cod[s..f]);
-    match parti.as_slice() {
-        [] => None,
-        [nume] => Some(nume.clone()),
-        [.., schema, nume] => Some(format!("{schema}.{nume}")),
-    }
+    Some(parti_nume(&cod[s..f])).filter(|p| !p.is_empty())
 }
 
 /// `CREATE`/`ALTER <tip>` de rescris: tipul cu majuscule si unde se termina
@@ -506,7 +505,11 @@ fn verifica_nume(nume: &str) -> Rezultat<()> {
     // un nume gol (plan `.json` scris de mana) dadea `CREATE OR ALTER
     // PROCEDURE []`, adica un script invalid la rulare in loc de un refuz
     // inainte de scriere, care e regula zonei (COSMETIC, auditul 2026-11-23)
-    if nume.trim().is_empty() || nume.chars().any(char::is_control) {
+    // U+2028 / U+2029 nu sunt de control, dar `linii_go` le ia drept capat
+    // de linie (ca un editor sau SSMS): in `USE` si in garda `DB_NAME()` un
+    // `GO` despartit asa ar taia batch-ul (K-DEPLOY-7)
+    let rand_nou = |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}');
+    if nume.trim().is_empty() || nume.chars().any(rand_nou) {
         return Err(Eroare::NumeNesigur {
             nume: nume.to_string(),
         });
@@ -574,6 +577,29 @@ fn verifica_capul(o: &DeDeployat) -> Rezultat<()> {
     })
 }
 
+/// `GM-MOD-019`: un comentariu bloc neinchis inghite restul scriptului (K-DEPLOY-3).
+/// `GM-MOD-020`: o comanda sau o variabila `sqlcmd` (K-DEPLOY-4).
+fn cod_inchis(obiect: &str, cod: &str) -> Rezultat<()> {
+    if let Some(linie) = gmotion_core::lexer::comentariu_neinchis(cod) {
+        return Err(Eroare::ComentariuNeinchis {
+            obiect: obiect.to_string(),
+            linie,
+        });
+    }
+    let linii = gmotion_core::lexer::linii_sqlcmd(cod);
+    if !linii.is_empty() {
+        return Err(Eroare::ComandaSqlcmd {
+            obiect: obiect.to_string(),
+            linii: linii
+                .iter()
+                .map(|l| l.to_string())
+                .collect::<Vec<_>>()
+                .join(", "),
+        });
+    }
+    Ok(())
+}
+
 /// Un text final care n-ar trece de deploy, spus **cand se scrie**, nu abia la
 /// deploy: gol, fara `CREATE <tip>` la inceput, sau cu o linie `GO`. Aceleasi
 /// reguli ca verificarea dinaintea scrierii scripturilor.
@@ -590,7 +616,9 @@ pub fn verifica_text_final(obiect: &str, tip: &str, text: &str) -> Rezultat<()> 
         tip: tip.to_string(),
         cod: text.to_string(),
         setari: None,
+        amprenta_server: None,
     })?;
+    cod_inchis(obiect, text)?;
     let linii = gmotion_core::lexer::linii_go(text);
     if !linii.is_empty() {
         return Err(Eroare::GoInDefinitie {
@@ -631,14 +659,16 @@ pub fn problema(o: &DeDeployat) -> Option<Eroare> {
         // de mana, alt apelant al modulului) poate avea in cod un nume pe
         // care nu l-a vazut nimeni. Un cod fara `CREATE <tip>` nu se
         // verifica: acolo nu se poate sti ce creeaza.
-        if let Some(gasit) = numele_creat(&o.cod) {
-            if gasit != o.obiect && parti_nume(&gasit) != parti_nume(&o.obiect) {
+        if let Some(parti) = numele_creat(&o.cod) {
+            if !acelasi_nume(&parti, &o.obiect) {
+                let n = parti.len();
                 return Err(Eroare::NumeDinDefinitie {
                     obiect: o.obiect.clone(),
-                    gasit,
+                    gasit: parti[n.saturating_sub(2)..].join("."),
                 });
             }
         }
+        cod_inchis(&o.obiect, &o.cod)?;
         // `GM-MOD-009`: `sqlcmd` si SSMS taie batch-ul la o linie `GO`, chiar
         // si in interiorul unui string, deci restul codului s-ar executa separat
         let linii = gmotion_core::lexer::linii_go(&o.cod);
@@ -865,6 +895,62 @@ fn bloc(o: &DeDeployat) -> String {
     text
 }
 
+/// Blocul unui obiect de deploy, precedat de garda de rulare cand se stie
+/// ce e in tinta (`revenire`).
+fn bloc_pazit(
+    o: &DeDeployat,
+    baza: &str,
+    revenire: Option<&BTreeMap<String, Vec<PasRevenire>>>,
+) -> String {
+    let pas = revenire.and_then(|r| r.get(baza)).and_then(|pasi| {
+        pasi.iter().find(|p| match p {
+            PasRevenire::Reface(t) | PasRevenire::Sterge(t) => t.obiect == o.obiect,
+        })
+    });
+    let garda = match pas {
+        Some(PasRevenire::Reface(t)) => t
+            .amprenta_server
+            .as_deref()
+            .map(|h| garda_pe_server(&o.obiect, Some(h), &o.cod)),
+        Some(PasRevenire::Sterge(_)) => Some(garda_pe_server(&o.obiect, None, &o.cod)),
+        None => None,
+    };
+    format!("{}{}", garda.unwrap_or_default(), bloc(o))
+}
+
+/// Inainte de un obiect: pe server trebuie sa fie versiunea de la plan
+/// (`la_plan`, amprenta `HASHBYTES`; `None`: obiectul lipsea) sau cea pe care
+/// o scrie deploy-ul (`deployat`, cu sau fara capat de linie inainte de
+/// `GO`), altfel scriptul se opreste ca la [`opreste_daca_a_cazut`].
+///
+/// Garda pe amprenta din plan ruleaza cand se **scrie** fisierul; scriptul
+/// poate rula zile mai tarziu, iar un hotfix facut intre timp era suprascris
+/// fara semn, si revenirea il pierdea si ea (K-DEPLOY-1). Versiunea deployata
+/// e acceptata ca scriptul sa se poata relua dupa o oprire, iar revenirea sa
+/// mearga si dupa un deploy partial. Un obiect lipsa da `0x` (din `ISNULL`).
+/// **Neprobat inca pe SQL Server.**
+fn garda_pe_server(obiect: &str, la_plan: Option<&str>, deployat: &str) -> String {
+    let h = gmotion_core::hashbytes_sha256;
+    let acceptate = [
+        la_plan.unwrap_or("").to_string(),
+        h(deployat),
+        h(&format!("{deployat}\r\n")),
+    ]
+    .iter()
+    .map(|a| format!("0x{a}"))
+    .collect::<Vec<_>>()
+    .join(", ");
+    crlf(&format!(
+        "IF ISNULL(HASHBYTES('SHA2_256', OBJECT_DEFINITION(OBJECT_ID(N'{}'))), 0x) NOT IN ({acceptate})\n\
+         BEGIN\n    \
+             RAISERROR(N'GMotion: %s s-a schimbat pe server de la plan; restul scriptului nu se mai executa. Compara din nou.', 16, 1, N'{}');\n    \
+             SET NOEXEC ON;\n\
+         END\nGO\n",
+        nume_calificat(obiect).replace('\'', "''"),
+        obiect.replace('\'', "''")
+    ))
+}
+
 /// Dupa fiecare obiect: daca batch-ul lui a cazut, restul scriptului nu se
 /// mai executa (F-D7 din auditul QA).
 ///
@@ -1009,7 +1095,13 @@ pub(crate) fn referinte(obiecte: &[(&str, &str)]) -> Vec<Vec<usize>> {
 /// instantanee. La egalitate: functii, view-uri, proceduri, triggere, apoi
 /// ordinea primita. Un ciclu nu pierde obiecte: cele ramase se adauga la
 /// final, in aceeasi ordine, cu avertisment.
-pub fn ordine_dupa_dependente(obiecte: &[DeDeployat]) -> Vec<usize> {
+///
+/// `pe_server`: aceleasi obiecte (dupa nume) cum sunt pe server cand ruleaza
+/// scriptul — codul din tinta la deploy, codul deployat la revenire; gol
+/// daca nu se stie. Un obiect legat acolo cu `SCHEMABINDING` de altul din
+/// lista, pe care codul nou nu-l mai leaga, se scrie **inaintea** lui:
+/// altfel `ALTER` pe cel legat cade, iar NOEXEC opreste restul (K-DEPLOY-2).
+pub fn ordine_dupa_dependente(obiecte: &[DeDeployat], pe_server: &[DeDeployat]) -> Vec<usize> {
     use std::cmp::Reverse;
     use std::collections::BinaryHeap;
 
@@ -1027,10 +1119,37 @@ pub fn ordine_dupa_dependente(obiecte: &[DeDeployat]) -> Vec<usize> {
         .collect();
     let mut urmasi: Vec<Vec<usize>> = vec![Vec::new(); n];
     let mut intrari = vec![0usize; n];
-    for (i, deps) in referinte(&perechi).into_iter().enumerate() {
-        for j in deps {
+    let deps_noi = referinte(&perechi);
+    for (i, deps) in deps_noi.iter().enumerate() {
+        for &j in deps {
             urmasi[j].push(i);
             intrari[i] += 1;
+        }
+    }
+    // codul de pe server, pe aceleasi pozitii; gol unde obiectul nu e acolo
+    let pe_server: Vec<(&str, &str)> = obiecte
+        .iter()
+        .map(|o| {
+            let cod = pe_server
+                .iter()
+                .find(|s| s.obiect.eq_ignore_ascii_case(&o.obiect))
+                .map_or("", |s| s.cod.as_str());
+            (o.obiect.as_str(), cod)
+        })
+        .collect();
+    for (i, deps) in referinte(&pe_server).into_iter().enumerate() {
+        let legat = cuvinte_de_cod(pe_server[i].1)
+            .iter()
+            .any(|c| c.text.eq_ignore_ascii_case("SCHEMABINDING"));
+        if !legat {
+            continue;
+        }
+        for j in deps {
+            // inca legat si in codul nou: nicio ordine nu ajuta, ramane cum e
+            if !deps_noi[i].contains(&j) {
+                urmasi[i].push(j);
+                intrari[j] += 1;
+            }
         }
     }
 
@@ -1108,7 +1227,7 @@ pub fn scrie(
     verifica_inainte(referinta, pe_baza)?;
     pregateste_director(director)?;
     in_director_temporar(director, |lucru| {
-        scrie_deploy(lucru, referinta, pe_baza, mod_impartire, sarite, acum)
+        scrie_deploy(lucru, referinta, pe_baza, None, mod_impartire, sarite, acum)
     })
 }
 
@@ -1246,11 +1365,14 @@ fn scrie_totul(
     let mut scrise = Vec::new();
     for ((baza, pasi), nume) in revenire.iter().zip(nume_revenire(revenire.keys())) {
         let cale = dir_revenire.join(nume.trim_start_matches("revenire/"));
-        scrie_script(&cale, &text_revenire(baza, referinta, pasi, acum)).map_err(|e| {
-            Eroare::ScriereDeploy {
-                cale: cale.display().to_string(),
-                detaliu: e.to_string(),
-            }
+        let deployate = pe_baza.get(baza).map_or(&[][..], Vec::as_slice);
+        scrie_script(
+            &cale,
+            &text_revenire(baza, referinta, pasi, deployate, acum),
+        )
+        .map_err(|e| Eroare::ScriereDeploy {
+            cale: cale.display().to_string(),
+            detaliu: e.to_string(),
         })?;
         scrise.push(cale);
     }
@@ -1260,7 +1382,15 @@ fn scrie_totul(
         "scripturi de revenire scrise"
     );
 
-    let mut raport = scrie_deploy(director, referinta, pe_baza, mod_impartire, sarite, acum)?;
+    let mut raport = scrie_deploy(
+        director,
+        referinta,
+        pe_baza,
+        Some(revenire),
+        mod_impartire,
+        sarite,
+        acum,
+    )?;
     raport.revenire = scrise;
     raport.avertismente = avertismente(revenire);
     raport.avertismente.extend(avertismente_structura(pe_baza));
@@ -1271,13 +1401,17 @@ fn scrie_totul(
 /// O schema cu punct (`[my.s].[x]`, deci `my.s.x`) nu se mai desparte gresit
 /// la primul punct: era rescrisa in `[my].[s.x]`, alt obiect (auditul
 /// 2026-11-23).
+///
+/// `obiect` vine din `sys.objects` (`schema.nume`), nu e SQL: se compara
+/// literal, fara lexer. Citit ca SQL, `dbo.my proc` devenea `dbo.myproc`, iar
+/// `dbo.[x]` devenea `dbo.x`, deci deploy-ul scria peste alt obiect
+/// (K-DEPLOY-5).
 fn acelasi_nume(parti_def: &[String], obiect: &str) -> bool {
-    if parti_def == parti_nume(obiect).as_slice() {
-        return true;
-    }
+    let obiect = obiect.to_lowercase();
     match parti_def {
-        [.., schema, nume] => format!("{schema}.{nume}") == obiect.to_lowercase(),
-        _ => false,
+        [nume] => *nume == obiect,
+        [.., schema, nume] => format!("{schema}.{nume}") == obiect,
+        [] => false,
     }
 }
 
@@ -1344,7 +1478,13 @@ fn sterge(o: &DeDeployat) -> String {
 /// bloca refacerea functiei cat timp view-ul e acolo (F-D8); codul vechi al
 /// unui obiect existent nu poate depinde de unul creat abia de deploy, deci
 /// stergerea intai nu rupe nimic.
-fn text_revenire(baza: &str, referinta: &str, pasi: &[PasRevenire], acum: &str) -> String {
+fn text_revenire(
+    baza: &str,
+    referinta: &str,
+    pasi: &[PasRevenire],
+    deployate: &[DeDeployat],
+    acum: &str,
+) -> String {
     let mut reface = Vec::new();
     let mut sterse = Vec::new();
     for p in pasi {
@@ -1360,26 +1500,62 @@ fn text_revenire(baza: &str, referinta: &str, pasi: &[PasRevenire], acum: &str) 
          {GARDA_VERSIUNE}{}",
         du_te_in_baza(baza)
     ));
-    for i in ordine_dupa_dependente(&sterse).into_iter().rev() {
+    // pe server e atunci codul deployat (sau, dupa un deploy oprit la
+    // jumatate, cel de dinainte): altceva opreste revenirea (K-DEPLOY-1)
+    let deployat = |o: &DeDeployat| {
+        deployate
+            .iter()
+            .find(|d| d.obiect == o.obiect)
+            .map(|d| d.cod.as_str())
+    };
+    for i in ordine_dupa_dependente(&sterse, &[]).into_iter().rev() {
+        if let Some(cod) = deployat(&sterse[i]) {
+            text.push_str(&garda_pe_server(&sterse[i].obiect, None, cod));
+        }
         text.push_str(&sterge(&sterse[i]));
     }
-    for i in ordine_dupa_dependente(&reface) {
-        text.push_str(&bloc(&reface[i]));
+    for i in ordine_dupa_dependente(&reface, deployate) {
+        let o = &reface[i];
+        if let (Some(h), Some(cod)) = (o.amprenta_server.as_deref(), deployat(o)) {
+            text.push_str(&garda_pe_server(&o.obiect, Some(h), cod));
+        }
+        text.push_str(&bloc(o));
     }
     text.push_str(&crlf(SFARSIT_SCRIPT));
     text
 }
 
 /// Obiectele fiecarei baze, in ordinea dependentelor: ordinea din script.
-fn in_ordine(pe_baza: &BTreeMap<String, Vec<DeDeployat>>) -> BTreeMap<String, Vec<DeDeployat>> {
+/// `revenire` da codul care e acum in tinta ([`ordine_dupa_dependente`]).
+fn in_ordine(
+    pe_baza: &BTreeMap<String, Vec<DeDeployat>>,
+    revenire: Option<&BTreeMap<String, Vec<PasRevenire>>>,
+) -> BTreeMap<String, Vec<DeDeployat>> {
     pe_baza
         .iter()
         .map(|(baza, obiecte)| {
-            let ordine = ordine_dupa_dependente(obiecte);
+            let in_tinta = refacute(revenire, baza);
+            let ordine = ordine_dupa_dependente(obiecte, &in_tinta);
             (
                 baza.clone(),
                 ordine.into_iter().map(|i| obiecte[i].clone()).collect(),
             )
+        })
+        .collect()
+}
+
+/// Obiectele unei baze care exista in tinta, cu codul de acolo.
+pub fn refacute(
+    revenire: Option<&BTreeMap<String, Vec<PasRevenire>>>,
+    baza: &str,
+) -> Vec<DeDeployat> {
+    revenire
+        .and_then(|r| r.get(baza))
+        .into_iter()
+        .flatten()
+        .filter_map(|p| match p {
+            PasRevenire::Reface(o) => Some(o.clone()),
+            PasRevenire::Sterge(_) => None,
         })
         .collect()
 }
@@ -1391,10 +1567,11 @@ fn in_ordine(pe_baza: &BTreeMap<String, Vec<DeDeployat>>) -> BTreeMap<String, Ve
 fn fisiere_deploy(
     referinta: &str,
     pe_baza: &BTreeMap<String, Vec<DeDeployat>>,
+    revenire: Option<&BTreeMap<String, Vec<PasRevenire>>>,
     mod_impartire: ModImpartire,
     acum: &str,
 ) -> Vec<(String, String)> {
-    let pe_baza = &in_ordine(pe_baza);
+    let pe_baza = &in_ordine(pe_baza, revenire);
     let mut out = Vec::new();
     let mut nume_fisiere = NumeFisiere::default();
     let mut adauga = |baza_nume: String, continut: String| {
@@ -1418,7 +1595,11 @@ fn fisiere_deploy(
                     );
                     adauga(
                         nume,
-                        format!("{}{}", antet(baza, referinta, acum, true), bloc(o)),
+                        format!(
+                            "{}{}",
+                            antet(baza, referinta, acum, true),
+                            bloc_pazit(o, baza, revenire)
+                        ),
                     );
                 }
             }
@@ -1438,7 +1619,7 @@ fn fisiere_deploy(
                     );
                     let mut text = antet(baza, referinta, acum, true);
                     for o in grup {
-                        text.push_str(&bloc(o));
+                        text.push_str(&bloc_pazit(o, baza, revenire));
                     }
                     adauga(nume, text);
                 }
@@ -1451,7 +1632,7 @@ fn fisiere_deploy(
                 // fisier: altfel al doilea set ar rula pe baza anterioara
                 text.push_str(&antet(baza, referinta, acum, false));
                 for o in obiecte {
-                    text.push_str(&bloc(o));
+                    text.push_str(&bloc_pazit(o, baza, revenire));
                 }
                 text.push_str("\r\n");
             }
@@ -1461,7 +1642,7 @@ fn fisiere_deploy(
             for (baza, obiecte) in pe_baza {
                 let mut text = antet(baza, referinta, acum, pe_baza.len() > 1);
                 for o in obiecte {
-                    text.push_str(&bloc(o));
+                    text.push_str(&bloc_pazit(o, baza, revenire));
                 }
                 adauga(slug(baza), text);
             }
@@ -1483,12 +1664,13 @@ fn nume_revenire<'a>(baze: impl IntoIterator<Item = &'a String>) -> Vec<String> 
 /// deploy-ul dupa `mod_impartire`. Acelasi calcul ca la scriere.
 pub fn nume_fisiere(
     pe_baza: &BTreeMap<String, Vec<DeDeployat>>,
+    revenire: Option<&BTreeMap<String, Vec<PasRevenire>>>,
     baze_revenire: &[String],
     mod_impartire: ModImpartire,
 ) -> Vec<String> {
     let mut out = nume_revenire(baze_revenire);
     out.extend(
-        fisiere_deploy("", pe_baza, mod_impartire, "")
+        fisiere_deploy("", pe_baza, revenire, mod_impartire, "")
             .into_iter()
             .map(|(nume, _)| nume),
     );
@@ -1500,12 +1682,13 @@ fn scrie_deploy(
     director: &Path,
     referinta: &str,
     pe_baza: &BTreeMap<String, Vec<DeDeployat>>,
+    revenire: Option<&BTreeMap<String, Vec<PasRevenire>>>,
     mod_impartire: ModImpartire,
     sarite: usize,
     acum: &str,
 ) -> Rezultat<Raport> {
     let mut fisiere = Vec::new();
-    for (nume, continut) in fisiere_deploy(referinta, pe_baza, mod_impartire, acum) {
+    for (nume, continut) in fisiere_deploy(referinta, pe_baza, revenire, mod_impartire, acum) {
         let cale = director.join(&nume);
         scrie_script(&cale, &continut)?;
         fisiere.push(cale);
@@ -1680,18 +1863,16 @@ mod teste {
 
     #[test]
     fn numele_se_citeste_si_cand_e_in_ghilimele_sau_cu_baza_in_fata() {
+        let n = |cod: &str| numele_creat(cod).map(|p| p.join("."));
         assert_eq!(
-            numele_creat("CREATE PROCEDURE \"dbo\".\"p\" AS SELECT 1").as_deref(),
+            n("CREATE PROCEDURE \"dbo\".\"p\" AS SELECT 1").as_deref(),
             Some("dbo.p")
         );
         assert_eq!(
-            numele_creat("CREATE PROCEDURE Baza.dbo.p AS SELECT 1").as_deref(),
-            Some("dbo.p")
+            n("CREATE PROCEDURE Baza.dbo.p AS SELECT 1").as_deref(),
+            Some("baza.dbo.p")
         );
-        assert_eq!(
-            numele_creat("CREATE PROCEDURE p AS SELECT 1").as_deref(),
-            Some("p")
-        );
+        assert_eq!(n("CREATE PROCEDURE p AS SELECT 1").as_deref(), Some("p"));
         // fara `CREATE <tip>` nu se poate sti ce creeaza codul
         assert_eq!(numele_creat("SELECT 1"), None);
     }
@@ -1733,18 +1914,21 @@ mod teste {
                     tip: "P".into(),
                     cod: "CREATE OR ALTER PROCEDURE dbo.pA AS SELECT 1".into(),
                     setari: None,
+                    amprenta_server: None,
                 },
                 DeDeployat {
                     obiect: "dbo.vB".into(),
                     tip: "V".into(),
                     cod: "CREATE OR ALTER VIEW dbo.vB AS SELECT 2".into(),
                     setari: None,
+                    amprenta_server: None,
                 },
                 DeDeployat {
                     obiect: "dbo.pC".into(),
                     tip: "P".into(),
                     cod: "CREATE OR ALTER PROCEDURE dbo.pC AS SELECT 3".into(),
                     setari: None,
+                    amprenta_server: None,
                 },
             ],
         );
@@ -1755,6 +1939,7 @@ mod teste {
                 tip: "P".into(),
                 cod: "CREATE OR ALTER PROCEDURE dbo.pA AS SELECT 1".into(),
                 setari: None,
+                amprenta_server: None,
             }],
         );
         m
@@ -1766,6 +1951,7 @@ mod teste {
             tip: "P".into(),
             cod: cod.into(),
             setari: None,
+            amprenta_server: None,
         }
     }
 
@@ -2024,7 +2210,7 @@ mod teste {
     }
 
     fn ordonat(obiecte: &[DeDeployat]) -> Vec<String> {
-        ordine_dupa_dependente(obiecte)
+        ordine_dupa_dependente(obiecte, &[])
             .into_iter()
             .map(|i| obiecte[i].obiect.clone())
             .collect()
@@ -2091,6 +2277,7 @@ mod teste {
                 tip: "P".into(),
                 cod: format!("CREATE PROCEDURE dbo.p{i} AS SELECT {i}"),
                 setari: None,
+                amprenta_server: None,
             })
             .collect();
         let m = BTreeMap::from([("Client".to_string(), obiecte)]);
@@ -2342,6 +2529,7 @@ mod teste {
                 tip: "P".into(),
                 cod: "CREATE PROCEDURE dbo.p AS SELECT 1".into(),
                 setari: None,
+                amprenta_server: None,
             }],
         );
         let r = scrie(&d, "Ref", &m, ModImpartire::PerBaza, 0, "a").unwrap();
@@ -2371,6 +2559,7 @@ mod teste {
             tip: tip.into(),
             cod: cod.into(),
             setari: None,
+            amprenta_server: None,
         };
         for (tip, cod) in [
             ("P", "DELETE FROM dbo.Facturi"),
@@ -2416,6 +2605,7 @@ mod teste {
                 ansi_nulls: true,
                 quoted_identifier: qi,
             }),
+            amprenta_server: None,
         }
     }
 
@@ -2495,7 +2685,7 @@ mod teste {
     #[test]
     fn revenirea_sterge_intai_dependentii_apoi_reface() {
         let (_, rev) = cu_revenire();
-        let sql = text_revenire("Client1", "Ref", &rev["Client1"], "t");
+        let sql = text_revenire("Client1", "Ref", &rev["Client1"], &[], "t");
         let poz = |s: &str| {
             sql.find(s)
                 .unwrap_or_else(|| panic!("lipseste {s}:\n{sql}"))
@@ -2524,7 +2714,7 @@ mod teste {
             )),
             PasRevenire::Sterge(dd("dbo.v", "V", v, true)),
         ];
-        let sql = text_revenire("Client1", "Ref", &pasi, "t");
+        let sql = text_revenire("Client1", "Ref", &pasi, &[], "t");
         let drop = sql.find("DROP VIEW IF EXISTS [dbo].[v]").expect("drop");
         let reface = sql.find("RETURN 0").expect("reface");
         assert!(drop < reface, "{sql}");
@@ -2768,6 +2958,7 @@ mod teste {
             tip: "P".into(),
             cod: cod.into(),
             setari: None,
+            amprenta_server: None,
         };
         assert!(verifica_capul(&o).is_ok());
         assert!(
@@ -2810,6 +3001,7 @@ mod teste {
                     tip: "P".into(),
                     cod: "CREATE PROCEDURE dbo.p AS SELECT 1".into(),
                     setari: None,
+                    amprenta_server: None,
                 }],
             );
             scrie(&baza.join(cerut), "Ref", &m, ModImpartire::PerBaza, 0, "a").unwrap();
@@ -2946,7 +3138,7 @@ mod teste {
                         .replace('\\', "/")
                 })
                 .collect();
-            let mut prevazute = nume_fisiere(&pe_baza, &baze, m);
+            let mut prevazute = nume_fisiere(&pe_baza, None, &baze, m);
             assert_eq!(prevazute.len(), scrise.len(), "{m:?}");
             scrise.sort();
             prevazute.sort();
@@ -2980,6 +3172,279 @@ mod teste {
             problema(&o("dbo.p", "  ")).map(|e| e.cod()),
             Some("GM-MOD-011")
         );
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// K-DEPLOY-1 (auditul Kamikaze): garda pe amprenta tintei ruleaza cand se
+    /// scrie fisierul; scriptul poate rula zile mai tarziu si suprascria un
+    /// hotfix fara semn. Acum fiecare obiect e verificat si la rulare: pe
+    /// server trebuie sa fie versiunea de la plan (sau sa lipseasca, daca e
+    /// nou) ori cea deployata (scriptul se poate relua, revenirea merge si
+    /// dupa un deploy partial). Altfel RAISERROR si NOEXEC: se opreste tot.
+    #[test]
+    fn scriptul_verifica_la_rulare_ca_tinta_e_cea_de_la_plan() {
+        let f_vechi = "CREATE FUNCTION dbo.F() RETURNS INT AS BEGIN RETURN 1 END";
+        let f_nou = "CREATE OR ALTER FUNCTION dbo.F() RETURNS INT AS BEGIN RETURN 2 END";
+        let p_nou = "CREATE OR ALTER PROCEDURE dbo.P AS SELECT 1";
+        let h = gmotion_core::hashbytes_sha256;
+        let deploy = BTreeMap::from([(
+            "Client1".to_string(),
+            vec![
+                dd("dbo.F", "FN", f_nou, true),
+                dd("dbo.P", "P", p_nou, true),
+            ],
+        )]);
+        let mut f_tinta = dd(
+            "dbo.F",
+            "FN",
+            &aplica_create_or_alter(f_vechi, "dbo.F"),
+            true,
+        );
+        f_tinta.amprenta_server = Some(h(f_vechi));
+        let rev = BTreeMap::from([(
+            "Client1".to_string(),
+            vec![
+                PasRevenire::Reface(f_tinta),
+                PasRevenire::Sterge(dd("dbo.P", "P", p_nou, true)),
+            ],
+        )]);
+        let d = dir("garda-rulare");
+        let r = scrie_cu_revenire(&d, "Ref", &deploy, &rev, ModImpartire::PerBaza, 0, "t").unwrap();
+        let garda_f = format!(
+            "OBJECT_DEFINITION(OBJECT_ID(N'[dbo].[F]'))), 0x) NOT IN (0x{}, 0x{}, 0x{})",
+            h(f_vechi),
+            h(f_nou),
+            h(&format!("{f_nou}\r\n"))
+        );
+        let garda_p = format!(
+            "OBJECT_DEFINITION(OBJECT_ID(N'[dbo].[P]'))), 0x) NOT IN (0x, 0x{}, 0x{})",
+            h(p_nou),
+            h(&format!("{p_nou}\r\n"))
+        );
+        for (fisier, inainte_de) in [
+            (&r.fisiere[0], ["FUNCTION dbo.F", "PROCEDURE dbo.P"]),
+            (
+                &r.revenire[0],
+                ["RETURN 1 END", "DROP PROCEDURE IF EXISTS [dbo].[P]"],
+            ),
+        ] {
+            let t = std::fs::read_to_string(fisier).unwrap();
+            for (garda, obiect) in [(&garda_f, inainte_de[0]), (&garda_p, inainte_de[1])] {
+                let g = t
+                    .find(garda.as_str())
+                    .unwrap_or_else(|| panic!("{garda}\n{t}"));
+                let o = t.find(obiect).unwrap_or_else(|| panic!("{obiect}\n{t}"));
+                assert!(g < o, "garda inaintea obiectului {obiect}:\n{t}");
+                assert!(t[g..o].contains("SET NOEXEC ON"), "{t}");
+            }
+        }
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// K-DEPLOY-2 (auditul Kamikaze): ordinea se lua doar din codul care se
+    /// scrie. Un view legat cu `SCHEMABINDING` de o functie in versiunea care
+    /// e pe server cand ruleaza scriptul (cea veche la deploy, cea deployata
+    /// la revenire) opreste `ALTER FUNCTION`: view-ul trebuie schimbat intai.
+    #[test]
+    fn schemabinding_din_versiunea_de_pe_server_muta_view_ul_inainte() {
+        let f_vechi = "CREATE OR ALTER FUNCTION dbo.F() RETURNS INT AS BEGIN RETURN 1 END";
+        let f_nou = "CREATE OR ALTER FUNCTION dbo.F() RETURNS INT AS BEGIN RETURN 2 END";
+        let v_legat = "CREATE OR ALTER VIEW dbo.V WITH SCHEMABINDING AS SELECT dbo.F() AS x";
+        let v_liber = "CREATE OR ALTER VIEW dbo.V AS SELECT 1 AS x";
+        let pozitii = |t: &str| {
+            (
+                t.find("FUNCTION dbo.F").unwrap(),
+                t.find("VIEW dbo.V").unwrap(),
+            )
+        };
+        for (v_server, v_deploy) in [(v_liber, v_legat), (v_legat, v_liber)] {
+            let d = dir("schemabinding");
+            let deploy = BTreeMap::from([(
+                "Client1".to_string(),
+                vec![
+                    dd("dbo.F", "FN", f_nou, true),
+                    dd("dbo.V", "V", v_deploy, true),
+                ],
+            )]);
+            let rev = BTreeMap::from([(
+                "Client1".to_string(),
+                vec![
+                    PasRevenire::Reface(dd("dbo.F", "FN", f_vechi, true)),
+                    PasRevenire::Reface(dd("dbo.V", "V", v_server, true)),
+                ],
+            )]);
+            let r =
+                scrie_cu_revenire(&d, "Ref", &deploy, &rev, ModImpartire::PerBaza, 0, "t").unwrap();
+            let t_deploy = std::fs::read_to_string(&r.fisiere[0]).unwrap();
+            let t_rev = std::fs::read_to_string(&r.revenire[0]).unwrap();
+            let (f, v) = pozitii(&t_deploy);
+            if v_server == v_legat {
+                assert!(
+                    v < f,
+                    "deploy: V se dezleaga inainte de ALTER F:\n{t_deploy}"
+                );
+            } else {
+                assert!(f < v, "deploy: F inaintea lui V care il leaga:\n{t_deploy}");
+            }
+            let (f, v) = pozitii(&t_rev);
+            if v_deploy == v_legat {
+                assert!(v < f, "revenire: V se dezleaga inainte de F:\n{t_rev}");
+            } else {
+                assert!(f < v, "revenire: F inaintea lui V care il leaga:\n{t_rev}");
+            }
+            std::fs::remove_dir_all(&d).ok();
+        }
+    }
+
+    /// K-DEPLOY-7 (auditul Kamikaze): U+2028 / U+2029 sunt capat de linie
+    /// pentru `linii_go` (si poate pentru SSMS), dar treceau de `verifica_nume`;
+    /// in `USE`, in garda `DB_NAME()` si in comentariul blocului ar fi devenit
+    /// linii `GO`.
+    #[test]
+    fn numele_cu_separator_de_linie_unicode_e_refuzat() {
+        for nume in ["dbo.p\u{2028}GO\u{2028}x", "dbo.p\u{2029}x"] {
+            assert_eq!(
+                problema(&o(nume, "CREATE OR ALTER PROCEDURE dbo.p AS SELECT 1")).map(|e| e.cod()),
+                Some("GM-MOD-008"),
+                "{nume:?}"
+            );
+        }
+        let d = dir("baza-u2028");
+        let r = scrie(
+            &d,
+            "Ref",
+            &o_baza(
+                "B\u{2028}GO\u{2028}x",
+                o("dbo.p", "CREATE OR ALTER PROCEDURE dbo.p AS SELECT 1"),
+            ),
+            ModImpartire::PerBaza,
+            0,
+            "acum",
+        );
+        assert_eq!(r.map_err(|e| e.cod()).err(), Some("GM-MOD-008"));
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// K-DEPLOY-5 (auditul Kamikaze): numele din plan vine din `sys.objects`,
+    /// nu e SQL. Trecut prin lexer, `dbo.my proc` devenea `dbo.myproc`, iar
+    /// `dbo.[x]` / `dbo."x"` deveneau `dbo.x`: alt obiect, fara GM-MOD-014.
+    #[test]
+    fn numele_din_plan_nu_se_citeste_ca_sql() {
+        for (obiect, def, asteptat) in [
+            (
+                "dbo.my proc",
+                "CREATE PROCEDURE dbo.myproc AS SELECT 1",
+                "CREATE OR ALTER PROCEDURE [dbo].[my proc] AS SELECT 1",
+            ),
+            (
+                "dbo.[x]",
+                "CREATE PROCEDURE dbo.x AS SELECT 1",
+                "CREATE OR ALTER PROCEDURE [dbo].[[x]]] AS SELECT 1",
+            ),
+            (
+                "dbo.\"x\"",
+                "CREATE PROCEDURE dbo.x AS SELECT 1",
+                "CREATE OR ALTER PROCEDURE [dbo].[\"x\"] AS SELECT 1",
+            ),
+        ] {
+            assert_eq!(aplica_create_or_alter(def, obiect), asteptat, "{obiect:?}");
+            // un cod construit altfel, cu numele altui obiect: garda il opreste
+            let pas = o(obiect, &def.replacen("CREATE", "CREATE OR ALTER", 1));
+            assert_eq!(
+                problema(&pas).map(|e| e.cod()),
+                Some("GM-MOD-014"),
+                "{obiect:?}"
+            );
+        }
+        // acelasi obiect, scris cu paranteze sau cu alte majuscule: trece
+        for (obiect, def) in [
+            (
+                "dbo.my proc",
+                "CREATE OR ALTER PROCEDURE [dbo].[my proc] AS SELECT 1",
+            ),
+            ("dbo.P", "CREATE OR ALTER PROCEDURE [DBO].p AS SELECT 1"),
+            ("my.s.x", "CREATE OR ALTER PROCEDURE [my.s].[x] AS SELECT 1"),
+        ] {
+            assert!(problema(&o(obiect, def)).is_none(), "{obiect:?}");
+            assert_eq!(aplica_create_or_alter(def, obiect), def, "{obiect:?}");
+        }
+    }
+
+    /// K-DEPLOY-4 (auditul Kamikaze): scriptul e pentru `sqlcmd -b`, care
+    /// executa o linie de comanda (`:!!`, `:r`, `:EXIT`, `!!`, `EXIT`...) si
+    /// inlocuieste `$(X)` oriunde, si in siruri. Se refuza inainte de scriere.
+    #[test]
+    fn comenzile_si_variabilele_sqlcmd_sunt_refuzate() {
+        for cod in [
+            "CREATE PROCEDURE dbo.p AS\n:!! del /q C:\\date\\*\nSELECT 1",
+            "CREATE PROCEDURE dbo.p AS\n  :r C:\\alt.sql\nSELECT 1",
+            "CREATE PROCEDURE dbo.p AS\n:EXIT\nSELECT 1",
+            "CREATE PROCEDURE dbo.p AS\n!! dir\nSELECT 1",
+            "CREATE PROCEDURE dbo.p AS\nexit(SELECT 1)\nSELECT 1",
+            "CREATE PROCEDURE dbo.p AS\nQUIT\nSELECT 1",
+            "CREATE PROCEDURE dbo.p AS SELECT '$(USERNAME)'",
+            "CREATE PROCEDURE dbo.p AS SELECT 1 -- $(PATH)",
+        ] {
+            assert_eq!(
+                problema(&o("dbo.p", cod)).map(|e| e.cod()),
+                Some("GM-MOD-020"),
+                "{cod:?}"
+            );
+            assert_eq!(
+                verifica_text_final("dbo.p", "P", cod).map_err(|e| e.cod()),
+                Err("GM-MOD-020"),
+                "{cod:?}"
+            );
+        }
+        for cod in [
+            "CREATE PROCEDURE dbo.p AS SELECT '$' + '(x)'",
+            "CREATE PROCEDURE dbo.p AS\n/* :r nu e comanda aici\nExit cand ... */\nSELECT 1",
+            "CREATE PROCEDURE dbo.p AS\nSELECT * FROM ::fn_helpcollations()",
+            "CREATE PROCEDURE dbo.p AS\nSELECT 1 AS exitcode",
+        ] {
+            assert!(problema(&o("dbo.p", cod)).is_none(), "{cod:?}");
+        }
+    }
+
+    /// K-DEPLOY-3 (auditul Kamikaze): un `/*` neinchis inghitea in fisier
+    /// tot ce urma (GO-ul obiectului, garda `@@ERROR`, obiectele de dupa,
+    /// `SET NOEXEC OFF`); acum se refuza inainte de scriere, si ca text final.
+    #[test]
+    fn comentariul_bloc_neinchis_e_refuzat() {
+        let cod = "CREATE PROCEDURE dbo.a AS SELECT 1 /* de terminat";
+        assert_eq!(
+            problema(&o("dbo.a", cod)).map(|e| e.cod()),
+            Some("GM-MOD-019")
+        );
+        assert_eq!(
+            verifica_text_final("dbo.a", "P", cod).map_err(|e| e.cod()),
+            Err("GM-MOD-019")
+        );
+        // imbricat: `*/` la coada nu-l inchide pe cel din afara
+        let cod = "CREATE PROCEDURE dbo.a AS SELECT 1 /* x /* y */";
+        assert_eq!(
+            problema(&o("dbo.a", cod)).map(|e| e.cod()),
+            Some("GM-MOD-019")
+        );
+        // inchis, sau intr-un sir: trece
+        for cod in [
+            "CREATE PROCEDURE dbo.a AS SELECT 1 /* x /* y */ */",
+            "CREATE PROCEDURE dbo.a AS SELECT '/*'",
+            "CREATE PROCEDURE dbo.a AS SELECT 1 -- /*",
+        ] {
+            assert!(problema(&o("dbo.a", cod)).is_none(), "{cod}");
+        }
+        let d = dir("comentariu-neinchis");
+        let mut m = o_baza(
+            "Client1",
+            o("dbo.a", "CREATE PROCEDURE dbo.a AS SELECT 1 /*"),
+        );
+        m.get_mut("Client1")
+            .unwrap()
+            .push(o("dbo.b", "CREATE PROCEDURE dbo.b AS SELECT 2"));
+        let r = scrie(&d, "Ref", &m, ModImpartire::PerBaza, 0, "acum");
+        assert_eq!(r.map_err(|e| e.cod()).err(), Some("GM-MOD-019"));
+        assert!(!d.join("Client1.sql").exists(), "nimic scris");
         std::fs::remove_dir_all(&d).ok();
     }
 

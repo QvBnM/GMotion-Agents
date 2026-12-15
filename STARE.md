@@ -7,7 +7,7 @@
 > Ordinea de pornire e in `CLAUDE.md`, sectiunea 0.
 
 **Actualizat:** 2026-12-15 · etapa 49 ACTIVA (`etape/49-resize-fluid.md`), sacadarea la resize; etapa 48 AMANATA (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
-**Poarta:** verde, 1042 teste, wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
+**Poarta:** verde, 1060 teste, wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
 
 > **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`
 > ramane cum e). Acolo `main` e protejat: intra pe el doar un PR, unit cu
@@ -78,13 +78,29 @@ Audit Kamikaze (2026-12-14): 115 gasiri, in
 Actualizarea e reparata si publicata semnat (PR #2, numar 452; JURNAL,
 2026-12-14).
 K-CLI-01 si K-CLI-02 reparate (2026-12-15, README-ul auditului).
+**2026-12-15 — toate gasirile MARE reparate** (branch
+`claude/kamikaze-mare-deploy`, lista cu commit-uri in README-ul auditului),
+plus K-DEPLOY-7, K-PLATFORMA-8, -9 (MEDIU, aceeasi cauza). Coduri noi:
+`GM-MOD-019` (comentariu bloc neinchis), `GM-MOD-020` (comanda / `$(`
+sqlcmd), `GM-CLI-010` (`-o` = intrarea). **Astept de la Mihai:** (1) pe un
+SQL Server de test, un deploy scris de GMotion rulat cu `sqlcmd -b`: trece;
+apoi schimbat un obiect din tinta de mana si rulat din nou: se opreste cu
+„s-a schimbat pe server de la plan" (garda K-DEPLOY-1, neprobata pe server;
+nesigur e daca `OBJECT_DEFINITION` pastreaza CRLF-ul dinainte de `GO`, de aceea
+garda accepta ambele forme); (2) ecranul Deploy cu o baza cu nume lung, la
+1366x768: „Alege..." se vede. **Urmatorul pas:** gasirile MEDIU, cele de deploy
+intai (K-DEPLOY-6, -8, -9, -11, -13). **Capcane:** SHA-ul lui
+`actions/download-artifact` (doar in jobul de publicare, pe `main`) nu se
+verifica pe PR: daca publicarea cade la „Unable to resolve action", SHA-ul e
+gresit. `unelte/api-hash.sh` sterge tot ce e intre un `/*` si urmatorul `*/`
+din fisier, si cand `/*` e intr-un sir sau intr-un comentariu `///`: API-ul de
+dupa nu intra in hash (nereparat; nu scrie `/*` in documentatia unui element
+public). Fisierele GMotion se scriu doar cu `platforma::cai::scrie_atomic`.
 **Astept de la Mihai:** in editor, un bloc tras peste o linie identica in
 ambele texte (antetul, o instructiune neschimbata) se insereaza inaintea ei
 (chenar verde), nu o mai inlocuieste; peste o diferenta, o inlocuieste.
-**Urmatorul pas:** gasirile MARE pe zone **le lucreaza alta sesiune**
-(2026-12-15, spus de Mihai): nu se iau in paralel; ce repara ea se noteaza in
-README-ul auditului. Apoi pasul 5 din plan (corpusul de caracterizare), cand
-il da Mihai. **Capcane:** `core::aplica_blocuri_la`
+**Urmatorul pas:** pasul 5 din plan (corpusul de caracterizare), cand il da
+Mihai. **Capcane:** `core::aplica_blocuri_la`
 intoarce `Option` (`None` = nimic aplicat, nu se pune text final); locul unui
 bloc lasat se ia doar din `core::loc_al_randului`. `unelte/api-hash.sh` scoate
 acum doar elementele marcate `#[cfg(test)]` (inainte taia fisierul la primul),

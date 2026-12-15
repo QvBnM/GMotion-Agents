@@ -508,6 +508,19 @@ if gasite:
 PY_CULORI
 if [ $? -eq 0 ]; then pas "nicio culoare scrisa de mana in .slint"; else cade "culoare scrisa de mana in .slint: pune-o in fereastra::jetoane, in amandoua paletele"; fi
 
+titlu "actiunile din workflow prinse la SHA"
+# Un tag (`@v4`) sau un branch se poate muta: o actiune compromisa ar rula in
+# jobul care publica actualizarea (K-LIVRARE-3; precedentul tj-actions,
+# martie 2025). Fiecare `uses:` cere SHA-ul complet, cu tag-ul in comentariu.
+neprinse="$(grep -nE '^[[:space:]-]*uses:' .github/workflows/*.yml 2>/dev/null \
+  | grep -vE 'uses:[[:space:]]*[^@[:space:]]+@[0-9a-f]{40}([[:space:]]|$)' || true)"
+if [ -n "$neprinse" ]; then
+  cade "actiuni neprinse la SHA (pune SHA-ul complet, tag-ul in comentariu)"
+  printf '%s\n' "$neprinse" | sed 's/^/      /'
+else
+  pas "actiunile din workflow prinse la SHA"
+fi
+
 titlu "mostenire/ nemodificat"
 # Arborele lui mostenire/ e fixat aici: o stergere, o modificare deja commitata
 # sau un fisier nou schimba hash-ul. Varianta pe `git diff --diff-filter=M`

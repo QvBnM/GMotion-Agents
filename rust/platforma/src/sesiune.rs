@@ -254,6 +254,12 @@ impl Sesiuni {
 
     pub fn salveaza(&self, sesiune: &Sesiune) -> Rezultat<PathBuf> {
         let cale = self.cale(&sesiune.server, &sesiune.referinta);
+        // un fisier existent care nu se poate citi (alta versiune, alt
+        // utilizator, DPAPI dupa resetarea parolei) nu se suprascrie: munca
+        // din el ar disparea fara urma; se pune intai deoparte (K-PLATFORMA-9)
+        if cale.exists() && self.incarca(&sesiune.server, &sesiune.referinta).is_err() {
+            self.pune_deoparte(&sesiune.server, &sesiune.referinta)?;
+        }
         std::fs::create_dir_all(&self.director).map_err(|e| Eroare::ScriereSesiune {
             cale: self.director.display().to_string(),
             detaliu: e.to_string(),
@@ -376,9 +382,21 @@ impl Sesiuni {
             .file_stem()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let noua = self
-            .director
-            .join(format!("{nume}.corupt-{marcaj}.dat.bak"));
+        // marcajul are rezolutie de minut: a doua copie din acelasi minut
+        // primeste un contor, altfel `rename` o inlocuia tacut pe prima, care
+        // e singura urma a muncii (K-PLATFORMA-8)
+        let noua = (1..)
+            .map(|k: u32| {
+                let contor = if k == 1 {
+                    String::new()
+                } else {
+                    format!("-{k}")
+                };
+                self.director
+                    .join(format!("{nume}.corupt-{marcaj}{contor}.dat.bak"))
+            })
+            .find(|c| !c.exists())
+            .expect("un contor liber exista mereu");
         std::fs::rename(&cale, &noua).map_err(|e| Eroare::ScriereSesiune {
             cale: cale.display().to_string(),
             detaliu: e.to_string(),
@@ -492,6 +510,31 @@ mod teste {
         std::fs::remove_dir_all(&d).ok();
     }
 
+    /// K-PLATFORMA-9 (auditul Kamikaze): `salveaza` scria peste un fisier
+    /// care nu se poate citi (alta versiune, DPAPI dupa resetarea parolei),
+    /// deci munca din el disparea fara urma. Acum il pune intai deoparte.
+    #[test]
+    fn salvarea_peste_o_sesiune_ilizibila_o_pune_deoparte() {
+        let d = std::env::temp_dir().join(format!("gmotion-peste-{}", std::process::id()));
+        std::fs::remove_dir_all(&d).ok();
+        let s = Sesiuni::in_director("diff-obiecte", d.clone()).unwrap();
+        let cale = s.salveaza(&Sesiune::noua("SRV", "SQL", "Ref", "")).unwrap();
+        std::fs::write(&cale, b"MUNCA-DE-ALTA-VERSIUNE").unwrap();
+        s.salveaza(&Sesiune::noua("SRV", "SQL", "Ref", "")).unwrap();
+        assert!(
+            s.incarca("SRV", "Ref").unwrap().is_some(),
+            "cea noua e scrisa"
+        );
+        let copii: Vec<PathBuf> = std::fs::read_dir(&d)
+            .unwrap()
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.to_string_lossy().contains(".corupt-"))
+            .collect();
+        assert_eq!(copii.len(), 1, "{copii:?}");
+        assert_eq!(std::fs::read(&copii[0]).unwrap(), b"MUNCA-DE-ALTA-VERSIUNE");
+        std::fs::remove_dir_all(&d).ok();
+    }
+
     #[test]
     fn o_sesiune_stricata_se_pune_deoparte_nu_se_suprascrie() {
         let d = std::env::temp_dir().join(format!("gmotion-corupt-{}", std::process::id()));
@@ -514,6 +557,13 @@ mod teste {
             "{nume}"
         );
         assert!(s.incarca("SRV", "Ref").unwrap().is_none(), "locul e liber");
+        // K-PLATFORMA-8: a doua, in acelasi minut, nu o inlocuieste pe prima
+        let cale = s.salveaza(&Sesiune::noua("SRV", "SQL", "Ref", "")).unwrap();
+        std::fs::write(&cale, b"a doua").unwrap();
+        let a_doua = s.pune_deoparte("SRV", "Ref").unwrap().expect("mutata");
+        assert_ne!(a_doua, deoparte);
+        assert_eq!(std::fs::read(&deoparte).unwrap(), b"stricat");
+        assert_eq!(std::fs::read(&a_doua).unwrap(), b"a doua");
         // si nu apare in lista sesiunilor
         assert!(s.lista().unwrap().is_empty());
         std::fs::remove_dir_all(&d).ok();

@@ -70,8 +70,22 @@ pub fn director_date() -> Rezultat<PathBuf> {
 /// duc pe disc (`sync_all`) inainte de redenumire, altfel o cadere de curent
 /// putea lasa fisierul nou gol. Pe Unix fisierul e doar al utilizatorului
 /// (0600): sesiunea e in clar acolo (F-B7).
-pub(crate) fn scrie_atomic(cale: &std::path::Path, date: &[u8]) -> std::io::Result<()> {
+///
+/// Tinta existenta trebuie sa fie fisier obisnuit: `rename` inlocuia orice,
+/// deci un link simbolic devenea fisier, iar `/dev/null` (ca root) devenea
+/// fisier obisnuit pentru tot sistemul. Temporarul se creeaza exclusiv
+/// (`create_new`, care nu urmeaza un link pus dinainte) (K-CLI-03).
+pub fn scrie_atomic(cale: &std::path::Path, date: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
+    if let Ok(m) = std::fs::symlink_metadata(cale) {
+        if !m.file_type().is_file() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "tinta exista si nu e fisier obisnuit (link, director sau fisier special); \
+                 alege alta cale",
+            ));
+        }
+    }
     static CONTOR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = CONTOR.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let temporar = cale.with_extension(format!("tmp-gmotion-{}-{n}", std::process::id()));
@@ -118,6 +132,41 @@ pub fn director_jurnale() -> Rezultat<PathBuf> {
 #[cfg(test)]
 mod teste {
     use super::*;
+
+    /// K-CLI-03 (auditul Kamikaze): `instantaneu -o` scria prin temporar cu
+    /// nume fix + `rename`, deci inlocuia orice tinta (un link devenea fisier,
+    /// `/dev/null` ca root devenea fisier obisnuit), iar un temporar pus
+    /// dinainte ca link era urmat. Acum tot ce scrie GMotion trece pe aici.
+    #[cfg(unix)]
+    #[test]
+    fn scrierea_atomica_nu_inlocuieste_un_link_si_nu_scrie_prin_temporar() {
+        let d = std::env::temp_dir().join(format!("gmotion-k-cli-03-{}", std::process::id()));
+        std::fs::remove_dir_all(&d).ok();
+        std::fs::create_dir_all(&d).unwrap();
+        let victima = d.join("victima.txt");
+        std::fs::write(&victima, "neatins").unwrap();
+        // tinta e un link: se refuza, linkul si tinta lui raman
+        let link = d.join("link.json");
+        std::os::unix::fs::symlink(&victima, &link).unwrap();
+        assert!(scrie_atomic(&link, b"x").is_err());
+        assert!(std::fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(std::fs::read_to_string(&victima).unwrap(), "neatins");
+        // un director nu e nici el o tinta
+        assert!(scrie_atomic(&d, b"x").is_err());
+        // un temporar cu nume fix, pus dinainte ca link, nu se urmeaza
+        let iesire = d.join("out.json");
+        std::os::unix::fs::symlink(&victima, d.join("out.tmp-gmotion")).unwrap();
+        scrie_atomic(&iesire, b"nou").unwrap();
+        assert_eq!(std::fs::read_to_string(&victima).unwrap(), "neatins");
+        assert!(std::fs::symlink_metadata(&iesire)
+            .unwrap()
+            .file_type()
+            .is_file());
+        std::fs::remove_dir_all(&d).ok();
+    }
 
     #[test]
     fn scrierea_atomica_lasa_doar_fisierul_final() {
