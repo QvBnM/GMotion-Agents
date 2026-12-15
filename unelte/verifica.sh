@@ -256,6 +256,23 @@ fi
 # Cauza de eroare proprie: documentatia ramasa in urma codului. Singurul fel de
 # bug pe care nu-l prinde niciun test.
 titlu "CRATE.md sincronizat cu API-ul public"
+# Proba amprentei pe un crate de jucarie. Pana pe 2026-12-15 fisierul era taiat
+# la primul `#[cfg(test)]`, si unul pus pe un `use` scotea din hash tot API-ul
+# de dupa el (`core::aplica_blocuri_la` si-a schimbat tipul nevazut).
+proba="$(mktemp -d)"; mkdir -p "$proba/src"
+amprenta() { printf '%s\n' "$@" > "$proba/src/lib.rs"; "$RADACINA/unelte/api-hash.sh" "$proba"; }
+baza=(  '#[cfg(test)]' 'use std::fmt;' 'pub fn a() {}'
+        '#[cfg(test)]' 'mod teste {' '    pub fn t() { let _ = "}"; }' '}' )
+h0="$(amprenta "${baza[@]}")"
+h1="$(amprenta "${baza[@]}" 'pub fn b() {}')"
+h2="$(amprenta "${baza[@]:0:6}" '    pub fn t2() {}' "${baza[@]:6}")"
+h3="$(amprenta '#[cfg(test)]' 'use std::fmt;' 'pub fn a() -> u8 { 0 }' "${baza[@]:3}")"
+rm -rf "$proba"
+if [ "$h0" != "$h1" ] && [ "$h0" != "$h3" ] && [ "$h0" = "$h2" ]; then
+  pas "api-hash: vede API-ul de dupa un #[cfg(test)], ignora mod teste"
+else
+  cade "api-hash: proba pe crate-ul de jucarie (pub fn nou: $h0/$h1, semnatura: $h3, mod teste: $h2)"
+fi
 for crate in rust/*/ rust/module/*/; do
   [ -f "$crate/Cargo.toml" ] || continue
   nume="$(basename "$crate")"

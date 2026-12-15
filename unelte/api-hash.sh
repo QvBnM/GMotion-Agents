@@ -13,11 +13,16 @@
 #   linii (pana la `{` sau `;`);
 # - variantele unui `pub enum` si metodele unui `pub trait`;
 # - pentru un binar cu `enum Comanda` (cli), subcomenzile si argumentele.
-# Comentariile nu intra si spatiile se normalizeaza. **`mod teste` intra**: un
-# `pub fn` dintr-un `#[cfg(test)] mod teste` schimba hash-ul, fiindca filtrul e
-# pe linii care incep cu `pub`, nu pe module. Verificat la auditul 2026-11-23,
-# cand comentariul de aici spunea contrariul. Practic: cand adaugi un ajutor de
-# test `pub`, `CRATE.md` cere si el hash nou.
+# Comentariile nu intra si spatiile se normalizeaza.
+#
+# **Ce e sub `#[cfg(test)]` nu intra**: se scoate doar elementul marcat (un
+# `mod teste { ... }` cu tot corpul, un `use`, o `fn`), restul fisierului ramane.
+# Un ajutor de test `pub` nu cere deci hash nou. Pana pe 2026-12-15 fisierul se
+# taia la *primul* `#[cfg(test)]`: unul pus pe un `use` de la linia 14 a scos din
+# hash tot API-ul din `core/src/aliniere.rs`, si `aplica_blocuri_la` si-a
+# schimbat tipul de retur nevazut. Comentariul de dinainte spunea ca `mod teste`
+# intra; codul il scotea (era mereu dupa taietura). Poarta probeaza ambele pe un crate
+# de jucarie, la pasul 7.
 set -euo pipefail
 
 crate="${1:?folosire: unelte/api-hash.sh <cale-crate>}"
@@ -33,6 +38,88 @@ linii_out = []
 def fara_comentarii(t):
     t = re.sub(r"/\*.*?\*/", " ", t, flags=re.S)
     return "\n".join(re.sub(r"//.*$", "", l) for l in t.split("\n"))
+
+def masca(t):
+    """Acelasi text, aceeasi lungime, cu comentariile si literalii (siruri,
+    caractere) inlocuiti cu spatii: pe el se numara acoladele si `;`."""
+    o, i, n = list(t), 0, len(t)
+    def sterge(a, b):
+        for k in range(a, min(b, n)):
+            if o[k] != "\n":
+                o[k] = " "
+    while i < n:
+        c = t[i]
+        if t.startswith("//", i):
+            j = t.find("\n", i)
+            j = n if j < 0 else j
+            sterge(i, j); i = j
+        elif t.startswith("/*", i):
+            d, j = 0, i
+            while j < n:
+                if t.startswith("/*", j):
+                    d += 1; j += 2
+                elif t.startswith("*/", j):
+                    d -= 1; j += 2
+                    if d == 0:
+                        break
+                else:
+                    j += 1
+            sterge(i, j); i = j
+        elif (m := re.match(r'b?r(#*)"', t[i:i + 300])) and (i == 0 or not (t[i - 1].isalnum() or t[i - 1] == "_")):
+            fin = '"' + m.group(1)
+            j = t.find(fin, i + m.end())
+            j = n if j < 0 else j + len(fin)
+            sterge(i, j); i = j
+        elif c == '"':
+            j = i + 1
+            while j < n and t[j] != '"':
+                j += 2 if t[j] == "\\" else 1
+            sterge(i, j + 1); i = j + 1
+        elif c == "'" and (m := re.match(r"'(\\u\{[0-9a-fA-F]+\}|\\.|[^\\'])'", t[i:i + 16])):
+            sterge(i, i + m.end()); i += m.end()
+        else:
+            i += 1
+    return "".join(o)
+
+def fara_test(text):
+    """Scoate fiecare element marcat `#[cfg(test)]` (un `mod` cu corpul lui,
+    un `use`, o `fn`, un `impl`...), nu restul fisierului."""
+    msc = masca(text)
+    taieturi, poz = [], 0
+    for m in re.finditer(r"#\[cfg\(test\)\]", msc):
+        if m.start() < poz:
+            continue  # inauntrul unui element deja scos
+        j = m.end()
+        while True:  # alte atribute si spatii pana la element
+            while j < len(msc) and msc[j].isspace():
+                j += 1
+            if not msc.startswith("#[", j):
+                break
+            d = 0
+            while j < len(msc):
+                d += msc[j] == "["
+                d -= msc[j] == "]"
+                j += 1
+                if d == 0:
+                    break
+        pana_la_punct = re.match(r"(pub(\([^)]*\))?\s+)?(use|const|static|type|let|extern\s+crate)\b", msc[j:])
+        d = 0
+        while j < len(msc):
+            ch = msc[j]
+            j += 1
+            if ch in "{([":
+                d += 1
+            elif ch in "})]":
+                d -= 1
+                if d == 0 and ch == "}" and not pana_la_punct:
+                    break
+            elif ch == ";" and d == 0:
+                break
+        taieturi.append((m.start(), j))
+        poz = j
+    for a, b in reversed(taieturi):
+        text = text[:a] + text[b:]
+    return text
 
 def bloc(text, start):
     """Corpul dintre acolada de la `start` si perechea ei."""
@@ -69,10 +156,7 @@ for radacina, _, fisiere in os.walk(src):
         if not f.endswith(".rs"):
             continue
         text = open(os.path.join(radacina, f), encoding="utf-8").read()
-        m = re.search(r"^\s*#\[cfg\(test\)\]", text, re.M)
-        if m:
-            text = text[: m.start()]
-        text = fara_comentarii(text)
+        text = fara_comentarii(fara_test(text))
         for m in re.finditer(r"^[ \t]*pub(\s|\()", text, re.M):
             rest = text[m.start():]
             k = min([p for p in (rest.find("{"), rest.find(";")) if p >= 0] or [len(rest)])

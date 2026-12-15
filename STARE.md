@@ -124,6 +124,12 @@ au primit raspuns pe 2026-11-19: vezi `JURNAL.md`.
 
 Lucruri care te-ar face sa gresesti chiar acum, daca nu le stii:
 
+- **`api-hash` vede acum tot API-ul public (2026-12-15).** Inainte taia
+  fisierul la primul `#[cfg(test)]`, deci in `core/aliniere.rs`,
+  `core/segmentare.rs`, `app/monitor.rs`, `app/rutare.rs` (metodele) si
+  `fereastra/lib.rs` o schimbare de API nu cerea `CRATE.md` nou. Pe alt
+  branch facut inainte de asta, hash-urile `core`, `app`, `fereastra` vor
+  diferi la unire: se recalculeaza, nu se ia unul din doi.
 - **Tintele wasm32 / windows-msvc** lipsesc dintr-un container nou:
   `rustup target add wasm32-unknown-unknown x86_64-pc-windows-msvc`, altfel
   poarta le sare (si o spune). Pentru capturi sub Xvfb mai trebuie

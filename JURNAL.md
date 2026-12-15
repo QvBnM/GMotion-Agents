@@ -4302,3 +4302,31 @@ aduce; `editare` refuza cu GM-CLI-001 si trimite la `--aplica N` fara `--la`.
 **Alternativa respinsa:** ca `--la` sa stearga blocul pe locul lui, ca fara
 `--la`. Ar schimba si tragerea din editor (un bloc tras ar disparea), iar
 locul dat de om n-ar mai insemna nimic. Refuzul nu schimba editorul.
+
+---
+
+## 2026-12-15 — `api-hash`: se scoate elementul de sub `#[cfg(test)]`, nu restul fisierului
+
+**Context.** `unelte/api-hash.sh` taia fiecare `.rs` la primul `#[cfg(test)]`.
+In `core/src/aliniere.rs` primul e pe un `use` de la linia 14, deci tot API-ul
+public de acolo lipsea din hash: schimbarea tipului de retur al
+`aplica_blocuri_la` (String -> Option<String>) n-a cerut `CRATE.md` nou. La fel
+in `core/src/segmentare.rs`, `app/src/monitor.rs`, `app/src/rutare.rs` (metodele)
+si `fereastra/src/lib.rs`. Comentariul din capul scriptului spunea ca `mod teste`
+intra; codul il scotea.
+
+**Alternative.** (a) sa intre si `mod teste`, cum spunea comentariul; (b) sa
+iasa doar elementul marcat `#[cfg(test)]` (un `mod` cu corpul lui, un `use`, o
+`fn`), restul fisierului ramane.
+
+**Motiv.** (b). Un ajutor de test `pub` nu e contractul crate-ului, iar un hash
+care se schimba la fiecare test nou ar invata pe oricine sa-l recalculeze fara
+sa citeasca `CRATE.md`. Elementul se gaseste pe un text cu comentariile si
+literalii mascati, ca o acolada dintr-un sir sa nu-l taie gresit.
+
+**Consecinte.** Hash-urile `core`, `fereastra`, `app` s-au schimbat; `CRATE.md`
+lor a primit elementele care lipseau. Poarta probeaza scriptul pe un crate de
+jucarie (pasul 7): un `pub fn` dupa un `#[cfg(test)] use` schimba hash-ul, unul
+in `mod teste` nu. Vazuta cazand cu scriptul vechi si cu unul fara filtru.
+Ramane: campurile unui `pub struct` intra ca o semnatura lunga pana la
+urmatoarea acolada — urat, dar prinde schimbarile; neatins aici.
