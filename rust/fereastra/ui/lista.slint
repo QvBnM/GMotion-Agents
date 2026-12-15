@@ -952,6 +952,9 @@ export component FereastraLista inherits Rectangle {
     // aceleasi tipuri, ca text, pentru meniul care le tine cand cipurile nu
     // incap (K-UI-6)
     in property <[string]> nume-tipuri;
+    // ce scrie lista goala: nimic de comparat, totul identic sau filtrele
+    // ascund tot; il alege Rust (`incarca_lista`, K-UI-8)
+    in property <string> mesaj-gol;
     out property <bool> cipuri-incap: zona-tipuri.width >= masura-cipuri.preferred-width - 0.5px;
     in property <[TipUi]> baze;
     in property <bool> mai-multe-baze;
@@ -1785,13 +1788,19 @@ export component FereastraLista inherits Rectangle {
                             continut: tabel.content-height;
                             vizibil: tabel.visible-height;
                         }
-                        }
+                        // in mijlocul zonei goale, nu lipit de marginea de jos
+                        // (K-UI-8)
                         if root.randuri.length == 0: Text {
-                            text: Texte.niciun-obiect;
+                            x: 24px;
+                            width: parent.width - 48px;
+                            text: root.mesaj-gol;
                             font-family: Tema.font-ui;
                             font-size: 13px;
                             color: Tema.text-secundar;
                             horizontal-alignment: center;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                        }
                         }
                     }
                 }

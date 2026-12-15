@@ -2156,6 +2156,16 @@ pub fn incarca_lista(ui: &FereastraLista, antet: &AntetLista, lista: &model_list
         incarca_harta(ui, lista.selectat());
     }
     ui.set_categorii(ModelRc::new(VecModel::from(categorii)));
+    // lista goala spune de ce (K-UI-8): sfatul cu cautarea doar cand chiar
+    // filtrele ascund ceva
+    let mesaj_gol = if lista.obiecte().is_empty() {
+        t.get_nimic_de_comparat()
+    } else if lista.obiecte().iter().all(|o| o.stare == Stare::Identic) {
+        t.get_baze_identice()
+    } else {
+        t.get_niciun_obiect()
+    };
+    ui.set_mesaj_gol(mesaj_gol);
     // meniul tipurilor, cand cipurile nu incap (K-UI-6)
     let nume_tipuri: Vec<SharedString> = tipuri.iter().map(|t| t.nume.clone()).collect();
     ui.set_nume_tipuri(ModelRc::new(VecModel::from(nume_tipuri)));
@@ -5753,6 +5763,32 @@ mod teste {
         assert!(inainte != ui.get_previzualizare(), "alt obiect, recalculat");
         goleste_previzualizarea(&ui);
         assert_eq!(ui.get_previzualizare().row_count(), 0);
+    /// Lista goala spune de ce e goala: nimic de comparat, totul identic,
+    /// sau filtrele ascund obiectele. Sfatul cu cautarea doar in ultimul caz
+    /// (K-UI-8, auditul Kamikaze 2026-12-14).
+    #[test]
+    fn lista_goala_spune_de_ce() {
+        let ui = fereastra_lista();
+        let t = texte::texte(texte::Limba::Romana);
+        incarca_lista(&ui, &antet_lista(), &model_lista::Lista::noua(vec![]));
+        assert_eq!(ui.get_mesaj_gol(), t.nimic_de_comparat);
+        let mut identice = lista_de_proba();
+        identice.filtreaza_stare(Some(model_lista::Stare::Modificat));
+        incarca_lista(&ui, &antet_lista(), &identice);
+        assert_eq!(ui.get_randuri().row_count(), 1, "doar usp_Stoc e modificat");
+        let mut lista = lista_de_proba();
+        lista.filtreaza_stare(Some(model_lista::Stare::Criptat));
+        incarca_lista(&ui, &antet_lista(), &lista);
+        assert_eq!(ui.get_mesaj_gol(), t.niciun_obiect, "filtrul le ascunde");
+        let o = |nume: &str| model_lista::Obiect {
+            nume: nume.into(),
+            stare: model_lista::Stare::Identic,
+            ..lista_de_proba().obiecte()[0].clone()
+        };
+        let mut toate_identice = model_lista::Lista::noua(vec![o("a"), o("b")]);
+        toate_identice.filtreaza_stare(Some(model_lista::Stare::Modificat));
+        incarca_lista(&ui, &antet_lista(), &toate_identice);
+        assert_eq!(ui.get_mesaj_gol(), t.baze_identice);
     }
 
     /// In engleza, propozitia de sub nota e in engleza; un obiect care e
