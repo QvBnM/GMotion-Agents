@@ -33,9 +33,11 @@ Branch-ul `claude/zen-lamport-4q28r7` (2026-12-15):
 - K-CLI-01, commit `def5f1f`: `core::aplica_blocuri_la` intoarce `None`
   cand n-are ce aduce; `editare --aplica N --la L` refuza cu GM-CLI-001,
   nimic salvat.
-- K-CLI-02, partial, commit `ae31b65`: textul din `--aplica` trece prin
-  `verifica_text_final`. Ramane: `--la` pe o linie identica in ambele texte
-  o inlocuieste, desi ajutorul spune ca insereaza (`core::loc_la_linie`).
+- K-CLI-02, commit `ae31b65`: textul din `--aplica` trece prin
+  `verifica_text_final`; commit `c703ae7`: doar o diferenta se inlocuieste,
+  pe un bloc identic se insereaza inaintea lui (`core::loc_al_randului`,
+  aceeasi regula in `cli` si in editor; alegerea lui Mihai, JURNAL
+  2026-12-15).
 
 Nu mai e nicio gasire CRITIC nereparata. Urmatoarele sunt cele MARE.
 
