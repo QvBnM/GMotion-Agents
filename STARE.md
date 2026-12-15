@@ -7,7 +7,7 @@
 > Ordinea de pornire e in `CLAUDE.md`, sectiunea 0.
 
 **Actualizat:** 2026-12-15 · etapa 49 ACTIVA (`etape/49-resize-fluid.md`), sacadarea la resize; etapa 48 AMANATA (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
-**Poarta:** verde, 1067 teste, wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
+**Poarta:** verde, 1076 teste, wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
 
 > **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`
 > ramane cum e). Acolo `main` e protejat: intra pe el doar un PR, unit cu
@@ -87,10 +87,12 @@ apoi schimbat un obiect din tinta de mana si rulat din nou: se opreste cu
 „s-a schimbat pe server de la plan" (garda K-DEPLOY-1, neprobata pe server;
 nesigur e daca `OBJECT_DEFINITION` pastreaza CRLF-ul dinainte de `GO`, de aceea
 garda accepta ambele forme); (2) ecranul Deploy cu o baza cu nume lung, la
-1366x768: „Alege..." se vede. **2026-12-15 — MEDIU din deploy reparate** (README-ul
+1366x768: „Alege..." se vede. **2026-12-15 — MEDIU din deploy si core reparate** (README-ul
 auditului). `deploy --plan` cere `--amprenta` (`GM-MOD-021`). **Astept:** pe
 SQL Server, o procedura semnata (`ADD SIGNATURE`) in tinta apare in
-avertismentele deploy-ului. **Urmatorul pas:** restul gasirilor MEDIU. **Capcane:** SHA-ul lui
+avertismentele deploy-ului; in editor, Aplica pe un `END` mutat nu-l
+dubleaza (tragerea la un loc ales ramane cum era). **Urmatorul pas:**
+MEDIU din platforma, cli, ui, livrare. **Capcane:** SHA-ul lui
 `actions/download-artifact` (doar in jobul de publicare, pe `main`) nu se
 verifica pe PR: daca publicarea cade la „Unable to resolve action", SHA-ul e
 gresit. `unelte/api-hash.sh` sterge tot ce e intre un `/*` si urmatorul `*/`

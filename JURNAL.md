@@ -4395,3 +4395,28 @@ DMK; cu parola, scriptul cade); (c) refuz.
 
 **Motiv.** (a), alegerea lui Mihai. `Obiect::semnat` e camp nou, optional
 in instantaneu (`false` in cele vechi). Neprobat pe SQL Server.
+
+## 2026-12-15 — Comentariul `--` se inchide si la CR singur
+
+**Context.** K-CORE-8: lexerul inchidea `--` doar la `\n`, deci un `DROP`
+dupa un CR singur era comentariu pentru `script::analizeaza`, dar cod pentru
+`normalizeaza`.
+
+**Alternative.** (a) `--` se inchide si la CR singur, NEL, U+2028, U+2029,
+ca `GO` in `linii_go`; (b) lexerul ramane, `analizeaza` avertizeaza.
+
+**Motiv.** (a), alegerea lui Mihai: un singur raspuns, in lexer. `\r\n`
+ramane cum era (`\r` in comentariu), ca sa nu se schimbe nimic pe textele
+obisnuite; fixture-ul de referinta e neschimbat. Neprobat pe SQL Server.
+
+## 2026-12-15 — Evidentierea pe cuvinte are plafon; peste el, blocul intreg
+
+**Context.** K-CORE-10: `SequenceMatcher` pe tokeni e patratic pe o linie
+lunga cu tokeni repetati (un `IN (...)` mare tinea editorul zeci de secunde).
+
+**Alternative.** (a) plafon de pasi, blocul marcat intreg, numarat in
+`blocuri_fara_cuvinte`; (b) alt algoritm de diff, fara paritate cu v3.4.
+
+**Motiv.** (a), alegerea lui Mihai: sub plafon rezultatul ramane al v3.4.
+Plafonul (6 milioane de pasi) e pe pasi, nu pe produs: un bloc normal de
+1600 de linii face ~4,7 milioane si isi pastreaza evidentierea.

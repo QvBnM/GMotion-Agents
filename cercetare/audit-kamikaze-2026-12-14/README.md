@@ -63,6 +63,17 @@ Branch-ul `claude/kamikaze-mediu-deploy` (2026-12-15), MEDIU din deploy:
 
 Toate gasirile MEDIU din deploy sunt reparate.
 
+Branch-ul `claude/kamikaze-mediu-core` (2026-12-15), MEDIU din core:
+
+- K-CORE-11 `14f51b6`, K-CORE-5 `bd8c32d`, K-CORE-6 `6d1e8f2`,
+  K-CORE-7 `13aa4be`, K-CORE-4 `3749224`;
+- K-CORE-8 `b2b54ca` (`--` se inchide si la CR singur; alegerea lui Mihai);
+- K-CORE-10 `3cebf34` (plafon de pasi, blocul marcat intreg; alegerea lui
+  Mihai);
+- K-CORE-9 `92ac929` (Aplica pe un bloc mutat il scoate si din locul vechi).
+
+Toate gasirile MEDIU din core sunt reparate.
+
 Restul gasirilor e nereparat. Cine repara una o noteaza aici: codul gasirii,
 commit-ul.
 
