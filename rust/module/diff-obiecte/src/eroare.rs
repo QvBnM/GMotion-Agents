@@ -12,7 +12,7 @@ pub enum Eroare {
 
     /// Tot ce e marcat e `extra` (exista doar in baza comparata; se numara ca
     /// `sarite`): se intoarce eroarea, nu un director gol.
-    #[error("[GM-MOD-002] niciun obiect de deployat. Obiectele marcate exista doar in bazele After, deci nu exista cod de adus din Before")]
+    #[error("[GM-MOD-002] niciun obiect de deployat. Obiectele marcate exista doar in bazele modificate (After), deci nu exista cod de adus din martor (Before)")]
     NimicDeDeployat,
 
     /// Tipic drepturi sau disc plin.
@@ -66,10 +66,10 @@ pub enum Eroare {
         gasit: String,
     },
 
-    #[error("[GM-MOD-016] textul final al lui {obiect} e gol; ar sterge codul obiectului. Sterge textul final (Reset) daca vrei codul din Before")]
+    #[error("[GM-MOD-016] textul final al lui {obiect} e gol; ar sterge codul obiectului. Sterge textul final (Reset) daca vrei codul din martor (Before)")]
     TextFinalGol { obiect: String },
 
-    #[error("[GM-MOD-017] {obiect} e {martor} in Before si {modificata} in {baza}; `CREATE OR ALTER` nu poate schimba tipul unui obiect, deci scriptul ar cadea. Obiectul se deployeaza de mana (DROP, apoi CREATE)")]
+    #[error("[GM-MOD-017] {obiect} e {martor} in martor (Before) si {modificata} in {baza}; `CREATE OR ALTER` nu poate schimba tipul unui obiect, deci scriptul ar cadea. Obiectul se deployeaza de mana (DROP, apoi CREATE)")]
     TipSchimbat {
         obiect: String,
         baza: String,

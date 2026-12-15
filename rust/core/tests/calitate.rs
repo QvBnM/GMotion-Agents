@@ -19,6 +19,13 @@
 //! Se ruleaza cu `cd rust && cargo test -p gmotion-core --test calitate --
 //! --nocapture`; ratele pe fiecare mutatie se tiparesc si cand testul trece.
 
+// I/O are voie aici (fixture-uri, ceas); `rust/core/clippy.toml` e pentru biblioteca.
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    clippy::disallowed_macros
+)]
+
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 

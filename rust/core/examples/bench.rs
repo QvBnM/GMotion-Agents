@@ -2,6 +2,14 @@
 //!
 //!     cargo run --release --example bench
 //!     python3 -I referinta/bench.py
+
+// I/O are voie aici (fixture-uri, ceas); `rust/core/clippy.toml` e pentru biblioteca.
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    clippy::disallowed_macros
+)]
+
 use std::time::Instant;
 
 fn main() {

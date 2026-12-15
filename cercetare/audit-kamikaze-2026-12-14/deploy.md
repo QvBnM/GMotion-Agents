@@ -183,6 +183,7 @@ coliziuni pe majuscule in numele de fisiere, directorul `.tmp` strain, pasi repe
   N'PROD'` se evalueaza in colatia lui `prod` (poate CI) -> egal, garda tace, obiectele
   pentru PROD ajung in prod.
 - Ce ar trebui: `DB_NAME() COLLATE Latin1_General_BIN2 <> N'...'` sau `DB_ID(N'...') <> DB_ID()`.
+- Reparat: 616184a, 54629af (`DB_NAME() COLLATE Latin1_General_BIN2 <> N'...'`; neprobat pe SQL Server).
 
 ### K-DEPLOY-13: CREATE OR ALTER pierde semnaturile de modul; nici avertisment, nici revenire
 - Gravitate: MEDIU
@@ -202,6 +203,7 @@ coliziuni pe majuscule in numele de fisiere, directorul `.tmp` strain, pasi repe
   A-4 nu gaseste obiectul, deci scriptul rescrie obiectul (alte capete de linie, fara
   spatiile de la capat) si garda il opreste la urmatorul plan — exact A-4, pe varianta CI.
 - Ce ar trebui: aceeasi cautare `cautari`/`gaseste` ca in `revenire` si `verifica`.
+- Reparat: 7f1878b (`de_deployat_cu_tinte` cauta tinta prin `Cautare::gaseste`, ca `revenire` si `verifica`).
 
 ### K-DEPLOY-15: Procedura numerotata in COD (`CREATE PROC dbo.p;2`) trece de garzi
 - Gravitate: MIC
@@ -211,6 +213,7 @@ coliziuni pe majuscule in numele de fisiere, directorul `.tmp` strain, pasi repe
   `CREATE PROCEDURE dbo.p;2 AS ...` devine `CREATE OR ALTER PROCEDURE dbo.p;2`, care cade
   la rulare (NOEXEC opreste restul), in loc sa fie refuzat la editare.
 - Ce ar trebui: `verifica_capul` refuza `;<cifre>` imediat dupa nume.
+- Reparat: c70dae6 (`verifica_capul` refuza `;<cifre>` dupa nume cu GM-MOD-008).
 
 ---
 

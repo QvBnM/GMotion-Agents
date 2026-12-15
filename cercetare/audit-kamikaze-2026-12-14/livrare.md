@@ -156,6 +156,7 @@ Verificat si NU vulnerabil (ca sa nu se mai caute):
   „REGENERAT".
 - Ce ar trebui: generatorii scriu intr-un fisier temporar (argument de iesire) si se compara
   cu fixture-ul, fara sa-l atinga; sau `trap` care pune originalul la loc.
+- Reparat: c019028 (generatorii scriu intr-un fisier temporar comparat cu fixture-ul; poarta, sh si bat, nu mai atinge fixture-ul)
 
 ### K-LIVRARE-9: verificarea „core nu atinge I/O" se ocoleste cu un `use` grupat
 - Gravitate: MEDIU
@@ -170,6 +171,7 @@ Verificat si NU vulnerabil (ca sa nu se mai caute):
 - Ce ar trebui: verificare pe cod, nu pe text: de exemplu `#![cfg_attr(not(test), no_std)]` +
   `alloc` in core, sau `clippy::disallowed_methods`/`disallowed_types` in clippy.toml pentru
   `std::fs`, `std::net`, `std::process`, `std::env`.
+- Reparat: e6b242e (regula in rust/core/clippy.toml, disallowed-methods/types/macros; poarta probeaza formele ocolite si un allow in core)
 
 ### K-LIVRARE-10: directia dependentelor se ocoleste in continuare (cheie cu ghilimele, indentata, `package` cu apostrof)
 - Gravitate: MEDIU
@@ -181,6 +183,7 @@ Verificat si NU vulnerabil (ca sa nu se mai caute):
   Regresie / reparare incompleta a lui D-6.
 - Reproducere: cele trei regex-uri din verifica.sh:175-177 pe cele patru forme -> SCAPA la toate.
 - Ce ar trebui: din `cargo metadata` (deja folosit la MSRV): `packages[].dependencies[].name`.
+- Reparat: 5e3c839 (dependentele din `cargo metadata --no-deps`; cele patru forme cad acum)
 
 ### K-LIVRARE-11: `unelte/ultima-versiune.*` se uita doar la `origin`, care aici e repo-ul parasit
 - Gravitate: MEDIU
@@ -196,6 +199,7 @@ Verificat si NU vulnerabil (ca sa nu se mai caute):
   GMotion-rust, agents = GMotion-Agents.
 - Ce ar trebui: remote-ul ales din URL (GMotion-Agents) sau toate remote-urile; `.ps1` cu
   `exit 2` ca varianta bash.
+- Reparat: ac27b06 (sh si ps1 aleg remote-ul GMotion-Agents, `origin` doar rezerva; ps1 iese cu 2 la lucru paralel)
 
 ### K-LIVRARE-12: `verifica.bat` scrie „POARTA VERDE" dupa ce a sarit majoritatea verificarilor, fara sa le numeasca
 - Gravitate: MEDIU
@@ -209,6 +213,7 @@ Verificat si NU vulnerabil (ca sa nu se mai caute):
 - Reproducere: n/a.
 - Ce ar trebui: lista de „sarit" tiparita, sau `verifica.bat` sa cheme `bash unelte/verifica.sh`
   cand exista Git Bash si sa spuna „POARTA PARTIALA" altfel.
+- Reparat: 40f003b (verifica.bat tipareste ce sare si incheie cu POARTA PARTIALA, nu POARTA VERDE)
 
 ### K-LIVRARE-13: date reale de client si cod proprietar intr-un repo public
 - Gravitate: MEDIU
@@ -245,6 +250,7 @@ Verificat si NU vulnerabil (ca sa nu se mai caute):
 - Reproducere: n/a.
 - Ce ar trebui: iesire in `rust\target\...` sau alt loc ignorat; `try { } finally { Remove-Item
   Env:GMOTION_PAROLA }`.
+- Reparat: 2dd338a (fixture-ul in rust\target\etapa6, parola scoasa intr-un `finally`)
 
 ### K-LIVRARE-15: canale de publicare vechi inca vii (main-la-zi pe main-ul din GMotion-Agents, release-ul din GMotion-rust)
 - Gravitate: MIC
@@ -262,6 +268,7 @@ Verificat si NU vulnerabil (ca sa nu se mai caute):
   `gh api repos/QvBnM/GMotion-rust/branches/main/protection` -> 404.
 - Ce ar trebui: unirea PR #1; in GMotion-rust, workflow-urile dezactivate (sau repo arhivat)
   dupa ce aplicatiile vechi au trecut pe URL-ul nou.
+- Reparat: deja reparat in acest repo de 76dda01 (main-la-zi.yml scos, PR #1 unit); raman workflow-urile si release-ul `ultima` din QvBnM/GMotion-rust, in afara acestui repo
 
 ### K-LIVRARE-16: paritatea ruleaza un binar la cale fixa, care poate fi vechi
 - Gravitate: MIC
@@ -273,6 +280,7 @@ Verificat si NU vulnerabil (ca sa nu se mai caute):
 - Reproducere: n/a.
 - Ce ar trebui: calea luata din `cargo build --message-format=json` (campul `executable`) sau
   din `cargo metadata` (`target_directory`).
+- Reparat: 0d647c0 (calea binarului din `cargo build --message-format=json`)
 
 ### K-LIVRARE-17: `stare.sh` raporteaza „0 teste" cand compilarea cade
 - Gravitate: MIC
@@ -283,6 +291,7 @@ Verificat si NU vulnerabil (ca sa nu se mai caute):
   in STARE.md, in loc de „?".
 - Reproducere: `printf '' | awk '{s+=$1} END {print s+0}'` -> `0`.
 - Ce ar trebui: verificat codul de iesire al lui `cargo test`; la esec, „?".
+- Reparat: 98998d5 (codul de iesire al lui `cargo test` decide: la esec, `?`)
 
 ### K-LIVRARE-18: descarcarea accepta redirect spre http si URL-uri http/file din mediu
 - Gravitate: MIC
@@ -295,6 +304,7 @@ Verificat si NU vulnerabil (ca sa nu se mai caute):
 - Reproducere: n/a.
 - Ce ar trebui: `--proto =https --proto-redir =https`; variabila de mediu doar in build-uri de
   proba (sau doar `file://` explicit cerut din linia de comanda).
+- Reparat: deja reparat de 5c35bfc (`--proto =https,file --proto-redir =https`) si f281137 (K-PLATFORMA-3: variabila de mediu doar https, `file://` doar in depanare)
 
 ### K-LIVRARE-19: nicio verificare de vulnerabilitati in dependinte; cateva crate-uri vechi sau nementinute
 - Gravitate: MIC
@@ -310,6 +320,7 @@ Verificat si NU vulnerabil (ca sa nu se mai caute):
   0.0.4 <- tiberius 0.12.3; `cargo tree -i rustls` -> 0.21.12 <- tokio-rustls 0.24.1 <- tiberius.
 - Ce ar trebui: `cargo deny check advisories` in poarta (sare explicit daca lipseste unealta) si
   in jobul de CI.
+- Reparat: 74f35e1 (`cargo deny check advisories` in poarta, rust/deny.toml; sare explicit fara unealta; CI si actualizarea dependintelor raman decizia lui Mihai)
 
 ### K-LIVRARE-20: poarta si CI nu verifica acelasi lucru (`--locked`, profilul release)
 - Gravitate: MIC
@@ -323,6 +334,7 @@ Verificat si NU vulnerabil (ca sa nu se mai caute):
 - Reproducere: n/a.
 - Ce ar trebui: `--locked` in toate comenzile cargo din poarta; testele rulate o data si in
   profilul release, in CI.
+- Reparat: 78a329f (`--locked` in poarta sh si bat; CI ruleaza testele si in profilul release, cu RUSTFLAGS de livrare)
 
 ### K-LIVRARE-21: fereastra de cateva secunde in care aplicatiile vad exe nou cu manifest vechi sau 404
 - Gravitate: MIC
@@ -335,6 +347,7 @@ Verificat si NU vulnerabil (ca sa nu se mai caute):
 - Reproducere: n/a.
 - Ce ar trebui: fisiere cu nume versionat (`gmotion-ui-<commit>.exe`) urcate intai, manifestul
   care le numeste la urma; atunci un manifest arata mereu spre asset-uri existente.
+- Reparat: 2dd03ff, 2a40f49 (manifestul numeste asset-uri `gmotion-ui-<numar>.exe`, urcate primele; aplicatia le descarca pe acelea)
 
 ### K-LIVRARE-22: `regenereaza-fixture-plasare.sh` pune o cale in codul Python intre apostroafe
 - Gravitate: COSMETIC
@@ -344,3 +357,4 @@ Verificat si NU vulnerabil (ca sa nu se mai caute):
   un `TMPDIR` cu apostrof rupe scriptul (eroare de sintaxa Python, nu injectie practica).
 - Reproducere: n/a.
 - Ce ar trebui: calea data ca argument (`python3 -I -c '...' "$tmp/v34.html"`, citita din `sys.argv`).
+- Reparat: 954ed56 (calea data ca argument, citita din sys.argv)

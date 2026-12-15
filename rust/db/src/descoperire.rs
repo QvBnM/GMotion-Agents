@@ -16,6 +16,35 @@ use crate::model::Instanta;
 /// Portul pe care asculta serviciul SQL Browser.
 const PORT_BROWSER: u16 = 1434;
 
+/// Cele mai multe instante tinute dintr-o cautare. O retea reala are zeci;
+/// peste asta e un host care inunda portul nostru (K-PLATFORMA-21).
+const MAX_INSTANTE: usize = 1000;
+
+/// Cele mai multe datagrame citite dintr-o cautare, din acelasi motiv: fara
+/// plafon, un host de pe LAN tinea bucla ocupata toata durata cautarii.
+const MAX_DATAGRAME: usize = 4096;
+
+/// Adauga instantele noi (dupa nume) in `gasite`. Intoarce `false` cand
+/// plafonul e atins: atunci cautarea se opreste. `vazute` face deduplicarea
+/// O(1); cu `gasite.iter().any` o inundatie de 64 KB pe datagrama costa
+/// milioane de comparatii de siruri.
+fn aduna(
+    gasite: &mut Vec<Instanta>,
+    vazute: &mut std::collections::HashSet<String>,
+    noi: Vec<Instanta>,
+) -> bool {
+    for inst in noi {
+        if gasite.len() >= MAX_INSTANTE {
+            return false;
+        }
+        if vazute.insert(inst.server.clone()) {
+            tracing::debug!(target: "gmotion::db", server = %inst.server, ip = %inst.ip, "instanta gasita");
+            gasite.push(inst);
+        }
+    }
+    gasite.len() < MAX_INSTANTE
+}
+
 /// `0x02` = CLNT_BCAST_EX: „toate instantele din retea, raportati-va".
 const CERERE_BROADCAST: [u8; 1] = [0x02];
 
@@ -127,6 +156,8 @@ pub fn cauta_instante(timeout: Duration) -> Rezultat<Vec<Instanta>> {
 
     let start = Instant::now();
     let mut gasite: Vec<Instanta> = Vec::new();
+    let mut vazute = std::collections::HashSet::new();
+    let mut datagrame = 0usize;
     // Un raspuns SSRP poate avea pana la 64 KB. Cu 4 KB, unul lung se trunchia
     // (port gresit) sau, pe Windows, recv intorcea eroare si oprea tot.
     let mut tampon = vec![0u8; 65_536];
@@ -144,11 +175,11 @@ pub fn cauta_instante(timeout: Duration) -> Rezultat<Vec<Instanta>> {
         }
         match socket.recv_from(&mut tampon) {
             Ok((n, de_la)) => {
-                for inst in parseaza_raspuns(&tampon[..n], &de_la.ip().to_string()) {
-                    if !gasite.iter().any(|g| g.server == inst.server) {
-                        tracing::debug!(target: "gmotion::db", server = %inst.server, ip = %inst.ip, "instanta gasita");
-                        gasite.push(inst);
-                    }
+                datagrame += 1;
+                let noi = parseaza_raspuns(&tampon[..n], &de_la.ip().to_string());
+                if !aduna(&mut gasite, &mut vazute, noi) || datagrame >= MAX_DATAGRAME {
+                    tracing::warn!(target: "gmotion::db", instante = gasite.len(), datagrame, "descoperire oprita la plafon: prea multe raspunsuri");
+                    break;
                 }
             }
             // Timeout: am terminat de ascultat.
@@ -184,6 +215,28 @@ mod teste {
         v.extend_from_slice(&(corp.len() as u16).to_le_bytes());
         v.extend_from_slice(corp.as_bytes());
         v
+    }
+
+    /// K-PLATFORMA-21: o inundatie de raspunsuri se opreste la plafon, iar
+    /// deduplicarea pe nume tine primul raspuns.
+    #[test]
+    fn instantele_se_dedupliceaza_si_au_plafon() {
+        let inst = |server: String, ip: &str| Instanta {
+            server,
+            ip: ip.into(),
+            port: None,
+            versiune: None,
+            implicita: true,
+            cluster: false,
+        };
+        let (mut gasite, mut vazute) = (Vec::new(), std::collections::HashSet::new());
+        assert!(aduna(&mut gasite, &mut vazute, vec![inst("A".into(), "1")]));
+        assert!(aduna(&mut gasite, &mut vazute, vec![inst("A".into(), "2")]));
+        assert_eq!(gasite.len(), 1);
+        assert_eq!(gasite[0].ip, "1", "primul raspuns ramane");
+        let inundatie: Vec<Instanta> = (0..5000).map(|i| inst(format!("S{i}"), "9")).collect();
+        assert!(!aduna(&mut gasite, &mut vazute, inundatie));
+        assert_eq!(gasite.len(), MAX_INSTANTE);
     }
 
     // ---- regresii din auditul de la f561bf9 ----
