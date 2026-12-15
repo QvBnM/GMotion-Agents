@@ -7464,6 +7464,47 @@ export component Ecran inherits Rectangle {
         }
     }
 
+    /// K-UI-1 (auditul Kamikaze): un nume de baza lung (un cuvant fara spatii,
+    /// SQL Server permite 128 de caractere) dadea textelor panoului din dreapta
+    /// o latime minima mai mare decat panoul; cardul iesea din fereastra, iar
+    /// butonul „Alege..." nu mai era pe ecran.
+    #[test]
+    fn panoul_de_deploy_ramane_in_fereastra_cu_un_nume_lung_de_baza() {
+        let w = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        let _ = slint::platform::set_platform(Box::new(Platforma(w.clone())));
+        let ui = EditorDiferente::new().expect("fereastra de test");
+        aplica_tema(&ui, Mod::Luminos);
+        aplica_limba(&ui, texte::Limba::default());
+        let d = FereastraDeploy::din(ui.aplicatie());
+        let lung = "Baza".repeat(20);
+        let mut e = ecran_deploy(3);
+        e.tinta = lung.clone();
+        e.baze = vec![lung.clone()];
+        e.fisiere = vec![format!("revenire/{lung}.sql"), format!("{lung}.sql")];
+        e.director = format!("D:\\deploy\\{lung}");
+        e.garda =
+            model_deploy::GardaDeploy::Schimbata(vec![format!("{lung}: dbo.{lung} modificat")]);
+        incarca_deploy(&d, &e);
+        d.show().expect("se arata");
+        for (latime, inaltime) in [(1366u32, 768u32), (900, 560)] {
+            ui.window()
+                .set_size(slint::PhysicalSize::new(latime, inaltime));
+            w.request_redraw();
+            let mut buf = vec![
+                slint::platform::software_renderer::PremultipliedRgbaColor::default();
+                (latime * inaltime) as usize
+            ];
+            w.draw_if_needed(|rd| {
+                rd.render(&mut buf, latime as usize);
+            });
+            let capat = d.get_capat_alege();
+            assert!(
+                capat > 0.0 && capat <= latime as f32,
+                "{latime}x{inaltime}: butonul „Alege...\" se termina la {capat} px"
+            );
+        }
+    }
+
     /// Etapa 42, macheta A: randurile, grupurile bazelor, filtrul, cautarea
     /// si scriptul pasului ales se refac din `ales` / `fila` / `filtru` /
     /// `cautare`.
