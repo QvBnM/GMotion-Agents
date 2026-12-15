@@ -222,7 +222,7 @@ linii, 20.000 de `UPDATE` fara `SET`, 20.000 de `IF`, 3.000 de cursoare: liniara
 - Reproducere: `normalizeaza("...SELECT 'x y' AS c") == normalizeaza("...SELECT 'x\r\n\r\n   y' AS c")` -> true.
 - Ce ar trebui: macar numarul de capete de rand pastrat (`\n` x k), sau „difera doar in
   spatierea sirurilor" ca amprenta separata (ca hinturile).
-- Reparat: 99dc9fe (in siruri ramane numarul de capete de rand, se strang doar indentarea si spatiile de la capat; acelasi lucru in evidentiere; de confirmat de Mihai)
+- Reparat: 99dc9fe, ebde7a5 (in siruri ramane numarul de capete de rand, se strang doar indentarea si spatiile de la capat; acelasi lucru in evidentiere; scorul ramane neschimbat; de confirmat de Mihai)
 
 ### K-CORE-15: „Aplica toate" dubleaza linii cand dreapta are un `/*` neinchis
 - Gravitate: MIC
@@ -260,7 +260,7 @@ linii, 20.000 de `UPDATE` fara `SET`, 20.000 de `IF`, 3.000 de cursoare: liniara
 - Reproducere: `analizeaza("IF 1=1 PRINT 1\nDELETE FROM dbo.Clienti")` -> `cond=true`.
 - Ce ar trebui: conditionat doar corpul `IF`-ului (instructiunea urmatoare sau blocul
   `BEGIN...END`).
-- Reparat: 62ed66f (corpul `IF` / `WHILE` / `ELSE` calculat: instructiunea de dupa conditie, blocul `BEGIN ... END` sau `TRY`/`CATCH`, ramura `ELSE`)
+- Reparat: 62ed66f, 24a2d56 (corpul `IF` / `WHILE` / `ELSE` calculat: instructiunea de dupa conditie, blocul `BEGIN ... END` sau `TRY`/`CATCH`, ramura `ELSE`)
 
 ### K-CORE-18: normalizarea face egale nume care se rezolva diferit
 - Gravitate: MIC
