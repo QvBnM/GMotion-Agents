@@ -427,7 +427,10 @@ enum Comanda {
 
 fn main() -> std::process::ExitCode {
     gmotion_platforma::jurnal::porneste();
-    let a = Argumente::parse();
+    let a = match Argumente::try_parse() {
+        Ok(a) => a,
+        Err(e) => return argumente_gresite(&e),
+    };
     let format = Format::din(a.json);
 
     let rezultat = match &a.comanda {
@@ -636,25 +639,60 @@ fn main() -> std::process::ExitCode {
     match rezultat {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(mesaj) => {
-            // Mereu la iesirea de erori, si mereu cod nenul: altfel o rulare
-            // programata ar raporta succes.
-            //
-            // Cu `--json`, eroarea e tot JSON: pana la auditul 2026-11-23
-            // stdout ramanea gol si cine citea cu `jq` primea o eroare de
-            // parsare in loc de cod si mesaj. Merge tot pe stderr, ca sa nu se
-            // amestece cu rezultatul — invarianta „pe stdout numai JSON-ul
-            // cerut" ramane.
-            if format == Format::Json {
-                let cod = afisare::cod_din_mesaj(&mesaj);
-                let obiect = serde_json::json!({ "eroare": { "cod": cod, "mesaj": mesaj } });
-                match serde_json::to_string_pretty(&obiect) {
-                    Ok(t) => eroare!("{t}"),
-                    Err(_) => eroare!("Eroare: {mesaj}"),
-                }
-            } else {
-                eroare!("Eroare: {mesaj}");
-            }
+            spune_eroarea(&mesaj, format);
             std::process::ExitCode::FAILURE
         }
     }
+}
+
+/// Mereu la iesirea de erori, si mereu cod nenul: altfel o rulare
+/// programata ar raporta succes.
+///
+/// Cu `--json`, eroarea e tot JSON: pana la auditul 2026-11-23 stdout
+/// ramanea gol si cine citea cu `jq` primea o eroare de parsare in loc de cod
+/// si mesaj. Merge tot pe stderr, ca sa nu se amestece cu rezultatul —
+/// invarianta „pe stdout numai JSON-ul cerut" ramane.
+fn spune_eroarea(mesaj: &str, format: Format) {
+    if format == Format::Json {
+        let cod = afisare::cod_din_mesaj(mesaj);
+        let obiect = serde_json::json!({ "eroare": { "cod": cod, "mesaj": mesaj } });
+        match serde_json::to_string_pretty(&obiect) {
+            Ok(t) => eroare!("{t}"),
+            Err(_) => eroare!("Eroare: {mesaj}"),
+        }
+    } else {
+        eroare!("Eroare: {mesaj}");
+    }
+}
+
+/// O eroare a lui clap (argument lipsa, necunoscut, valoare gresita) iese
+/// prin acelasi contract ca restul: `GM-CLI-001`, si JSON sub `--json`.
+/// Inainte venea direct de la clap, fara cod si fara JSON (K-CLI-12).
+/// Codul de iesire ramane 2, ca pana acum (eroare de folosire). Ajutorul si
+/// versiunea raman pe iesirea standard, cu 0.
+fn argumente_gresite(e: &clap::Error) -> std::process::ExitCode {
+    use clap::error::ErrorKind;
+    if matches!(e.kind(), ErrorKind::DisplayHelp | ErrorKind::DisplayVersion) {
+        let _ = e.print();
+        return std::process::ExitCode::SUCCESS;
+    }
+    // argumentele nu s-au putut citi, deci nici `--json`: se cauta de mana
+    let json = std::env::args_os().skip(1).any(|a| a == "--json");
+    let format = Format::din(json);
+    if e.kind() == ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand && !json {
+        // `gmotion` fara comanda: ajutorul, pe erori, ca pana acum
+        let _ = e.print();
+        return std::process::ExitCode::from(2);
+    }
+    // textul lui clap e in engleza; codul si prefixul sunt ale noastre
+    let text = e.render().to_string();
+    let text = text.trim();
+    let text = text.strip_prefix("error: ").unwrap_or(text);
+    let mesaj = if e.kind() == ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand {
+        "[GM-CLI-001] lipseste comanda (gmotion --help le listeaza)".to_string()
+    } else {
+        format!("[GM-CLI-001] argumente gresite: {text}")
+    };
+    spune_eroarea(&afisare::fara_control(&mesaj), format);
+    std::process::ExitCode::from(2)
 }

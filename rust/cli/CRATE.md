@@ -1,6 +1,6 @@
 # gmotion-cli
 
-<!-- api-hash: 9d00f1b58f7297c9 -->
+<!-- api-hash: 878187b4fa2e1b93 -->
 
 ## Rol
 
@@ -86,7 +86,7 @@ autoritati de certificare.
 
 | Simptom | Cauza | Unde caut |
 |---|---|---|
-| `GM-CLI-001` | argumente lipsa sau care nu merg impreuna („da ori --server, ori --sursa", `--la` fara o singura diferenta) | `src/main.rs`, `src/sursa.rs` |
+| `GM-CLI-001` | argumente lipsa sau care nu merg impreuna („da ori --server, ori --sursa", `--la` fara o singura diferenta); si erorile lui clap (argument necunoscut, lipsa, valoare gresita), cu textul lui clap in engleza si codul de iesire 2 (`argumente_gresite`, K-CLI-12) | `src/main.rs`, `src/sursa.rs` |
 | `GM-CLI-002` | parola: lipsa (`GMOTION_PAROLA` nesetata), goala, fisier sau intrare standard ilizibile | `src/acreditari.rs` |
 | `GM-PLAT-012..015` | `actualizare`: descarcare, manifest, exe altul decat cel publicat, inlocuire | `rust/platforma/CRATE.md` |
 | `GM-CLI-003` | un fisier de intrare (text final, plan) nu se citeste | `src/comenzi.rs` |

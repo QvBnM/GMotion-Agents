@@ -3485,3 +3485,33 @@ fn planul_cu_bom_sau_utf16_se_citeste() {
     }
     std::fs::remove_dir_all(&d).ok();
 }
+
+/// K-CLI-12 (auditul Kamikaze): erorile de argumente (lipsa, necunoscute,
+/// valori gresite) veneau direct de la clap: fara cod GM si fara JSON sub
+/// `--json`.
+#[test]
+fn erorile_de_argumente_au_cod_si_json() {
+    for args in [
+        vec!["--json", "compara", "--sursa", "x.json"],
+        vec!["--json", "nu-exista"],
+        vec!["--json", "editare", "--aplica", "-1"],
+        vec!["--json"],
+    ] {
+        let o = ruleaza(&args);
+        assert!(!o.status.success(), "{args:?}");
+        assert!(out(&o).is_empty(), "{args:?}: {}", out(&o));
+        let v: serde_json::Value =
+            serde_json::from_str(&err(&o)).unwrap_or_else(|e| panic!("{args:?}: {e}: {}", err(&o)));
+        assert_eq!(v["eroare"]["cod"], "GM-CLI-001", "{args:?}: {v}");
+    }
+    let o = ruleaza(&["compara", "--sursa", "x.json"]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(err(&o).starts_with("Eroare: [GM-CLI-001]"), "{}", err(&o));
+    assert!(err(&o).contains("--referinta"), "{}", err(&o));
+    // ajutorul si versiunea raman pe iesirea standard, cu 0
+    for args in [vec!["--help"], vec!["--version"], vec!["compara", "--help"]] {
+        let o = ruleaza(&args);
+        assert!(o.status.success(), "{args:?}: {}", err(&o));
+        assert!(!out(&o).is_empty(), "{args:?}");
+    }
+}
