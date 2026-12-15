@@ -69,6 +69,9 @@ pub struct Aliniere {
     /// **blocurilor** (`diff::MAX_PRODUS_ALINIERE`). Acolo „modificat" poate
     /// insemna doua blocuri fara legatura, imperecheate doar pozitional.
     pub segmente_pozitionale: usize,
+    /// Cate blocuri modificate sunt marcate intregi, fara evidentierea pe
+    /// cuvinte: trecea de plafonul de pasi (`diff::BUGET_INTRA`, K-CORE-10).
+    pub blocuri_fara_cuvinte: usize,
 }
 
 impl Aliniere {
@@ -365,7 +368,8 @@ pub fn aliniaza(text_stanga: &str, text_dreapta: &str) -> Aliniere {
 /// aceleasi blocuri.
 pub fn aliniaza_cu(text_stanga: &str, text_dreapta: &str, uneste_cursor: bool) -> Aliniere {
     let c = crate::diff::compara(text_stanga, text_dreapta, uneste_cursor);
-    let (diff, segmente_pozitionale) = (c.randuri, c.segmente_pozitionale);
+    let (diff, segmente_pozitionale, blocuri_fara_cuvinte) =
+        (c.randuri, c.segmente_pozitionale, c.blocuri_fara_cuvinte);
     let (bl_st, bl_dr) = (&c.referinta.blocuri, &c.tinta.blocuri);
     let original_st: Vec<&str> = text_stanga.lines().collect();
     let original_dr: Vec<&str> = text_dreapta.lines().collect();
@@ -516,6 +520,7 @@ pub fn aliniaza_cu(text_stanga: &str, text_dreapta: &str, uneste_cursor: bool) -
         diff,
         blocuri_nealiniate: nealiniate,
         segmente_pozitionale,
+        blocuri_fara_cuvinte,
     }
 }
 

@@ -154,25 +154,57 @@ fn este_cosmetic(s: &str) -> bool {
     !s.is_empty() && RE_COSMETIC.is_match(s)
 }
 
+/// Cati pasi ([`SequenceMatcher::operatii`]) poate face evidentierea din
+/// interiorul unui bloc. Pe o linie lunga cu tokeni repetati (`IN (a1, a2,
+/// ...)` cu alte valori) cautarea e patratica: 24 KB tineau editorul ~27 s
+/// (K-CORE-10). Un bloc normal de 1600 de linii face ~4,7 milioane; un `IN`
+/// de 1000 de valori, ~30 de milioane. Un pas nu e ieftin (fiecare cautare
+/// pe automat il reconstruieste): 20 de milioane costau 13 s in debug. Peste
+/// plafon, blocul se marcheaza intreg si se numara in
+/// [`Comparare::blocuri_fara_cuvinte`].
+const BUGET_INTRA: u64 = 6_000_000;
+
 /// Diferentele din interiorul unui bloc, pe token-uri.
-/// Returneaza `(segmente_referinta, segmente_tinta)`.
+/// Returneaza `(segmente_referinta, segmente_tinta)`. Motorul trece prin
+/// [`diff_intra_cu`], care spune si cand a trecut de buget.
+#[cfg(test)]
 fn diff_intra(a: &str, b: &str) -> (Vec<Segment>, Vec<Segment>) {
-    diff_intra_cu(a, b, true)
+    diff_intra_cu(a, b, true).unwrap_or_else(|| bloc_intreg(a, b))
+}
+
+/// Blocul marcat intreg ca schimbat: evidentierea pe cuvinte a trecut de
+/// [`BUGET_INTRA`].
+fn bloc_intreg(a: &str, b: &str) -> (Vec<Segment>, Vec<Segment>) {
+    let parte = |text: &str, fel| {
+        (!text.is_empty())
+            .then(|| Segment {
+                text: text.to_string(),
+                schimbat: Some(fel),
+            })
+            .into_iter()
+            .collect()
+    };
+    (
+        parte(a, FelSchimbare::Sters),
+        parte(b, FelSchimbare::Adaugat),
+    )
 }
 
 /// Ca [`diff_intra`]; cu `filtru_cosmetic = false` se aprinde orice bucata
-/// schimbata, si spatiile sau `dbo.`.
-fn diff_intra_cu(a: &str, b: &str, filtru_cosmetic: bool) -> (Vec<Segment>, Vec<Segment>) {
+/// schimbata, si spatiile sau `dbo.`. `None`: cautarea a trecut de
+/// [`BUGET_INTRA`].
+fn diff_intra_cu(a: &str, b: &str, filtru_cosmetic: bool) -> Option<(Vec<Segment>, Vec<Segment>)> {
     let ta = tokenizeaza(a);
     let tb = tokenizeaza(b);
     let la = tokeni_in_literal(a);
     let lb = tokeni_in_literal(b);
     let sm = SequenceMatcher::new(&ta, &tb);
+    let opcodes = sm.opcodes_cu_buget(BUGET_INTRA)?;
 
     let mut sr: Vec<Segment> = Vec::new();
     let mut sc: Vec<Segment> = Vec::new();
 
-    for op in sm.opcodes() {
+    for op in opcodes {
         let va: String = ta[op.i1..op.i2].concat();
         let vb: String = tb[op.j1..op.j2].concat();
         let mut schimbat = op.tag != Tag::Equal;
@@ -227,7 +259,7 @@ fn diff_intra_cu(a: &str, b: &str, filtru_cosmetic: bool) -> (Vec<Segment>, Vec<
         }
     }
 
-    (sr, sc)
+    Some((sr, sc))
 }
 
 /// Imperecheaza blocurile dintr-un segment `replace` dupa similaritate, prin
@@ -749,6 +781,10 @@ pub struct Comparare {
     /// Acolo „modificat" poate insemna de fapt doua blocuri fara legatura —
     /// cine afiseaza trebuie sa poata spune asta, nu sa degradeze in tacere.
     pub segmente_pozitionale: usize,
+    /// Cate blocuri modificate au iesit marcate intregi, fara evidentierea pe
+    /// cuvinte, fiindca trecea de [`BUGET_INTRA`] (K-CORE-10). Se spune, ca
+    /// [`Comparare::segmente_pozitionale`].
+    pub blocuri_fara_cuvinte: usize,
     pub referinta: Segmentare,
     pub tinta: Segmentare,
 }
@@ -767,9 +803,11 @@ pub fn compara(text_referinta: &str, text_curent: &str, uneste_cursor: bool) -> 
     let sn: Vec<String> = tinta.blocuri.iter().map(|b| b.text.clone()).collect();
     let mut segmente_pozitionale = 0usize;
     let plan = plan_blocuri(&sv, &sn, &kv, &kn, &mut segmente_pozitionale);
+    let mut blocuri_fara_cuvinte = 0usize;
     Comparare {
-        randuri: randuri_din_plan(plan, &sv, &sn),
+        randuri: randuri_din_plan(plan, &sv, &sn, &mut blocuri_fara_cuvinte),
         segmente_pozitionale,
+        blocuri_fara_cuvinte,
         referinta,
         tinta,
     }
@@ -804,7 +842,12 @@ pub fn diff_aliniat_cu_raport(
 
 /// Randurile afisabile dintr-un plan: id-urile stabile si, pe blocurile
 /// modificate, bucatile schimbate din interior.
-fn randuri_din_plan(plan: Vec<RandPlan>, sv: &[String], sn: &[String]) -> Vec<RandDiff> {
+fn randuri_din_plan(
+    plan: Vec<RandPlan>,
+    sv: &[String],
+    sn: &[String],
+    fara_cuvinte: &mut usize,
+) -> Vec<RandDiff> {
     let mut randuri: Vec<RandDiff> = Vec::with_capacity(plan.len());
     let mut contor_inserturi: i64 = 0;
     for r in plan {
@@ -821,7 +864,20 @@ fn randuri_din_plan(plan: Vec<RandPlan>, sv: &[String], sn: &[String]) -> Vec<Ra
         let dreapta = r.j.map(|j| sn[j].clone());
         let (seg_stanga, seg_dreapta) = match (r.tip, r.i, r.j) {
             (TipDiferenta::Modificat, Some(i), Some(j)) => {
-                let (mut ss, mut ds) = diff_intra(&sv[i], &sn[j]);
+                let Some((mut ss, mut ds)) = diff_intra_cu(&sv[i], &sn[j], true) else {
+                    *fara_cuvinte += 1;
+                    let (ss, ds) = bloc_intreg(&sv[i], &sn[j]);
+                    randuri.push(RandDiff {
+                        id,
+                        tip: r.tip,
+                        mutat_cu: r.mutat_cu,
+                        stanga,
+                        dreapta,
+                        seg_stanga: Some(ss),
+                        seg_dreapta: Some(ds),
+                    });
+                    continue;
+                };
                 // blocul difera (normalizarea o spune), dar evidentierea a
                 // socotit cosmetic tot ce s-a schimbat (`Sales.dbo.X` /
                 // `Sales.X`, `a,b` / `a, b`): fara nimic aprins, editorul
@@ -829,7 +885,8 @@ fn randuri_din_plan(plan: Vec<RandPlan>, sv: &[String], sn: &[String]) -> Vec<Ra
                 // Atunci se aprinde si ce e cosmetic, ca sa se vada ce difera.
                 let nimic = |v: &[Segment]| v.iter().all(|s| s.schimbat.is_none());
                 if nimic(&ss) && nimic(&ds) {
-                    (ss, ds) = diff_intra_cu(&sv[i], &sn[j], false);
+                    (ss, ds) = diff_intra_cu(&sv[i], &sn[j], false)
+                        .unwrap_or_else(|| bloc_intreg(&sv[i], &sn[j]));
                 }
                 (Some(ss), Some(ds))
             }

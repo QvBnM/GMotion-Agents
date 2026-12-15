@@ -169,3 +169,35 @@ fn structura_nu_e_patratica_in_probleme() {
         "structura::verifica pe 50.000 de probleme: {durata:?}"
     );
 }
+
+/// K-CORE-10: evidentierea din interiorul unui bloc (`SequenceMatcher` pe
+/// tokeni) era patratica pe o linie lunga cu tokeni repetati: un `IN (...)`
+/// de 24 KB cu alte valori tinea editorul ~27 s la deschidere. Peste un
+/// plafon de pasi, blocul se marcheaza intreg, si se spune. Garda pe timp are
+/// marja larga (era 120 s in debug pe cazul de aici; cu plafonul, ~4 s).
+#[test]
+fn evidentierea_unei_linii_lungi_are_plafon() {
+    let lista = |p: &str, n: usize| {
+        (0..n)
+            .map(|i| format!("{p}{i}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let a = format!("SELECT x FROM t WHERE id IN ({})", lista("a", 8000));
+    let b = format!("SELECT x FROM t WHERE id IN ({})", lista("b", 8000));
+    let start = std::time::Instant::now();
+    let al = gmotion_core::aliniere::aliniaza(&a, &b);
+    let durata = start.elapsed();
+    assert!(
+        durata < std::time::Duration::from_secs(20),
+        "aliniaza pe un IN de 8000 de valori: {durata:?}"
+    );
+    assert!(!al.diferente().is_empty());
+    assert_eq!(al.blocuri_fara_cuvinte, 1, "se spune, nu tacut");
+    // un bloc obisnuit isi pastreaza evidentierea pe cuvinte
+    let al = gmotion_core::aliniere::aliniaza(
+        "SELECT a FROM t WHERE x = 1",
+        "SELECT a FROM t WHERE x = 2",
+    );
+    assert_eq!(al.blocuri_fara_cuvinte, 0);
+}
