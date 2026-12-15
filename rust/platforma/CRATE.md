@@ -81,7 +81,8 @@ publica drept `<nume>/<metoda>`.
 8. **Jurnalul nu creste nemarginit:** 2000 de linii in memorie, cele mai vechi
    se arunca, si fiecare linie are cel mult 4096 de caractere. Liniile pastreaza
    campurile evenimentului (`server=... baza=...`), iar caracterele de control
-   devin secvente vizibile (`\n`, `\u{1b}`).
+   si invizibile devin secvente vizibile (`\n`, `\u{1b}`), si in fisier si pe
+   terminal (K-PLATFORMA-12). Fisierul de jurnal e 0600.
 9. **Configurarea si sesiunile se scriu atomic** (temporar + redenumire), iar
    `Configurare::scrie` refuza ce `citeste` n-ar accepta. BOM-ul de la inceputul
    configurarii e acceptat.
