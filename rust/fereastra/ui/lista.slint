@@ -1145,8 +1145,14 @@ export component FereastraLista inherits Rectangle {
     /// Omite / Deschide) sa incapa intreg: sub atat, „Deschide" era taiat de
     /// marginea ferestrei la 1024.
     property <length> panou-minim: 400px;
+    /// Pana nu trage omul de maner, panoul creste cu fereastra: la 4K ramanea
+    /// la 460 px, iar previzualizarea se rupea la ~20 de caractere (K-UI-13).
+    /// Sub 1440 ramane 460 px, ca inainte.
+    property <bool> detalii-trase: false;
+    property <length> latime-aleasa: root.detalii-trase ? root.latime-detalii
+        : Math.max(root.latime-detalii, root.latime-fereastra * 0.32);
     property <length> latime-panou: root.detalii-deschise
-        ? Math.max(Math.min(root.latime-detalii, root.latime-fereastra / 2),
+        ? Math.max(Math.min(root.latime-aleasa, root.latime-fereastra / 2),
                    Math.min(root.panou-minim, root.latime-fereastra / 2))
         : 0px;
     /// Cat ii ramane tabelului: fereastra fara marginile ei si fara panou.
@@ -1817,6 +1823,10 @@ export component FereastraLista inherits Rectangle {
                         mouse-cursor: ew-resize;
                         moved => {
                             if (self.pressed) {
+                                if (!root.detalii-trase) {
+                                    root.latime-detalii = root.latime-panou;
+                                    root.detalii-trase = true;
+                                }
                                 root.latime-detalii = Math.max(root.panou-minim, Math.min(root.latime-fereastra / 2, root.latime-detalii - (self.mouse-x - self.pressed-x)));
                             }
                         }

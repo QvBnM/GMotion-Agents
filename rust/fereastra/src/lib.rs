@@ -4153,6 +4153,41 @@ mod teste {
         }
     }
 
+    /// Pe un ecran mare panoul de detalii creste cu fereastra: la 4K ramanea
+    /// la 460 px si previzualizarea codului se rupea la ~20 de caractere, cu
+    /// tabelul de 3000 px alaturi (K-UI-13, auditul Kamikaze 2026-12-14). La
+    /// 1440 ramane cum era; latimea trasa cu manerul castiga.
+    #[test]
+    fn panoul_de_detalii_creste_pe_ecran_mare() {
+        let w = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        let _ = slint::platform::set_platform(Box::new(Platforma(w.clone())));
+        let ui = FereastraLista::new().expect("fereastra de test");
+        incarca_lista(&ui, &antet_lista(), &lista_de_proba());
+        ui.set_detalii_deschise(true);
+        ui.show().expect("fereastra se arata");
+        let coloane = |latime: u32, inaltime: u32| {
+            ui.window()
+                .set_size(slint::PhysicalSize::new(latime, inaltime));
+            w.request_redraw();
+            let mut buf = vec![
+                slint::platform::software_renderer::PremultipliedRgbaColor::default();
+                (latime * inaltime) as usize
+            ];
+            w.draw_if_needed(|rd| {
+                rd.render(&mut buf, latime as usize);
+            });
+            ui.get_previz_coloane()
+        };
+        let la_1440 = coloane(1188, 868);
+        let la_4k = coloane(3588, 2130);
+        assert!(la_4k >= 60, "la 4K previzualizarea are {la_4k} coloane");
+        assert_eq!(coloane(1188, 868), la_1440);
+        assert!(
+            (22..=24).contains(&la_1440),
+            "la 1440 ramane ~23: {la_1440}"
+        );
+    }
+
     /// Cu cinci tipuri, randul de unelte tot incape: tipurile trec intr-un
     /// meniu inaintea butoanelor de actiune, care au prioritate („Harta",
     /// „Recompara", „..." ieseau din fereastra la 1366 cu bara lata si la
