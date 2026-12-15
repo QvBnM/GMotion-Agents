@@ -182,6 +182,9 @@ struct Jeton {
     fel: FelJeton,
     /// Pentru identificatori: interiorul, fara paranteze si fara dublari.
     text: String,
+    /// Identificator intre ghilimele (`"..."`): cu `QUOTED_IDENTIFIER OFF`
+    /// e un sir (K-CORE-4).
+    ghilimele: bool,
     start: usize,
     sfarsit: usize,
 }
@@ -206,6 +209,7 @@ fn jetoane(text: &str) -> Vec<Jeton> {
         let jeton = |fel, text: String| Jeton {
             fel,
             text,
+            ghilimele: s.fel == Fel::IdentificatorGhilimele,
             start: s.start,
             sfarsit: s.sfarsit,
         };
@@ -233,6 +237,7 @@ fn jetoane(text: &str) -> Vec<Jeton> {
                     rez.push(Jeton {
                         fel,
                         text: text[start..sf].to_string(),
+                        ghilimele: false,
                         start,
                         sfarsit: sf,
                     });
@@ -936,34 +941,64 @@ impl Cititor<'_> {
         linie_de: &dyn Fn(usize) -> usize,
         conditionat: bool,
     ) -> Option<usize> {
-        if !e_unul(j.get(i), &["exec", "execute"]) {
+        let e_sp = |p: &[String]| {
+            p.last()
+                .is_some_and(|x| x.eq_ignore_ascii_case("sp_executesql"))
+        };
+        let exec = e_unul(j.get(i), &["exec", "execute"]);
+        // `sp_executesql N'...'` fara `EXEC`, ca prima instructiune din batch
+        let fara_exec = !exec && i == 0 && citeste_nume(j, i).is_some_and(|(p, _)| e_sp(&p));
+        if !exec && !fara_exec {
             return None;
         }
-        let mut k = i + 1;
-        let paranteza = e_semn(j.get(k), "(");
+        let mut k = if exec { i + 1 } else { i };
+        // `EXEC @r = sp_executesql ...`: codul de retur
+        if exec && j.get(k).is_some_and(|t| t.text.starts_with('@')) && e_semn(j.get(k + 1), "=") {
+            k += 2;
+        }
+        let paranteza = exec && e_semn(j.get(k), "(");
         if paranteza {
             k += 1;
         } else {
             let (parti, dupa) = citeste_nume(j, k)?;
-            if !parti
-                .last()
-                .is_some_and(|p| p.eq_ignore_ascii_case("sp_executesql"))
-            {
+            if !e_sp(&parti) {
                 return None;
             }
             k = dupa;
-            if e_cuvant(j.get(k), "@statement") && e_semn(j.get(k + 1), "=") {
+            // parametrul se numeste `@stmt`; `@statement` ramane, din istorie
+            if e_unul(j.get(k), &["@stmt", "@statement"]) && e_semn(j.get(k + 1), "=") {
                 k += 2;
             }
         }
         if e_cuvant(j.get(k), "n") {
             k += 1;
         }
-        let Some(sir) = j.get(k).filter(|t| t.fel == FelJeton::Sir) else {
-            if j.get(k).is_some_and(|t| t.text.starts_with('@')) {
+        // `"..."` e sir doar cu `QUOTED_IDENTIFIER OFF`; necunoscut (`sqlcmd`
+        // il are implicit OFF): se citeste, cu avertizare
+        let qi = self.sesiune.quoted_identifier;
+        let in_ghilimele = j
+            .get(k)
+            .is_some_and(|t| t.fel == FelJeton::Identificator && t.ghilimele);
+        if in_ghilimele && qi != Some(false) {
+            self.rez.avertizari.push((
+                linie_de(i),
+                if qi == Some(true) {
+                    "SQL dinamic intre ghilimele: cu QUOTED_IDENTIFIER ON e un nume, nu se executa; verifica-l de mana".into()
+                } else {
+                    "SQL dinamic intre ghilimele: se executa doar cu QUOTED_IDENTIFIER OFF (implicit in sqlcmd)".into()
+                },
+            ));
+        }
+        let e_sir = |t: &&Jeton| t.fel == FelJeton::Sir || (in_ghilimele && qi != Some(true));
+        let Some(sir) = j.get(k).filter(e_sir) else {
+            if !in_ghilimele {
                 self.rez.avertizari.push((
                     linie_de(i),
-                    "SQL dinamic din variabila: ce creeaza nu se vede de aici".into(),
+                    if j.get(k).is_some_and(|t| t.text.starts_with('@')) {
+                        "SQL dinamic din variabila: ce creeaza nu se vede de aici".into()
+                    } else {
+                        "SQL dinamic care nu se poate citi de aici: ce creeaza nu se vede".into()
+                    },
                 ));
             }
             return Some(k);
@@ -2036,6 +2071,52 @@ mod teste {
             "ALTER TABLE dbo.t DROP CONSTRAINT c\nALTER TABLE dbo.t ALTER COLUMN x INT\nALTER TABLE dbo.t DROP COLUMN y\nDROP INDEX ix ON dbo.t\nDROP STATISTICS dbo.t.s",
         );
         assert!(r.avertizari.is_empty(), "{:?}", r.avertizari);
+    }
+
+    /// K-CORE-4: formele uzuale de SQL dinamic trec prin analiza, nu pe
+    /// langa ea: `sp_executesql` fara `EXEC` la inceput de batch, `EXEC @r =`,
+    /// parametrul `@stmt` (cel real; `@statement` nu exista) si sirul in
+    /// ghilimele cu `QUOTED_IDENTIFIER OFF`.
+    #[test]
+    fn formele_uzuale_de_sql_dinamic_se_citesc() {
+        for s in [
+            "GO\nsp_executesql N'DROP TABLE dbo.Clienti'",
+            "sp_executesql N'DROP TABLE dbo.Clienti'",
+            "EXEC @r = sp_executesql N'DROP TABLE dbo.Clienti'",
+            "EXEC sp_executesql @stmt = N'DROP TABLE dbo.Clienti'",
+            "EXECUTE dbo.sp_executesql @statement = N'DROP TABLE dbo.Clienti'",
+            "SET QUOTED_IDENTIFIER OFF\nGO\nEXEC(\"DROP TABLE dbo.Clienti\")",
+            "SET QUOTED_IDENTIFIER OFF\nGO\nEXEC sp_executesql \"DROP TABLE dbo.Clienti\"",
+        ] {
+            let r = analizeaza(s);
+            assert_eq!(
+                r.instructiuni
+                    .iter()
+                    .map(|i| (i.actiune.cod(), i.nume.as_str()))
+                    .collect::<Vec<_>>(),
+                [("DROP", "Clienti")],
+                "{s:?}: {:?}",
+                r.avertizari
+            );
+            assert!(
+                !r.avertizari.iter().any(|(_, w)| w.contains("variabila")),
+                "{s:?}: {:?}",
+                r.avertizari
+            );
+        }
+        // QUOTED_IDENTIFIER necunoscut (`sqlcmd` il are implicit OFF): se
+        // citeste, cu avertizare; ON: e un nume, nu SQL, dar nici tacere
+        let r = analizeaza("EXEC(\"DROP TABLE dbo.Clienti\")");
+        assert_eq!(r.instructiuni.len(), 1);
+        assert!(!r.avertizari.is_empty(), "{:?}", r.avertizari);
+        let r = analizeaza("SET QUOTED_IDENTIFIER ON\nGO\nEXEC(\"DROP TABLE dbo.Clienti\")");
+        assert!(r.instructiuni.is_empty());
+        assert!(!r.avertizari.is_empty(), "{:?}", r.avertizari);
+        // ce nu se intelege nu trece tacut
+        let r = analizeaza("EXEC sp_executesql @sql_sus");
+        assert!(!r.avertizari.is_empty());
+        let r = analizeaza("EXEC (CONCAT('DROP ', 'TABLE x'))");
+        assert!(!r.avertizari.is_empty(), "{:?}", r.avertizari);
     }
 
     #[test]
