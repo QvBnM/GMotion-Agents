@@ -3250,3 +3250,57 @@ fn intrarile_care_nu_sunt_fisiere_obisnuite_se_refuza() {
     assert!(err(&o).contains("GM-CLI-002"), "{}", err(&o));
     std::fs::remove_dir_all(&d).ok();
 }
+
+/// K-CLI-06 (auditul Kamikaze): rulari `revizuire` in paralel pe aceeasi
+/// sesiune: fiecare citea, bifa si scria peste celelalte. Din 20 de bife
+/// ramaneau 9, toate cu iesire 0.
+#[test]
+fn revizuirile_in_paralel_nu_se_pierd() {
+    let d = dir("k-cli-06");
+    let inst = d.join("inst.json");
+    let n = 12;
+    let ob = |i: usize, corp: &str| {
+        serde_json::json!({
+            "schema": "dbo", "nume": format!("p{i}"), "tip": "P",
+            "definitie": format!("CREATE PROCEDURE dbo.p{i} AS\nSELECT {corp}"),
+        })
+    };
+    let r: Vec<_> = (0..n).map(|i| ob(i, "1")).collect();
+    let c: Vec<_> = (0..n).map(|i| ob(i, "2")).collect();
+    let v = serde_json::json!({
+        "versiune": 1, "server": "SRV-TEST", "creat": "2026-12-15T10:00:00Z",
+        "baze": {"R": r, "C": c},
+    });
+    std::fs::write(&inst, v.to_string()).unwrap();
+    let i = inst.to_str().unwrap();
+    let copii: Vec<_> = (0..n)
+        .map(|k| {
+            Command::new(EXE)
+                .env("GMOTION_DIR_DATE", &d)
+                .env("GMOTION_JURNAL", "error")
+                .args([
+                    "revizuire",
+                    "--sursa",
+                    i,
+                    "--referinta",
+                    "R",
+                    "--marcheaza",
+                    &format!("dbo.p{k}"),
+                ])
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    for mut c in copii {
+        assert!(c.wait().unwrap().success());
+    }
+    let o = ruleaza_in(
+        &["--json", "revizuire", "--sursa", i, "--referinta", "R"],
+        Some(&d),
+    );
+    assert!(o.status.success(), "{}", err(&o));
+    let v: serde_json::Value = serde_json::from_str(&out(&o)).unwrap();
+    assert_eq!(v["revizuite"], n, "{v}");
+    std::fs::remove_dir_all(&d).ok();
+}

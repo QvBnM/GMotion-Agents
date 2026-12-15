@@ -165,6 +165,12 @@ fn slug_sesiune_exact(server: &str, referinta: &str) -> String {
     format!("{}-{}", nume_lizibil(referinta), &h[..12])
 }
 
+/// Lacatul unei sesiuni (`Sesiuni::blocheaza`); se elibereaza la `drop`.
+#[derive(Debug)]
+pub struct LacatSesiune {
+    _fisier: std::fs::File,
+}
+
 /// Sesiunile unui modul. Un `Sesiuni` e legat de **un** modul: platforma da
 /// fiecarui modul instanta lui, deci un modul nu poate ajunge la sesiunile
 /// altuia nici din greseala.
@@ -248,6 +254,47 @@ impl Sesiuni {
                     cale = %vechi.display(), "sesiunea veche nu s-a putut muta"
                 );
                 false
+            }
+        }
+    }
+
+    /// Lacatul exclusiv al unei sesiuni, tinut de la citire pana dupa
+    /// salvare. Doua procese care citesc aceeasi sesiune, o schimba si o
+    /// scriu isi pierd una alteia munca: 20 de `revizuire --marcheaza` in
+    /// paralel lasau 9 bife (K-CLI-06). Lacatul e al sistemului
+    /// (`File::try_lock`), deci cade singur cand procesul moare; fisierul
+    /// `.lacat` ramane, gol, ca sa nu se intreaca nimeni la stergerea lui.
+    pub fn blocheaza(&self, server: &str, referinta: &str) -> Rezultat<LacatSesiune> {
+        let cale = self
+            .director
+            .join(format!("{}.lacat", slug_sesiune(server, referinta)));
+        let eroare = |detaliu: String| Eroare::ScriereSesiune {
+            cale: cale.display().to_string(),
+            detaliu,
+        };
+        std::fs::create_dir_all(&self.director).map_err(|e| eroare(e.to_string()))?;
+        let f = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&cale)
+            .map_err(|e| eroare(e.to_string()))?;
+        // cine tine lacatul il tine cat citeste si scrie o sesiune: o
+        // fractiune de secunda. Un minut fara el e un proces agatat.
+        let limita = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        loop {
+            match f.try_lock() {
+                Ok(()) => return Ok(LacatSesiune { _fisier: f }),
+                Err(std::fs::TryLockError::WouldBlock) if std::time::Instant::now() < limita => {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                Err(std::fs::TryLockError::WouldBlock) => {
+                    return Err(eroare(
+                        "sesiunea e tinuta de alt proces GMotion de peste un minut".into(),
+                    ))
+                }
+                Err(std::fs::TryLockError::Error(e)) => return Err(eroare(e.to_string())),
             }
         }
     }
@@ -465,6 +512,29 @@ impl Sesiuni {
 #[cfg(test)]
 mod teste {
     use super::*;
+
+    /// K-CLI-06: al doilea lacat pe aceeasi sesiune asteapta pana cade
+    /// primul; pe alta sesiune nu asteapta.
+    #[test]
+    fn lacatul_sesiunii_e_exclusiv() {
+        let d = std::env::temp_dir().join(format!("gmotion-lacat-{}", std::process::id()));
+        std::fs::remove_dir_all(&d).ok();
+        let s = Sesiuni::in_director("diff-obiecte", d.clone()).unwrap();
+        let primul = s.blocheaza("SRV", "Ref").unwrap();
+        let _altul = s.blocheaza("SRV", "Alta").unwrap();
+        let luat = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (s2, luat2) = (s.clone(), luat.clone());
+        let fir = std::thread::spawn(move || {
+            let _l = s2.blocheaza("SRV", "Ref").unwrap();
+            luat2.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(!luat.load(std::sync::atomic::Ordering::SeqCst));
+        drop(primul);
+        fir.join().unwrap();
+        assert!(luat.load(std::sync::atomic::Ordering::SeqCst));
+        std::fs::remove_dir_all(&d).ok();
+    }
 
     #[test]
     fn sesiunile_dintr_un_director_dat_se_salveaza_acolo() {

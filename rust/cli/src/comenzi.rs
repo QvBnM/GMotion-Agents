@@ -612,13 +612,19 @@ fn detalii_randuri(r: &Rulare) -> afisare::Detalii {
 /// pe server — informatia pentru care exista comanda.
 /// Sesiunea salvata a referintei, sau una noua. Aceeasi pentru `revizuire`
 /// si `editare`: progresul si textele finale stau impreuna, ca in fereastra.
+///
+/// Intoarce si lacatul sesiunii, de tinut pana dupa `salveaza`: citita fara
+/// el, doua rulari in paralel isi scriau una peste alta (K-CLI-06).
 fn sesiune_sau_noua(
     sesiuni: &gmotion_platforma::Sesiuni,
     args: &ArgumenteSursa,
     referinta: &str,
-) -> Result<gmotion_platforma::Sesiune, String> {
+) -> Result<(gmotion_platforma::LacatSesiune, gmotion_platforma::Sesiune), String> {
     let identitate = args.identitate()?;
-    Ok(sesiuni
+    let lacat = sesiuni
+        .blocheaza(&identitate, referinta)
+        .map_err(|e| e.to_string())?;
+    let sesiune = sesiuni
         .incarca(&identitate, referinta)
         .map_err(|e| e.to_string())?
         .unwrap_or_else(|| {
@@ -634,7 +640,8 @@ fn sesiune_sau_noua(
                 referinta,
                 acum(),
             )
-        }))
+        });
+    Ok((lacat, sesiune))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -658,8 +665,12 @@ pub fn revizuire(
     // raman. Inainte se stergea toata sesiunea, si textele finale scrise de
     // mana cu ea (C10 din `cercetare/audit-qa-2026-11-22.md`)
     if goleste {
+        let identitate = args.identitate()?;
+        let _lacat = sesiuni
+            .blocheaza(&identitate, referinta)
+            .map_err(|e| e.to_string())?;
         let Some(mut sesiune) = sesiuni
-            .incarca(&args.identitate()?, referinta)
+            .incarca(&identitate, referinta)
             .map_err(|e| e.to_string())?
         else {
             format.progres("Nu exista progres salvat pentru martorul asta.");
@@ -681,7 +692,7 @@ pub fn revizuire(
     }
 
     let r = ruleaza_comparare(args, referinta, baze_cerute, format)?;
-    let mut sesiune = sesiune_sau_noua(&sesiuni, args, referinta)?;
+    let (lacat, mut sesiune) = sesiune_sau_noua(&sesiuni, args, referinta)?;
     let mut revizuire = modul::Revizuire::din_sesiune(&sesiune);
     let (valabile, cazute) = revizuire.valabile(&r.comparare.randuri);
 
@@ -754,6 +765,7 @@ pub fn revizuire(
         sesiune.adauga_baze(&r.comparare.baze);
         sesiuni.salveaza(&sesiune).map_err(|e| e.to_string())?;
     }
+    drop(lacat);
 
     let (valabile_acum, _) = revizuire.valabile(&r.comparare.randuri);
     let total = r.comparare.randuri.len();
@@ -1075,7 +1087,7 @@ pub fn editare(
 
     let sesiuni =
         gmotion_platforma::Sesiuni::pentru_modul(modul::NUME).map_err(|e| e.to_string())?;
-    let mut sesiune = sesiune_sau_noua(&sesiuni, args, referinta)?;
+    let (lacat, mut sesiune) = sesiune_sau_noua(&sesiuni, args, referinta)?;
     let mut editari = modul::Editari::din_sesiune(&sesiune);
     let uneste = uneste_cursor()?;
 
@@ -1159,6 +1171,8 @@ pub fn editare(
         sesiune.adauga_baze(&r.comparare.baze);
         sesiuni.salveaza(&sesiune).map_err(|e| e.to_string())?;
     }
+    // inainte de `--pe-server`, care poate dura: nimeni nu asteapta dupa el
+    drop(lacat);
 
     let curent = editari.curent(&rand, &text_baza).to_string();
     // numerotate ca in editor: instructiunile consecutive care merg in acelasi
@@ -1373,7 +1387,7 @@ fn marcheaza_deployatele(
     let Ok(sesiuni) = gmotion_platforma::Sesiuni::pentru_modul(modul::NUME) else {
         return;
     };
-    let Ok(mut sesiune) = sesiune_sau_noua(&sesiuni, args, referinta) else {
+    let Ok((_lacat, mut sesiune)) = sesiune_sau_noua(&sesiuni, args, referinta) else {
         return;
     };
     let mut revizuire = modul::Revizuire::din_sesiune(&sesiune);
