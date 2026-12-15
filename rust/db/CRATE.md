@@ -1,6 +1,6 @@
 # gmotion-db
 
-<!-- api-hash: 9ee713af62f29081 -->
+<!-- api-hash: 33a61e0a7d57a2b6 -->
 
 ## Rol
 
@@ -42,7 +42,7 @@ se testeaza fara SQL Server.
 
 ### Tipuri
 
-`EvenimentDdl` (`obiect`, `program`; etapa 37), `StareUpgrade` / `TriggerDml` / `EvenimentTrigger` (etapa 38), `Obiect` (`schema`, `nume`, `tip`, `definitie`, `modificat` = `sys.objects.modify_date` si `creat` = `sys.objects.create_date` (etapa 27), ca `AAAA-LL-ZZ HH:MM:SS`, optionale in instantaneu, plus `id()` = `schema.nume`),
+`EvenimentDdl` (`obiect`, `program`; etapa 37), `StareUpgrade` / `TriggerDml` / `EvenimentTrigger` (etapa 38), `Obiect` (`schema`, `nume`, `tip`, `definitie`, `modificat` = `sys.objects.modify_date` si `creat` = `sys.objects.create_date` (etapa 27), ca `AAAA-LL-ZZ HH:MM:SS`, optionale in instantaneu, `semnat` = are `ADD SIGNATURE` (`sys.crypt_properties`, K-DEPLOY-13; `false` in instantaneele vechi), plus `id()` = `schema.nume`),
 `Tinta` (server + port optional), `Autentificare` (`Sql` sau `Integrata`),
 `Instanta` (cu `implicita` si `cluster`, din `IsClustered`), `InfoServer`.
 

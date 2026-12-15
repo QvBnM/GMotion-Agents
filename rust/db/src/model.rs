@@ -37,6 +37,11 @@ pub struct Obiect {
     /// mai vechi si in codul lipit offline.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub creat: Option<String>,
+    /// Modul semnat (`ADD SIGNATURE`, din `sys.crypt_properties`). `CREATE OR
+    /// ALTER` scoate semnatura, iar deploy-ul nu o poate reface: avertisment
+    /// (K-DEPLOY-13). `false` in instantaneele mai vechi si in codul lipit.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub semnat: bool,
 }
 
 /// O pereche obiect / program din `dbo.InstallationDataDDLEvents`, tabela de
@@ -278,6 +283,7 @@ mod teste {
             setari: None,
             modificat: None,
             creat: None,
+            semnat: false,
         };
         assert_eq!(o.id(), "dbo.pClienti");
     }
@@ -296,6 +302,7 @@ mod teste {
             setari: None,
             modificat: None,
             creat: None,
+            semnat: false,
         };
         accepta_serializabil(&o);
     }

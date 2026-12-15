@@ -53,6 +53,16 @@ Branch-ul `claude/kamikaze-mare-deploy` (2026-12-15), toate MARE cerute:
 Nu mai e nicio gasire CRITIC sau MARE nereparata (in afara de
 K-LIVRARE-13, decizia lui Mihai). Urmeaza cele MEDIU.
 
+Branch-ul `claude/kamikaze-mediu-deploy` (2026-12-15), MEDIU din deploy:
+
+- K-DEPLOY-6 `c6b1a50`, K-DEPLOY-9 `7cd15d0`, K-DEPLOY-8 `6fd428d`;
+- K-DEPLOY-11 `72e4f07` (`deploy --plan --amprenta`, GM-MOD-021; alegerea
+  lui Mihai);
+- K-DEPLOY-13 `d0c4769` (avertisment pentru modulele semnate, din
+  `sys.crypt_properties`; alegerea lui Mihai; neprobat pe SQL Server).
+
+Toate gasirile MEDIU din deploy sunt reparate.
+
 Restul gasirilor e nereparat. Cine repara una o noteaza aici: codul gasirii,
 commit-ul.
 

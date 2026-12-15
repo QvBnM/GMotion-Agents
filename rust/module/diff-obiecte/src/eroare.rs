@@ -96,6 +96,15 @@ pub enum Eroare {
     /// aparut, disparut sau modificat.
     #[error("[GM-MOD-012] baza s-a schimbat de la comparare, deci deploy-ul nu se scrie: {schimbari}. Compara din nou si revizuieste ce s-a schimbat")]
     BazaAtinsa { schimbari: String },
+
+    /// K-DEPLOY-11: `deploy --plan` cere amprenta aratata de `gmotion plan`,
+    /// ca planul sa fie cel aprobat. `data`: `None` daca n-a fost data. Amprenta
+    /// planului de acum nu se spune: copiata din mesaj, ar ocoli aprobarea.
+    #[error("[GM-MOD-021] {}", match data {
+        None => "deploy --plan cere --amprenta, cea aratata de `gmotion plan` cand s-a facut planul".to_string(),
+        Some(d) => format!("planul nu mai e cel aprobat (amprenta {d}): fisierul s-a schimbat dupa aprobare. Fa planul din nou si aproba-l"),
+    })]
+    AmprentaPlan { data: Option<String> },
 }
 
 impl Eroare {
@@ -121,6 +130,7 @@ impl Eroare {
             Eroare::DecizieCazuta { .. } => "GM-MOD-018",
             Eroare::ComentariuNeinchis { .. } => "GM-MOD-019",
             Eroare::ComandaSqlcmd { .. } => "GM-MOD-020",
+            Eroare::AmprentaPlan { .. } => "GM-MOD-021",
         }
     }
 }
@@ -203,6 +213,7 @@ mod teste {
                     obiect: "o".into(),
                     linii: "1".into(),
                 },
+                Eroare::AmprentaPlan { .. } => Eroare::AmprentaPlan { data: None },
             }
         }
         let toate = [
@@ -257,6 +268,9 @@ mod teste {
             Eroare::ComandaSqlcmd {
                 obiect: "o".into(),
                 linii: "1".into(),
+            },
+            Eroare::AmprentaPlan {
+                data: Some("a".into()),
             },
         ];
         // fiecare varianta din lista se regaseste in `exemplu`: daca enum-ul

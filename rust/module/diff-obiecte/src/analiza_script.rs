@@ -573,6 +573,7 @@ pub fn analizeaza_script(script: &str, baza: &str, obiecte: &[Obiect]) -> Analiz
                     setari,
                     modificat: None,
                     creat: None,
+                    semnat: false,
                 };
                 // un `GO` dintr-un sir sau un `END` lipsa taie modulul: ce
                 // s-ar crea nu e ce pare (`core::structura`, ca la deploy)
@@ -688,6 +689,7 @@ mod teste {
             setari: None,
             modificat: None,
             creat: None,
+            semnat: false,
         }
     }
 

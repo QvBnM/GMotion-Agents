@@ -184,6 +184,26 @@ fn in_baza<'a, 'b>(c: &'b [(&str, Cautare<'a>)], baza: &str) -> Option<&'b Cauta
 }
 
 impl Plan {
+    /// Amprenta planului: SHA-256 peste tot ce contine (martorul, data, pasii
+    /// cu amprentele si textele finale, cele sarite). `gmotion plan` o arata
+    /// celui care aproba, iar `deploy --plan` o cere ([`Plan::verifica_amprenta`]):
+    /// altfel un pas adaugat sau scos din fisier dupa aprobare trecea de garda,
+    /// care vede doar amprentele din fisier (K-DEPLOY-11).
+    pub fn amprenta(&self) -> String {
+        calc_hash(&serde_json::to_string(self).expect("planul se serializeaza mereu"))
+    }
+
+    /// `data` e amprenta aprobata ([`Plan::amprenta`]); lipsa sau alta:
+    /// `GM-MOD-021`. Hex-ul se compara fara sa conteze majusculele.
+    pub fn verifica_amprenta(&self, data: Option<&str>) -> Rezultat<()> {
+        match data {
+            Some(d) if d.trim().eq_ignore_ascii_case(&self.amprenta()) => Ok(()),
+            _ => Err(Eroare::AmprentaPlan {
+                data: data.map(|d| d.trim().to_string()),
+            }),
+        }
+    }
+
     /// Planul din randurile alese ale unei comparari.
     ///
     /// Intra doar ce se poate deploia: un rand `extra` n-are cod in referinta,
@@ -426,6 +446,7 @@ impl Plan {
                 ),
                 setari: o.setari,
                 amprenta_server: None,
+                semnat: false,
             });
         }
         Ok(pe_baza)
@@ -452,6 +473,7 @@ impl Plan {
                     cod: aplica_create_or_alter(&o.definitie, &p.obiect),
                     setari: o.setari,
                     amprenta_server: Some(gmotion_core::hashbytes_sha256(&o.definitie)),
+                    semnat: o.semnat,
                 }),
                 None => PasRevenire::Sterge(DeDeployat {
                     obiect: p.obiect.clone(),
@@ -462,6 +484,7 @@ impl Plan {
                         .unwrap_or_default(),
                     setari: None,
                     amprenta_server: None,
+                    semnat: false,
                 }),
             };
             pe_baza.entry(p.baza.clone()).or_default().push(pas);
@@ -499,6 +522,7 @@ mod teste_a4 {
             setari: None,
             modificat: None,
             creat: None,
+            semnat: false,
         };
         let referinta = crate::comparare::pregateste(&[ob("pA", "CREATE PROC dbo.pA AS SELECT 1")]);
         // tinta are acelasi cod, dar cu CRLF si un spatiu la capat de linie
@@ -550,6 +574,51 @@ mod teste_a4 {
 #[cfg(test)]
 mod teste {
     use super::*;
+
+    /// K-DEPLOY-11: orice schimbare in plan schimba amprenta, iar
+    /// `verifica_amprenta` cere exact amprenta planului.
+    #[test]
+    fn amprenta_planului_prinde_orice_schimbare() {
+        let pas = Pas {
+            baza: "B".into(),
+            obiect: "dbo.p".into(),
+            tip: "P".into(),
+            referinta: "r".into(),
+            tinta: Some("t".into()),
+            tip_tinta: None,
+            text_final: None,
+        };
+        let plan = Plan {
+            referinta: "M".into(),
+            facut_la: "2026-12-15".into(),
+            pasi: vec![pas.clone()],
+            sarite: 0,
+        };
+        let a = plan.amprenta();
+        assert_eq!(a.len(), 64);
+        assert!(plan.verifica_amprenta(Some(&a)).is_ok());
+        assert!(plan.verifica_amprenta(Some(&a.to_uppercase())).is_ok());
+        assert_eq!(
+            plan.verifica_amprenta(None).unwrap_err().cod(),
+            "GM-MOD-021"
+        );
+        let mut text_final = plan.clone();
+        text_final.pasi[0].text_final = Some("x".into());
+        let mut pas_nou = plan.clone();
+        pas_nou.pasi.push(Pas {
+            obiect: "dbo.q".into(),
+            ..pas
+        });
+        let mut sarite = plan.clone();
+        sarite.sarite = 1;
+        for alt in [text_final, pas_nou, sarite] {
+            assert_ne!(alt.amprenta(), a);
+            assert_eq!(
+                alt.verifica_amprenta(Some(&a)).unwrap_err().cod(),
+                "GM-MOD-021"
+            );
+        }
+    }
     use crate::comparare::{compara, pregateste};
     use gmotion_db::{Obiect, Setari};
 
@@ -565,6 +634,7 @@ mod teste {
             }),
             modificat: None,
             creat: None,
+            semnat: false,
         }
     }
 
@@ -600,6 +670,7 @@ mod teste {
             setari: None,
             modificat: None,
             creat: None,
+            semnat: false,
         };
         let r = crate::pregateste(&[
             ob("T", "U", "CREATE TABLE [dbo].[T] (\n    [a] int NULL\n)"),
@@ -1013,6 +1084,32 @@ mod teste {
             }
             alt => panic!("pB trebuia sters, nu {alt:?}"),
         }
+    }
+
+    /// K-DEPLOY-13: un modul semnat in tinta (`ADD SIGNATURE`) isi pierde
+    /// semnatura la `CREATE OR ALTER`, iar revenirea nu o reface: deploy-ul
+    /// spune asta, pe nume, ca la ordinea triggerelor.
+    #[test]
+    fn obiectul_semnat_in_tinta_da_avertisment() {
+        let (r, _) = scena();
+        let mut semnat = ob("pA", "CREATE PROCEDURE dbo.pA AS SELECT 100");
+        semnat.semnat = true;
+        let a = vec![("Tinta".to_string(), pregateste(&[semnat]))];
+        let p = plan(&r, &a);
+        let rev = p.revenire(&r, &a);
+        let av = crate::deploy::avertismente(&rev);
+        assert_eq!(
+            av,
+            [crate::deploy::Avertisment::SemnaturaPierduta {
+                baza: "Tinta".into(),
+                obiect: "dbo.pA".into(),
+            }]
+        );
+        assert!(av[0].to_string().contains("semnatura"), "{}", av[0]);
+        // nesemnat: nimic
+        let (r, a) = scena();
+        let rev = plan(&r, &a).revenire(&r, &a);
+        assert!(crate::deploy::avertismente(&rev).is_empty());
     }
 
     #[test]

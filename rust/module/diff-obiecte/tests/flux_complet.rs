@@ -20,6 +20,7 @@ fn ob(nume: &str, tip: &str, def: &str) -> Obiect {
         setari: None,
         modificat: None,
         creat: None,
+        semnat: false,
     }
 }
 
@@ -149,6 +150,7 @@ fn comparare_diff_deploy_export() {
             cod,
             setari: referinta[&r.obiect].setari,
             amprenta_server: None,
+            semnat: false,
         });
     }
     assert_eq!(sarite, 1);

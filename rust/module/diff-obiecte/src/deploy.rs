@@ -46,6 +46,11 @@ pub struct DeDeployat {
     /// ([`gmotion_core::hashbytes_sha256`]); doar la [`PasRevenire::Reface`].
     /// Din ea, scriptul verifica la rulare ca obiectul e cel de la plan.
     pub amprenta_server: Option<String>,
+    /// Obiectul din tinta e semnat (`ADD SIGNATURE`); doar la
+    /// [`PasRevenire::Reface`]. `CREATE OR ALTER` scoate semnatura, iar
+    /// scriptul nu o poate reface (cere cheia certificatului): avertisment
+    /// [`Avertisment::SemnaturaPierduta`] (K-DEPLOY-13).
+    pub semnat: bool,
 }
 
 /// Un pas din scriptul de revenire.
@@ -86,6 +91,11 @@ pub enum Avertisment {
     /// Trigger existent: ordinea data cu `sp_settriggerorder` se pierde la
     /// `ALTER TRIGGER`.
     OrdineTrigger { baza: String, obiect: String },
+    /// Modul semnat in tinta (`ADD SIGNATURE`, citit din
+    /// `sys.crypt_properties`): `CREATE OR ALTER` scoate semnatura, iar nici
+    /// revenirea nu o reface. Drepturile date prin semnatura se pierd
+    /// (K-DEPLOY-13).
+    SemnaturaPierduta { baza: String, obiect: String },
     /// Codul care se deployeaza nu se inchide (`BEGIN` fara `END`, paranteze,
     /// siruri; `gmotion_core::structura`): de regula un text final stricat de
     /// o plasare gresita. Scriptul ar cadea pe server (etapa 26).
@@ -121,6 +131,12 @@ pub fn avertismente(revenire: &BTreeMap<String, Vec<PasRevenire>>) -> Vec<Averti
     for (baza, pasi) in revenire {
         for p in pasi {
             let PasRevenire::Reface(o) = p else { continue };
+            if o.semnat {
+                rez.push(Avertisment::SemnaturaPierduta {
+                    baza: baza.clone(),
+                    obiect: o.obiect.clone(),
+                });
+            }
             match o.tip.trim() {
                 "V" if cuvinte_de_cod(&o.cod)
                     .iter()
@@ -153,6 +169,10 @@ impl std::fmt::Display for Avertisment {
             Avertisment::OrdineTrigger { baza, obiect } => write!(
                 f,
                 "{baza}: {obiect} e un trigger existent; ordinea data cu sp_settriggerorder se pierde si trebuie refacuta de mana"
+            ),
+            Avertisment::SemnaturaPierduta { baza, obiect } => write!(
+                f,
+                "{baza}: {obiect} e semnat (ADD SIGNATURE); deploy-ul ii scoate semnatura si nici revenirea nu o reface, deci semnatura trebuie pusa din nou de mana"
             ),
             Avertisment::StructuraStricata { baza, obiect, linie } => write!(
                 f,
@@ -475,8 +495,12 @@ pub fn aplica_create_or_alter(cod: &str, obiect: &str) -> String {
     // numele intai: rescris de la coada, pozitiile capului raman valabile
     let mut rez = cod.to_string();
     if let Some((s, f)) = span_nume(cod, tip_sfarsit) {
-        if !acelasi_nume(&parti_nume(&cod[s..f]), obiect) {
-            rez = format!("{}{}{}", &cod[..s], nume_calificat(obiect), &cod[f..]);
+        let parti = parti_nume(&cod[s..f]);
+        if !acelasi_nume(&parti, obiect) {
+            // fara despartire sigura nu se rescrie: garda GM-MOD-014 il opreste
+            if let Some(nume) = nume_calificat_dupa(&parti, obiect) {
+                rez = format!("{}{}{}", &cod[..s], nume, &cod[f..]);
+            }
         }
     }
     if !cap.deja {
@@ -617,6 +641,7 @@ pub fn verifica_text_final(obiect: &str, tip: &str, text: &str) -> Rezultat<()> 
         cod: text.to_string(),
         setari: None,
         amprenta_server: None,
+        semnat: false,
     })?;
     cod_inchis(obiect, text)?;
     let linii = gmotion_core::lexer::linii_go(text);
@@ -946,7 +971,7 @@ fn garda_pe_server(obiect: &str, la_plan: Option<&str>, deployat: &str) -> Strin
              RAISERROR(N'GMotion: %s s-a schimbat pe server de la plan; restul scriptului nu se mai executa. Compara din nou.', 16, 1, N'{}');\n    \
              SET NOEXEC ON;\n\
          END\nGO\n",
-        nume_calificat(obiect).replace('\'', "''"),
+        nume_calificat_din_cod(deployat, obiect).replace('\'', "''"),
         obiect.replace('\'', "''")
     ))
 }
@@ -1044,6 +1069,16 @@ fn nume_referite(cod: &str) -> Vec<Vec<String>> {
 /// si impactul estimat il folosesc pe acesta. Numele cu schema se cauta exact;
 /// cel scurt, doar daca e unic in lista (un nume scurt ambiguu nu se leaga).
 pub(crate) fn referinte(obiecte: &[(&str, &str)]) -> Vec<Vec<usize>> {
+    referinte_cu_fel(obiecte)
+        .into_iter()
+        .map(|deps| deps.into_iter().map(|(j, _)| j).collect())
+        .collect()
+}
+
+/// Ca [`referinte`], cu felul legaturii: `true` daca s-a gasit doar prin
+/// numele scurt (`Raport`), deci poate fi un alias sau o coloana, nu un
+/// obiect (K-DEPLOY-9); `false` daca macar o data e calificata (`dbo.Raport`).
+fn referinte_cu_fel(obiecte: &[(&str, &str)]) -> Vec<Vec<(usize, bool)>> {
     use std::collections::HashMap;
     let mut dupa_nume_complet: HashMap<String, usize> = HashMap::new();
     let mut dupa_nume_scurt: HashMap<String, Option<usize>> = HashMap::new();
@@ -1060,9 +1095,12 @@ pub(crate) fn referinte(obiecte: &[(&str, &str)]) -> Vec<Vec<usize>> {
         .iter()
         .enumerate()
         .map(|(i, (_, cod))| {
-            let mut deps: Vec<usize> = Vec::new();
+            let mut deps: Vec<(usize, bool)> = Vec::new();
             for parti in nume_referite(cod) {
-                let gasit = if parti.len() >= 2 {
+                let scurt = parti.len() < 2;
+                let gasit = if scurt {
+                    dupa_nume_scurt.get(&parti[0]).copied().flatten()
+                } else {
                     dupa_nume_complet
                         .get(&format!(
                             "{}.{}",
@@ -1070,12 +1108,11 @@ pub(crate) fn referinte(obiecte: &[(&str, &str)]) -> Vec<Vec<usize>> {
                             parti[parti.len() - 1]
                         ))
                         .copied()
-                } else {
-                    dupa_nume_scurt.get(&parti[0]).copied().flatten()
                 };
                 if let Some(j) = gasit.filter(|&j| j != i) {
-                    if !deps.contains(&j) {
-                        deps.push(j);
+                    match deps.iter_mut().find(|(k, _)| *k == j) {
+                        Some(d) => d.1 &= scurt,
+                        None => deps.push((j, scurt)),
                     }
                 }
             }
@@ -1093,8 +1130,10 @@ pub(crate) fn referinte(obiecte: &[(&str, &str)]) -> Vec<Vec<usize>> {
 /// Dependentele se iau din cod (prin lexer), comparate cu numele obiectelor
 /// din deploy — nu din `sys.sql_expression_dependencies`, ca sa mearga si din
 /// instantanee. La egalitate: functii, view-uri, proceduri, triggere, apoi
-/// ordinea primita. Un ciclu nu pierde obiecte: cele ramase se adauga la
-/// final, in aceeasi ordine, cu avertisment.
+/// ordinea primita. Un ciclu se rupe intai la o legatura facuta doar prin
+/// numele scurt (poate fi un alias de coloana, K-DEPLOY-9); unul doar din
+/// nume calificate nu pierde obiecte: cele ramase se adauga la final, in
+/// aceeasi ordine, cu avertisment.
 ///
 /// `pe_server`: aceleasi obiecte (dupa nume) cum sunt pe server cand ruleaza
 /// scriptul — codul din tinta la deploy, codul deployat la revenire; gol
@@ -1117,13 +1156,21 @@ pub fn ordine_dupa_dependente(obiecte: &[DeDeployat], pe_server: &[DeDeployat]) 
         .iter()
         .map(|o| (o.obiect.as_str(), o.cod.as_str()))
         .collect();
-    let mut urmasi: Vec<Vec<usize>> = vec![Vec::new(); n];
+    // muchiile: (urmas, doar pe nume scurt); `scurte[i]`: cate din intrarile
+    // lui `i` sunt doar pe nume scurt, deci se pot rupe la un ciclu
+    let mut urmasi: Vec<Vec<(usize, bool)>> = vec![Vec::new(); n];
     let mut intrari = vec![0usize; n];
-    let deps_noi = referinte(&perechi);
-    for (i, deps) in deps_noi.iter().enumerate() {
-        for &j in deps {
-            urmasi[j].push(i);
+    let mut scurte = vec![0usize; n];
+    let deps_cu_fel = referinte_cu_fel(&perechi);
+    let deps_noi: Vec<Vec<usize>> = deps_cu_fel
+        .iter()
+        .map(|d| d.iter().map(|&(j, _)| j).collect())
+        .collect();
+    for (i, deps) in deps_cu_fel.iter().enumerate() {
+        for &(j, scurt) in deps {
+            urmasi[j].push((i, scurt));
             intrari[i] += 1;
+            scurte[i] += usize::from(scurt);
         }
     }
     // codul de pe server, pe aceleasi pozitii; gol unde obiectul nu e acolo
@@ -1147,7 +1194,7 @@ pub fn ordine_dupa_dependente(obiecte: &[DeDeployat], pe_server: &[DeDeployat]) 
         for j in deps {
             // inca legat si in codul nou: nicio ordine nu ajuta, ramane cum e
             if !deps_noi[i].contains(&j) {
-                urmasi[i].push(j);
+                urmasi[i].push((j, false));
                 intrari[j] += 1;
             }
         }
@@ -1157,15 +1204,31 @@ pub fn ordine_dupa_dependente(obiecte: &[DeDeployat], pe_server: &[DeDeployat]) 
         .filter(|&i| intrari[i] == 0)
         .map(|i| Reverse((rang(&obiecte[i].tip), i)))
         .collect();
+    let mut intrat = vec![false; n];
+    for Reverse((_, i)) in gata.iter() {
+        intrat[*i] = true;
+    }
     let mut ordine = Vec::with_capacity(n);
-    while let Some(Reverse((_, i))) = gata.pop() {
-        ordine.push(i);
-        for &k in &urmasi[i] {
-            intrari[k] -= 1;
-            if intrari[k] == 0 {
-                gata.push(Reverse((rang(&obiecte[k].tip), k)));
+    loop {
+        while let Some(Reverse((_, i))) = gata.pop() {
+            ordine.push(i);
+            for &(k, scurt) in &urmasi[i] {
+                intrari[k] = intrari[k].saturating_sub(1);
+                scurte[k] = scurte[k].saturating_sub(usize::from(scurt));
+                if intrari[k] == 0 && !intrat[k] {
+                    intrat[k] = true;
+                    gata.push(Reverse((rang(&obiecte[k].tip), k)));
+                }
             }
         }
+        // ciclu: un nume scurt poate fi un alias sau o coloana (K-DEPLOY-9),
+        // deci se rupe intai la un obiect care asteapta doar dupa nume scurte
+        let rupt = (0..n)
+            .filter(|&i| !intrat[i] && intrari[i] == scurte[i])
+            .min_by_key(|&i| (rang(&obiecte[i].tip), i));
+        let Some(i) = rupt else { break };
+        intrat[i] = true;
+        gata.push(Reverse((rang(&obiecte[i].tip), i)));
     }
     if ordine.len() < n {
         let mut pus = vec![false; n];
@@ -1432,8 +1495,31 @@ fn nume_calificat_din_cod(cod: &str, obiect: &str) -> String {
         )
 }
 
+/// `[schema].[nume]` pentru rescrierea unei definitii care numeste alt obiect
+/// (`parti_def`: partile numelui din ea). Cu un singur punct, `schema.nume` e
+/// neambiguu. Cu mai multe (`my.s.x`: `[my].[s.x]` sau `[my.s].[x]`), se
+/// desparte doar dupa schema din definitie, daca `obiect` incepe cu ea;
+/// altfel `None`: nu se ghiceste, iar garda GM-MOD-014 opreste obiectul.
+/// Pana la audit se taia la primul punct, deci deploy-ul scria `[my].[s.x]`,
+/// alt obiect, iar garda tacea (K-DEPLOY-6).
+fn nume_calificat_dupa(parti_def: &[String], obiect: &str) -> Option<String> {
+    if obiect.matches('.').count() <= 1 {
+        return Some(nume_calificat(obiect));
+    }
+    let [.., schema, _] = parti_def else {
+        return None;
+    };
+    let k = schema.chars().count();
+    let taietura = obiect.char_indices().nth(k).map(|(i, _)| i)?;
+    let (s, rest) = obiect.split_at(taietura);
+    let nume = rest.strip_prefix('.').filter(|n| !n.is_empty())?;
+    (s.to_lowercase() == *schema).then(|| format!("{}.{}", paranteze(s), paranteze(nume)))
+}
+
 /// `[schema].[nume]` din `schema.nume`. Se taie la primul punct: o schema cu
-/// punct in nume ar iesi gresit, dar `Baza` nu pastreaza partile separat.
+/// punct in nume ar iesi gresit, dar `Baza` nu pastreaza partile separat;
+/// unde exista o definitie, [`nume_calificat_dupa`] si
+/// [`nume_calificat_din_cod`] o folosesc.
 fn nume_calificat(obiect: &str) -> String {
     match obiect.split_once('.') {
         Some((schema, nume)) => format!("{}.{}", paranteze(schema), paranteze(nume)),
@@ -1915,6 +2001,7 @@ mod teste {
                     cod: "CREATE OR ALTER PROCEDURE dbo.pA AS SELECT 1".into(),
                     setari: None,
                     amprenta_server: None,
+                    semnat: false,
                 },
                 DeDeployat {
                     obiect: "dbo.vB".into(),
@@ -1922,6 +2009,7 @@ mod teste {
                     cod: "CREATE OR ALTER VIEW dbo.vB AS SELECT 2".into(),
                     setari: None,
                     amprenta_server: None,
+                    semnat: false,
                 },
                 DeDeployat {
                     obiect: "dbo.pC".into(),
@@ -1929,6 +2017,7 @@ mod teste {
                     cod: "CREATE OR ALTER PROCEDURE dbo.pC AS SELECT 3".into(),
                     setari: None,
                     amprenta_server: None,
+                    semnat: false,
                 },
             ],
         );
@@ -1940,6 +2029,7 @@ mod teste {
                 cod: "CREATE OR ALTER PROCEDURE dbo.pA AS SELECT 1".into(),
                 setari: None,
                 amprenta_server: None,
+                semnat: false,
             }],
         );
         m
@@ -1952,6 +2042,7 @@ mod teste {
             cod: cod.into(),
             setari: None,
             amprenta_server: None,
+            semnat: false,
         }
     }
 
@@ -2278,6 +2369,7 @@ mod teste {
                 cod: format!("CREATE PROCEDURE dbo.p{i} AS SELECT {i}"),
                 setari: None,
                 amprenta_server: None,
+                semnat: false,
             })
             .collect();
         let m = BTreeMap::from([("Client".to_string(), obiecte)]);
@@ -2530,6 +2622,7 @@ mod teste {
                 cod: "CREATE PROCEDURE dbo.p AS SELECT 1".into(),
                 setari: None,
                 amprenta_server: None,
+                semnat: false,
             }],
         );
         let r = scrie(&d, "Ref", &m, ModImpartire::PerBaza, 0, "a").unwrap();
@@ -2560,6 +2653,7 @@ mod teste {
             cod: cod.into(),
             setari: None,
             amprenta_server: None,
+            semnat: false,
         };
         for (tip, cod) in [
             ("P", "DELETE FROM dbo.Facturi"),
@@ -2606,7 +2700,50 @@ mod teste {
                 quoted_identifier: qi,
             }),
             amprenta_server: None,
+            semnat: false,
         }
+    }
+
+    /// K-DEPLOY-9: un alias de coloana egal cu numele scurt al altui obiect
+    /// (`SELECT 1 AS Raport`) nu e o dependenta care sa bata una calificata.
+    /// Facea un ciclu fals, rezolvat pe ordinea primita: `Raport` inaintea
+    /// lui `Baza_v`, deci view-ul cadea pe o baza unde lipseau amandoua.
+    #[test]
+    fn aliasul_cu_nume_de_obiect_nu_inverseaza_ordinea() {
+        let obiecte = [
+            dd(
+                "dbo.Raport",
+                "P",
+                "CREATE PROCEDURE dbo.Raport AS SELECT * FROM dbo.Baza_v",
+                true,
+            ),
+            dd(
+                "dbo.Baza_v",
+                "V",
+                "CREATE VIEW dbo.Baza_v AS SELECT 1 AS Raport",
+                true,
+            ),
+        ];
+        let ordine: Vec<&str> = ordine_dupa_dependente(&obiecte, &[])
+            .into_iter()
+            .map(|i| obiecte[i].obiect.as_str())
+            .collect();
+        assert_eq!(ordine, ["dbo.Baza_v", "dbo.Raport"]);
+        // si cand rangul nu ajuta (doua proceduri)
+        let obiecte = [
+            dd("dbo.A", "P", "CREATE PROCEDURE dbo.A AS EXEC dbo.B", true),
+            dd(
+                "dbo.B",
+                "P",
+                "CREATE PROCEDURE dbo.B AS SELECT 1 AS A",
+                true,
+            ),
+        ];
+        let ordine: Vec<&str> = ordine_dupa_dependente(&obiecte, &[])
+            .into_iter()
+            .map(|i| obiecte[i].obiect.as_str())
+            .collect();
+        assert_eq!(ordine, ["dbo.B", "dbo.A"]);
     }
 
     /// Deploy pe Client1: pA modificat (exista), fNou + vNou noi; vNou
@@ -2959,6 +3096,7 @@ mod teste {
             cod: cod.into(),
             setari: None,
             amprenta_server: None,
+            semnat: false,
         };
         assert!(verifica_capul(&o).is_ok());
         assert!(
@@ -2979,6 +3117,43 @@ mod teste {
             aplica_create_or_alter("CREATE PROCEDURE dbo.vechi AS SELECT 1", "dbo.nou")
                 .contains("[dbo].[nou]")
         );
+    }
+
+    /// K-DEPLOY-6: schema cu punct si definitie redenumita (`sp_rename`).
+    /// `my.s.x` e ambiguu (`[my].[s.x]` sau `[my.s].[x]`): se rescrie doar
+    /// cand schema din definitie il desparte; altfel nu se ghiceste, iar
+    /// garda GM-MOD-014 opreste obiectul. Pana la audit iesea `[my].[s.x]`,
+    /// alt obiect, si garda tacea.
+    #[test]
+    fn schema_cu_punct_si_definitie_redenumita_nu_ajunge_in_alt_obiect() {
+        let pas = |cod: &str| DeDeployat {
+            obiect: "my.s.x".into(),
+            tip: "P".into(),
+            cod: aplica_create_or_alter(cod, "my.s.x"),
+            setari: None,
+            amprenta_server: None,
+            semnat: false,
+        };
+        // schema din definitie desparte numele: rescris in schema ei
+        let o = pas("CREATE PROCEDURE [my.s].[vechi] AS SELECT 1");
+        assert!(o.cod.contains("[my.s].[x]"), "{}", o.cod);
+        assert!(!o.cod.contains("[my].[s.x]"), "{}", o.cod);
+        assert!(problema(&o).is_none(), "{:?}", problema(&o));
+        assert!(garda_pe_server(&o.obiect, Some("ab"), &o.cod).contains("N'[my.s].[x]'"));
+        // nimic din definitie nu spune unde e punctul: refuzat, nu ghicit
+        for cod in [
+            "CREATE PROCEDURE [alta].[vechi] AS SELECT 1",
+            "CREATE PROCEDURE vechi AS SELECT 1",
+        ] {
+            let o = pas(cod);
+            assert!(!o.cod.contains("[my].[s.x]"), "{}", o.cod);
+            assert_eq!(
+                problema(&o).map(|e| e.cod()),
+                Some("GM-MOD-014"),
+                "{cod:?} -> {}",
+                o.cod
+            );
+        }
     }
 
     /// N2: un director strain cu nume asemanator nu se atinge.
@@ -3002,6 +3177,7 @@ mod teste {
                     cod: "CREATE PROCEDURE dbo.p AS SELECT 1".into(),
                     setari: None,
                     amprenta_server: None,
+                    semnat: false,
                 }],
             );
             scrie(&baza.join(cerut), "Ref", &m, ModImpartire::PerBaza, 0, "a").unwrap();

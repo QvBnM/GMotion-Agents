@@ -4370,3 +4370,28 @@ textul (`Instantaneu::in_json`).
 
 **Motiv.** (b): fara dependinta noua, iar `platforma` scria deja sesiunile
 si configurarea asa. Refuza o tinta care exista si nu e fisier obisnuit.
+
+## 2026-12-15 — Planul de deploy se leaga de aprobare prin amprenta (GM-MOD-021)
+
+**Context.** K-DEPLOY-11: `plan.json` n-avea integritate; un pas adaugat
+sau scos dupa aprobare trecea de garda, care vede doar amprentele din fisier.
+
+**Alternative.** (a) `plan` arata o amprenta, `deploy --plan` o cere
+(`--amprenta`); (b) amprenta aratata, `--amprenta` optional; (c) doar
+avertisment.
+
+**Motiv.** (a), alegerea lui Mihai. Rularea `deploy --plan` cere acum
+argumentul nou. Mesajul de refuz nu spune amprenta planului de acum, ca sa
+nu poata fi copiata peste aprobare.
+
+## 2026-12-15 — Modulele semnate: avertisment, nu re-emitere
+
+**Context.** K-DEPLOY-13: `CREATE OR ALTER` scoate semnatura (`ADD
+SIGNATURE`), iar revenirea n-o reface.
+
+**Alternative.** (a) avertisment precis, din `sys.crypt_properties`;
+(b) `ADD SIGNATURE` re-emis in script (merge doar cu cheia protejata de
+DMK; cu parola, scriptul cade); (c) refuz.
+
+**Motiv.** (a), alegerea lui Mihai. `Obiect::semnat` e camp nou, optional
+in instantaneu (`false` in cele vechi). Neprobat pe SQL Server.
