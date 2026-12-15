@@ -453,16 +453,34 @@ fn alter_tabel(j: &[Jeton], mut i: usize) -> Option<String> {
 /// Textul cu liniile de comanda `sqlcmd` (`:r`, `:setvar`, `:on error`...,
 /// aceeasi regula ca `lexer::linii_sqlcmd`) inlocuite cu spatii, octet cu octet: pozitiile si liniile raman aceleasi.
 fn fara_sqlcmd(text: &str) -> String {
+    use crate::lexer::{segmente, Fel};
+    // o linie dintr-un sir sau comentariu pe mai multe linii nu e comanda:
+    // golita, isi pierdea apostroful de inchidere (K-CORE-6)
+    let necod: Vec<(usize, usize)> = segmente(text)
+        .into_iter()
+        .filter(|s| s.fel != Fel::Cod)
+        .map(|s| (s.start, s.sfarsit))
+        .collect();
+    let mut cursor = 0usize;
     let mut rez = String::with_capacity(text.len());
+    let mut poz = 0usize;
     for (k, l) in text.split('\n').enumerate() {
         if k > 0 {
             rez.push('\n');
         }
-        if crate::lexer::e_comanda_sqlcmd(l) {
+        let inceput = poz + (l.len() - l.trim_start().len());
+        while necod.get(cursor).is_some_and(|&(_, sf)| sf <= inceput) {
+            cursor += 1;
+        }
+        let in_cod = !necod
+            .get(cursor)
+            .is_some_and(|&(st, sf)| st < inceput && inceput < sf);
+        if in_cod && crate::lexer::e_comanda_sqlcmd(l) {
             rez.extend(std::iter::repeat_n(' ', l.len()));
         } else {
             rez.push_str(l);
         }
+        poz += l.len() + 1;
     }
     rez
 }
@@ -1911,6 +1929,26 @@ mod teste {
         )
         .iter()
         .all(|(_, n)| n != "c"));
+    }
+
+    /// K-CORE-6: o linie care incepe cu `:` in interiorul unui sir nu e o
+    /// comanda sqlcmd. Golita, isi pierdea apostroful de inchidere, iar sirul
+    /// inghitea restul scriptului, cu tot cu `DROP TABLE`.
+    #[test]
+    fn linia_cu_doua_puncte_dintr_un_sir_nu_se_goleste() {
+        let r = instructiuni("PRINT 'x\n:a' DROP TABLE dbo.Clienti");
+        assert_eq!(
+            r.iter()
+                .map(|i| (i.actiune.cod(), i.nume.as_str()))
+                .collect::<Vec<_>>(),
+            [("DROP", "Clienti")]
+        );
+        // la fel intr-un comentariu bloc
+        let r = instructiuni("/* x\n:a */ DROP TABLE dbo.Clienti");
+        assert_eq!(r.len(), 1);
+        // o comanda in cod ramane golita
+        let r = analizeaza(":r .\\a.sql\nCREATE PROC dbo.p AS SELECT 1");
+        assert_eq!(r.instructiuni.len(), 1);
     }
 
     #[test]
