@@ -93,7 +93,7 @@ se testeaza fara SQL Server.
    definitie goala (`Obiect::criptat`), cu avertisment. Nu se sare: sarit,
    aparea „lipsa" in tinta si deploy-ul l-ar fi suprascris.
 8. **Nicio asteptare fara limita.** Deschiderea (TCP + TLS + login) are
-   `TIMEOUT_CONECTARE`, fiecare interogare `TIMEOUT_INTEROGARE`, SQL Browser
+   `TIMEOUT_CONECTARE`, fiecare interogare `TIMEOUT_INTEROGARE` (lista de baze si verificarea: cel de conectare), SQL Browser
    `TIMEOUT_BROWSER`. Dupa orice eroare conexiunea se arunca.
 9. **Instanta numita se rezolva prin cod propriu** (`rezolva_port_instanta`),
    pe un socket UDP conectat la gazda intrebata, cu parserul validat din
@@ -180,4 +180,4 @@ gmotion compara --sursa bug.json
 ```
 
 Fara pasul asta, un bug de pe un server la care nu avem acces se depaneaza prin
-„incearca si spune-mi ce vezi" — cel mai scump mod de lucru posibil.
+„incearca si spune-mi ce vezi".

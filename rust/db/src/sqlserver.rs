@@ -231,9 +231,23 @@ impl SursaSqlServer {
         Ok(())
     }
 
+    /// Cat poate dura o interogare. Cele de un rand (informatiile serverului
+    /// la „Testeaza conexiunea", lista de baze) au timeout-ul conectarii, nu
+    /// 600 s: un server care accepta login-ul si apoi tace tinea ecranul de
+    /// conectare 10 minute (K-PLATFORMA-22). Citirea obiectelor pastreaza
+    /// `TIMEOUT_INTEROGARE`.
+    fn timeout_pentru(&self, sql: &str) -> Duration {
+        if sql == INTEROGARE_INFO || sql == INTEROGARE_BAZE {
+            self.timeout_conectare
+        } else {
+            TIMEOUT_INTEROGARE
+        }
+    }
+
     /// Ruleaza o interogare pe baza data si intoarce primul set de randuri.
     /// Orice eroare (si timeout-ul) arunca conexiunea.
     fn interogheaza(&mut self, baza: &str, sql: &str) -> Rezultat<Vec<Row>> {
+        let limita = self.timeout_pentru(sql);
         self.conectare(baza)?;
         let Some((_, client)) = self.conexiune.as_mut() else {
             return Err(Eroare::Interogare {
@@ -247,7 +261,7 @@ impl SursaSqlServer {
         };
         let t = std::time::Instant::now();
         let rez = self.runtime.block_on(async {
-            tokio::time::timeout(TIMEOUT_INTEROGARE, async {
+            tokio::time::timeout(limita, async {
                 client
                     .query(sql, &[])
                     .await
@@ -257,7 +271,7 @@ impl SursaSqlServer {
                     .map_err(|e| eroare(e.to_string()))
             })
             .await
-            .map_err(|_| eroare(format!("timeout dupa {} s", TIMEOUT_INTEROGARE.as_secs())))?
+            .map_err(|_| eroare(format!("timeout dupa {} s", limita.as_secs())))?
         });
         // fiecare interogare in jurnal: cand o sesiune de pe alta masina
         // merge prost, jurnalul copiat spune ce a cerut aplicatia de la
@@ -1181,6 +1195,18 @@ mod teste {
             },
         )
         .unwrap()
+    }
+
+    /// K-PLATFORMA-22: verificarea si lista de baze nu asteapta 10 minute.
+    #[test]
+    fn interogarile_de_un_rand_au_timeout_scurt() {
+        let s = sql("srv", None).cu_timeout_conectare(Duration::from_secs(7));
+        assert_eq!(s.timeout_pentru(INTEROGARE_INFO), Duration::from_secs(7));
+        assert_eq!(s.timeout_pentru(INTEROGARE_BAZE), Duration::from_secs(7));
+        assert_eq!(
+            s.timeout_pentru(crate::tabele::INTEROGARE_TABELE),
+            TIMEOUT_INTEROGARE
+        );
     }
 
     #[test]
