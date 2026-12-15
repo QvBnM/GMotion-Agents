@@ -1255,4 +1255,39 @@ mod teste {
         assert_eq!(r[0].tip, crate::TipDiferenta::Egal, "{r:?}");
         assert!(r[1..].iter().all(|x| x.tip == crate::TipDiferenta::Adaugat));
     }
+
+    /// K-CORE-13: invarianta 1b promitea si „aceeasi segmentare" pentru
+    /// aceeasi forma normalizata. E adevarat doar pentru antet: blocurile se
+    /// taie pe linii, iar normalizarea strange capetele de linie, deci doua
+    /// instructiuni lipite pe o linie sunt un bloc, despartite sunt doua.
+    /// Verdictul „identic" vine din hash, nu din segmentare.
+    #[test]
+    fn aceeasi_forma_normalizata_poate_avea_alta_segmentare() {
+        use crate::normalizare::{calc_hash, normalizeaza};
+        for (a, b) in [
+            (
+                "CREATE PROC dbo.p AS\nSELECT 1\nSELECT 2",
+                "CREATE PROC dbo.p AS\nSELECT 1 SELECT 2",
+            ),
+            (
+                "CREATE PROC dbo.p AS\nSELECT 1\n;WITH c AS (SELECT 1 x) SELECT x FROM c",
+                "CREATE PROC dbo.p AS\nSELECT 1;WITH c AS (SELECT 1 x) SELECT x FROM c",
+            ),
+        ] {
+            assert_eq!(
+                calc_hash(&normalizeaza(a)),
+                calc_hash(&normalizeaza(b)),
+                "{a:?}"
+            );
+            assert_ne!(
+                segmenteaza(a, false).blocuri.len(),
+                segmenteaza(b, false).blocuri.len(),
+                "{a:?}"
+            );
+        }
+        // antetul, in schimb, nu se desparte pana la `AS` (B-4)
+        let a = segmenteaza("CREATE PROC dbo.p\n@a int\nAS\nSELECT 1", false);
+        let b = segmenteaza("CREATE PROC dbo.p @a int AS\nSELECT 1", false);
+        assert_eq!(a.blocuri.len(), b.blocuri.len());
+    }
 }

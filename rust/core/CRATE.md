@@ -58,8 +58,11 @@ Numerele sunt citate din cod si teste; nu se renumeroteaza.
 1a. **Alinierea nu se ancoreaza pe blocuri banale**, iar antetul obiectului e
    perechea antetului, oricat de diferite ar fi (`tests/aliniere_reala.rs`).
 1b. **Doua texte cu aceeasi forma normalizata sunt identice; orice alta
-   diferenta e diferenta.** „Identic" nu foloseste scorul. Si segmentarea
-   lor e aceeasi: antetul nu se desparte pana la `AS`-ul lui.
+   diferenta e diferenta.** „Identic" nu foloseste nici scorul, nici
+   segmentarea. Segmentarea lor e aceeasi doar pentru antet (nu se desparte
+   pana la `AS`-ul lui); in rest blocurile se taie pe linii, deci doua
+   instructiuni lipite pe o linie sau despartite pe doua dau alte blocuri
+   la acelasi hash, iar editorul arata asezarea diferita (K-CORE-13).
 1c. **Un comentariu lipit de o instructiune e al ei**: se aplica si se muta
    odata cu ea.
 1d. **Comentariile si hinturile sunt vizibile fara sa fie „cod".** Au amprente
