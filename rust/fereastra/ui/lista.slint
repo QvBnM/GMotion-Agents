@@ -1107,6 +1107,10 @@ export component FereastraLista inherits Rectangle {
     in-out property <bool> arata-harta: false;
     in property <[GrupHartaUi]> harta;
     in property <length> harta-inaltime;
+    // marimea ecranului listei, pe care se aseaza harta: in aplicatie e mai
+    // mic decat fereastra cu bara laterala si bara de titlu (K-UI-9)
+    out property <length> latime-ecran: root.width;
+    out property <length> inaltime-ecran: root.height;
     // pixeli fizici pe pixel logic: harta se picteaza la rezolutia ecranului
     in property <float> factor-harta: 1;
     in property <length> sel-x;

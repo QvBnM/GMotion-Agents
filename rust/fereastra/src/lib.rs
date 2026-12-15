@@ -3112,11 +3112,14 @@ pub fn incarca_kit(ui: &FereastraConectare, k: &KitAfisat) {
 /// Masurile astea sunt scrise de doua ori, aici si in `lista.slint` (ca si
 /// `harta::CAP`, `Y_BARA` si `SPATIU_X / 2`): mutata doar intr-o parte, clicul
 /// nimereste patratul de sub cel aratat. Testele din `harta.rs` nu vad `.slint`.
+///
+/// Masura e a ecranului listei, nu a ferestrei: in aplicatie bara laterala
+/// (pana la 252 px) si bara de titlu ii iau din loc, iar harta asezata pe
+/// toata fereastra iesea din cartus in dreapta (K-UI-9).
 fn loc_harta(ui: &FereastraLista) -> (f32, f32) {
-    let w = ui.window();
-    let m = w.size().to_logical(w.scale_factor());
-    let (latime, inaltime) = if m.width > 0.0 {
-        (m.width, m.height)
+    let (latime, inaltime) = (ui.get_latime_ecran(), ui.get_inaltime_ecran());
+    let (latime, inaltime) = if latime > 0.0 && inaltime > 0.0 {
+        (latime, inaltime)
     } else {
         (1440.0, 900.0)
     };
@@ -7466,6 +7469,58 @@ export component Ecran inherits Rectangle {
         a.set_ecran(FereastraLista::ECRAN);
         deseneaza();
         assert!(!d.get_ajutor(), "nu ramane agatat pe alt ecran");
+    }
+
+    /// Harta se aseaza pe latimea ecranului listei, nu a ferestrei: cu bara
+    /// laterala lata (252 px), coloana din dreapta (triggerele) iesea din
+    /// cartus si nu se putea vedea sau apasa (K-UI-9, auditul Kamikaze
+    /// 2026-12-14).
+    #[test]
+    fn harta_incape_langa_bara_laterala() {
+        use slint::Model;
+        let w = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        let _ = slint::platform::set_platform(Box::new(Platforma(w.clone())));
+        let a = Aplicatie::new().expect("fereastra");
+        aplica_tema(&a, Mod::Luminos);
+        aplica_limba(&a, texte::Limba::default());
+        a.set_zone_bara(std::rc::Rc::new(slint::VecModel::from(vec![ZonaUi::default()])).into());
+        a.set_bara_lata(true);
+        a.set_bara_titlu(true);
+        a.window().set_size(slint::PhysicalSize::new(1440, 900));
+        let ui = FereastraLista::din(&a);
+        a.set_ecran(FereastraLista::ECRAN);
+        a.show().expect("se arata");
+        let o = |i: usize, tip: &str| model_lista::Obiect {
+            nume: format!("obiect_{i}"),
+            tip: tip.into(),
+            stare: model_lista::Stare::Modificat,
+            ..lista_de_proba().obiecte()[0].clone()
+        };
+        let mut obiecte = Vec::new();
+        for (tip, cate) in [("P", 1500), ("V", 600), ("FN", 300), ("TR", 600)] {
+            let start = obiecte.len();
+            obiecte.extend((0..cate).map(|i| o(start + i, tip)));
+        }
+        incarca_lista(&ui, &antet_lista(), &model_lista::Lista::noua(obiecte));
+        w.request_redraw();
+        let mut buf =
+            vec![slint::platform::software_renderer::PremultipliedRgbaColor::default(); 1440 * 900];
+        w.draw_if_needed(|rd| {
+            rd.render(&mut buf, 1440);
+        });
+        incarca_harta(&ui, None);
+        let harta = ui.get_harta();
+        assert_eq!(harta.row_count(), 4);
+        // ecranul listei: 1440 - 252 (bara); cartusul ia 68 px din el
+        let loc = 1440.0 - 252.0 - 68.0;
+        for g in harta.iter() {
+            assert!(
+                g.x + g.latime <= loc + 0.5,
+                "grupul {} se termina la {} px, cartusul are {loc}",
+                g.titlu,
+                g.x + g.latime
+            );
+        }
     }
 
     /// Marca din capul barii (logo-ul D, etapa 43): mouse-ul pe dala anunta
