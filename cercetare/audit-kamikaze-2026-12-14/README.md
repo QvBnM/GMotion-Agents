@@ -74,6 +74,16 @@ Branch-ul `claude/kamikaze-mediu-core` (2026-12-15), MEDIU din core:
 
 Toate gasirile MEDIU din core sunt reparate.
 
+Branch-ul `claude/kamikaze-mediu-platforma` (2026-12-15), MEDIU din platforma:
+
+- K-PLATFORMA-3 `f281137` (`GMOTION_ACTUALIZARE_URL` doar https);
+- K-PLATFORMA-11 `2f24545` (jurnalul cu `create_new`; rotatia poate inca
+  sterge jurnalul activ al altei instante dupa 10 porniri, pe Linux);
+- K-PLATFORMA-19 `5810ea8` (`GM-DB-018`);
+- K-PLATFORMA-5: reparat deja de K-LIVRARE-7 (PR #2), cu test.
+
+Toate gasirile MEDIU din platforma sunt reparate.
+
 Restul gasirilor e nereparat. Cine repara una o noteaza aici: codul gasirii,
 commit-ul.
 

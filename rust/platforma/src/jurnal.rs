@@ -254,15 +254,40 @@ pub fn porneste() {
 /// fisiere. Intoarce calea fisierului, sau `None` daca nu s-a putut crea —
 /// jurnalul pe ecran merge oricum.
 pub fn porneste_cu_fisier(director: &std::path::Path) -> Option<std::path::PathBuf> {
-    let cale = fisier_nou(director);
-    let fisier = cale.as_ref().and_then(|c| std::fs::File::create(c).ok());
-    let scris = fisier.is_some();
-    porneste_intern(fisier);
-    if scris {
-        cale
-    } else {
-        None
+    // pornit deja: nu se creeaza nimic. Inainte fisierul se crea (si se
+    // golea) intai, si abia apoi se afla ca jurnalul merge deja (K-PLATFORMA-11)
+    if PORNIT.get().is_some() {
+        return None;
     }
+    let deschis = fisier_nou(director).and_then(|c| deschide_nou(&c));
+    let cale = deschis.as_ref().map(|(c, _)| c.clone());
+    porneste_intern(deschis.map(|(_, f)| f));
+    cale
+}
+
+/// Jurnalul se deschide doar daca nu exista (`create_new`); altfel, cu
+/// sufix (`-2`, `-3`, ...). Numele are rezolutie de o secunda: o a doua
+/// instanta pornita in aceeasi secunda il golea pe al primei, care scria
+/// apoi NUL-uri (K-PLATFORMA-11).
+fn deschide_nou(cale: &std::path::Path) -> Option<(std::path::PathBuf, std::fs::File)> {
+    let baza = cale.with_extension("");
+    for k in 1..100 {
+        let incercare = if k == 1 {
+            cale.to_path_buf()
+        } else {
+            std::path::PathBuf::from(format!("{}-{k}.log", baza.display()))
+        };
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&incercare)
+        {
+            Ok(f) => return Some((incercare, f)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(_) => return None,
+        }
+    }
+    None
 }
 
 /// Cate fisiere de jurnal se pastreaza; cele mai vechi se sterg.
@@ -289,9 +314,11 @@ fn fisier_nou(director: &std::path::Path) -> Option<std::path::PathBuf> {
     Some(director.join(format!("gmotion-{}.log", crate::timp::acum_compact())))
 }
 
+/// Jurnalul procesului e pornit (o singura data pe proces).
+static PORNIT: OnceLock<()> = OnceLock::new();
+
 fn porneste_intern(fisier: Option<std::fs::File>) {
     use tracing_subscriber::Layer;
-    static PORNIT: OnceLock<()> = OnceLock::new();
     if PORNIT.set(()).is_err() {
         return;
     }
@@ -518,6 +545,39 @@ mod teste {
         porneste();
         porneste();
         porneste();
+    }
+
+    /// K-PLATFORMA-11: doua instante pornite in aceeasi secunda aveau
+    /// acelasi nume de jurnal, iar a doua il deschidea cu `File::create`:
+    /// jurnalul primei se golea. Si o a doua pornire in acelasi proces il
+    /// golea, inainte sa afle ca jurnalul e deja pornit.
+    #[test]
+    fn a_doua_pornire_nu_goleste_jurnalul_primei() {
+        let d = std::env::temp_dir().join(format!("gmotion-jurnal-k11-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        // jurnalul altei instante, pornita in aceeasi secunda
+        let al_primei = d.join(format!("gmotion-{}.log", crate::timp::acum_compact()));
+        std::fs::write(&al_primei, "PRIMA").unwrap();
+        let _ = porneste_cu_fisier(&d);
+        let _ = porneste_cu_fisier(&d);
+        assert_eq!(std::fs::read_to_string(&al_primei).unwrap(), "PRIMA");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn jurnalul_nou_nu_deschide_un_fisier_existent() {
+        let d = std::env::temp_dir().join(format!("gmotion-jurnal-nou-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let cale = d.join("gmotion-20261215_101010.log");
+        std::fs::write(&cale, "PRIMA").unwrap();
+        let (a, _) = deschide_nou(&cale).unwrap();
+        let (b, _) = deschide_nou(&cale).unwrap();
+        assert_eq!(a, d.join("gmotion-20261215_101010-2.log"));
+        assert_eq!(b, d.join("gmotion-20261215_101010-3.log"));
+        assert_eq!(std::fs::read_to_string(&cale).unwrap(), "PRIMA");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

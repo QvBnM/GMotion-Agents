@@ -20,7 +20,8 @@ pub type Rezultat = Result<act::Verdict, String>;
 /// Aduce manifestul publicat si il compara cu acest binar. Blocheaza: se
 /// cheama de pe alt fir.
 pub fn verifica() -> Rezultat {
-    let m = act::citeste_manifest(&act::Curl, &act::url_baza()).map_err(|e| e.to_string())?;
+    let m = act::citeste_manifest(&act::Curl, &act::url_baza().map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
     let v = act::compara(&act::versiune_curenta(), &m);
     tracing::info!(target: "gmotion::app", verdict = ?verdict_scurt(&v), publicata = m.commit_scurt(), "actualizare verificata");
     Ok(v)
@@ -79,7 +80,8 @@ pub fn aplica_cu_pasi(
     pe_pas: &dyn Fn(act::PasActualizare<'_>),
 ) -> Result<(), String> {
     let (director, nume) = unde_sunt().map_err(|e| e.to_string())?;
-    act::aplica_cu_pasi(&act::Curl, &act::url_baza(), m, &director, &nume, pe_pas)
+    let baza = act::url_baza().map_err(|e| e.to_string())?;
+    act::aplica_cu_pasi(&act::Curl, &baza, m, &director, &nume, pe_pas)
         .map(|_| ())
         .map_err(|e| e.to_string())
 }

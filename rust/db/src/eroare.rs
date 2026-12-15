@@ -58,6 +58,11 @@ pub enum Eroare {
     #[error("[GM-DB-013] pe {baza}, serverul nu a confirmat modul fara efecte ({mod_}); codul nu s-a trimis")]
     VerificareNeconfirmata { baza: String, mod_: String },
 
+    /// K-PLATFORMA-19: codul ruleaza dupa `SET NOEXEC ON`; un `SET NOEXEC
+    /// OFF` in el ar reactiva executia la jumatatea batch-ului.
+    #[error("[GM-DB-018] codul schimba modul fara efecte ({comanda}); pe server ar rula de-adevaratelea, deci nu se trimite la verificare")]
+    VerificareCuModSchimbat { comanda: String },
+
     // GM-DB-014, nu 012: cele doua branch-uri au folosit 012 in paralel pentru
     // lucruri diferite, iar un cod nu se refoloseste (`docs/agenti/erori.md`). Vezi
     // `JURNAL.md`, 2026-11-23.
@@ -95,6 +100,7 @@ impl Eroare {
             Eroare::BazaInvalida(_) => "GM-DB-011",
             Eroare::VerificareFaraServer { .. } => "GM-DB-012",
             Eroare::VerificareNeconfirmata { .. } => "GM-DB-013",
+            Eroare::VerificareCuModSchimbat { .. } => "GM-DB-018",
             Eroare::FaraDreptDefinitie { .. } => "GM-DB-014",
             Eroare::CitireFisier { .. } => "GM-DB-015",
             Eroare::FisierNuEText { .. } => "GM-DB-016",

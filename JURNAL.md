@@ -4420,3 +4420,14 @@ lunga cu tokeni repetati (un `IN (...)` mare tinea editorul zeci de secunde).
 **Motiv.** (a), alegerea lui Mihai: sub plafon rezultatul ramane al v3.4.
 Plafonul (6 milioane de pasi) e pe pasi, nu pe produs: un bloc normal de
 1600 de linii face ~4,7 milioane si isi pastreaza evidentierea.
+
+## 2026-12-15 — „Verifica pe server" refuza codul care isi schimba modul
+
+**Context.** K-PLATFORMA-19: codul ruleaza dupa `SET NOEXEC ON`; un `SET
+NOEXEC OFF` in el ar rula restul pe server.
+
+**Alternative.** (a) refuz inainte de trimitere (`GM-DB-018`, cod nou, nu
+`013`: alt motiv); (b) totul intr-o tranzactie cu `ROLLBACK`.
+
+**Motiv.** (a): ce recomanda auditul, si nu cere server ca sa fie sigur.
+(b) nu acopera comenzile care nu se pot intoarce (`SHUTDOWN`, `xp_cmdshell`).
