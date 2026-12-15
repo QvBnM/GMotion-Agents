@@ -551,40 +551,42 @@ titlu "harness de referinta"
 # care regula 2 din CLAUDE.md o declara intangibila: o schimbare in motorul de
 # referinta dadea rosu o singura data, iar a doua rulare era verde pe fixture-ul
 # nou — exact mecanismul prin care au divergat cele doua motoare din v3.4, pus
-# in poarta. Acum fixture-ul se pune la loc si se **compara**: daca regenerarea
-# l-ar schimba, poarta cade si spune sa se treaca prin
-# `unelte/regenereaza-fixture.sh`, cu motivul in `JURNAL.md`.
+# in poarta. Acum generatorul scrie intr-un fisier temporar, care se
+# **compara** cu fixture-ul: daca regenerarea l-ar schimba, poarta cade si
+# spune sa se treaca prin `unelte/regenereaza-fixture.sh`, cu motivul in
+# `JURNAL.md`. Fixture-ul nu se atinge deloc: varianta cu copie si „pune la
+# loc" lasa fixture-ul regenerat pe disc daca poarta era oprita (Ctrl-C)
+# cat rula generatorul, iar doua porti in paralel isi salvau una alteia
+# fixture-ul rescris drept „original" (audit Kamikaze, K-LIVRARE-8).
+# O oprire la jumatate lasa cel mult un fisier in /tmp.
 harness() {
-  local generator="$1" fixture="$2"; shift 2
-  local copie; copie="$(mktemp)"
-  cp "$fixture" "$copie"
-  local ies rc
-  ies="$("$@" 2>&1)"; rc=$?
-  if [ $rc -ne 0 ]; then
-    cp "$copie" "$fixture"; rm -f "$copie"
-    printf '%s\n' "$ies"; return 1
+  local fixture="$1"; shift
+  local nou; nou="$(mktemp)"
+  local ies
+  if ! ies="$("$@" "$nou" 2>&1)"; then
+    rm -f "$nou"; printf '%s\n' "$ies"; return 1
   fi
-  if ! cmp -s "$copie" "$fixture"; then
-    diff -u "$copie" "$fixture" | head -20
-    cp "$copie" "$fixture"; rm -f "$copie"
+  if ! cmp -s "$fixture" "$nou"; then
+    diff -u "$fixture" "$nou" | head -20
+    rm -f "$nou"
     printf 'regenerarea ar schimba %s. Daca e intentionat, ruleaza\n' "$fixture"
     printf 'unelte/regenereaza-fixture.sh ca pas propriu si noteaza motivul in JURNAL.md\n'
     return 1
   fi
-  rm -f "$copie"
+  rm -f "$nou"
 }
 if [ "$MOD" = rapid ]; then
   sare "harness" "mod rapid"
 else
   if command -v python3 >/dev/null; then
     ruleaza "motorul Python da acelasi fixture" \
-      harness py referinta/rezultate_python.json python3 -I referinta/genereaza.py
+      harness referinta/rezultate_python.json python3 -I referinta/genereaza.py
   else
     sare "harness Python" "python3 nu e instalat"
   fi
   if command -v node >/dev/null; then
     ruleaza "motorul JS da acelasi fixture" \
-      harness js referinta/rezultate_js.json node referinta/genereaza.mjs
+      harness referinta/rezultate_js.json node referinta/genereaza.mjs
   else
     sare "harness JS" "node nu e instalat"
   fi

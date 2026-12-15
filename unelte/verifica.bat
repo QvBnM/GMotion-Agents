@@ -19,8 +19,9 @@ cargo test --manifest-path rust\Cargo.toml --all || set RC=1
 REM Generatoarele **scriu** fixture-ul, deci rulate direct isi rescriu singure
 REM asteptarea pe care regula 2 din CLAUDE.md o declara intangibila (poarta de
 REM pe Linux a fost reparata la auditul din 2026-11-23; asta a rams cu
-REM comportamentul vechi pana pe 2026-11-25). Aici fixture-ul se pune la loc si
-REM se **compara**: o regenerare care l-ar schimba face poarta rosie.
+REM comportamentul vechi pana pe 2026-11-25). Aici regenerarea merge intr-un
+REM fisier temporar care se **compara** cu fixture-ul: o regenerare care l-ar
+REM schimba face poarta rosie.
 echo == harness de referinta
 REM Fara `&&` / `||` aici: un harness cazut ar arata ca "sarit: lipseste".
 where node >nul 2>&1
@@ -39,24 +40,26 @@ if "%RC%"=="0" (echo POARTA VERDE) else (echo POARTA ROSIE)
 exit /b %RC%
 
 :harness
+REM Generatorul scrie intr-un fisier temporar, care se compara cu fixture-ul;
+REM fixture-ul nu se atinge. Cu copie si "pune la loc", o poarta oprita
+REM (Ctrl-C) cat rula generatorul lasa fixture-ul regenerat si `.copie` in
+REM referinta\ (audit Kamikaze, K-LIVRARE-8).
 set "FIXTURE=%~1"
+set "NOU=%TEMP%\gmotion-harness-%RANDOM%-%RANDOM%.json"
 shift
-copy /y "%FIXTURE%" "%FIXTURE%.copie" >nul
-%1 %2 %3 %4 %5 %6
+%1 %2 %3 %4 %5 %6 "%NOU%"
 if errorlevel 1 (
-  copy /y "%FIXTURE%.copie" "%FIXTURE%" >nul
-  del "%FIXTURE%.copie"
+  del "%NOU%" 2>nul
   set RC=1
   goto :eof
 )
-fc /b "%FIXTURE%.copie" "%FIXTURE%" >nul
+fc /b "%FIXTURE%" "%NOU%" >nul
 if errorlevel 1 (
-  copy /y "%FIXTURE%.copie" "%FIXTURE%" >nul
   echo   regenerarea ar schimba %FIXTURE%. Daca e intentionat, ruleaza
   echo   unelte/regenereaza-fixture.sh ca pas propriu si noteaza motivul in JURNAL.md
   set RC=1
 ) else (
   echo   ok    %FIXTURE% neschimbat
 )
-del "%FIXTURE%.copie"
+del "%NOU%"
 goto :eof
