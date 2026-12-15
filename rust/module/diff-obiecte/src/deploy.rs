@@ -588,6 +588,25 @@ fn verifica_capul(o: &DeDeployat) -> Rezultat<()> {
         _ => false,
     };
     if bun {
+        // o procedura numerotata (`dbo.p;2`): `CREATE OR ALTER` n-o accepta,
+        // deci scriptul ar cadea abia la rulare. Se refuza aici, la editare,
+        // ca numele numerotat din plan (F-D10, K-DEPLOY-15)
+        let dupa_tip = pozitie_tip.and_then(|k| cuv.get(k)).map(|c| c.sfarsit);
+        if let Some((s, f)) = dupa_tip.and_then(|d| span_nume(&o.cod, d)) {
+            let rest = o.cod[f..].trim_start();
+            if let Some(dupa) = rest.strip_prefix(';') {
+                let cifre: String = dupa
+                    .trim_start()
+                    .chars()
+                    .take_while(char::is_ascii_digit)
+                    .collect();
+                if !cifre.is_empty() {
+                    return Err(Eroare::NumeNesigur {
+                        nume: format!("{};{cifre}", &o.cod[s..f]),
+                    });
+                }
+            }
+        }
         return Ok(());
     }
     Err(Eroare::CodFaraCreate {
@@ -2656,6 +2675,22 @@ mod teste {
             Err("GM-MOD-009")
         );
         assert_eq!(v("CREATE PROCEDURE dbo.p AS SELECT 1"), Ok(()));
+    }
+
+    /// K-DEPLOY-15: o procedura numerotata in cod (`dbo.p;2`) se refuza la
+    /// editare, nu abia cand `CREATE OR ALTER` cade la rulare. Un `;` care
+    /// incheie instructiunea, fara cifre dupa, ramane permis.
+    #[test]
+    fn procedura_numerotata_in_cod_se_refuza() {
+        let v = |t: &str| verifica_text_final("dbo.p", "P", t).map_err(|e| e.cod());
+        for cod in [
+            "CREATE PROCEDURE dbo.p;2 AS SELECT 1",
+            "CREATE PROC [dbo].[p] ; 2 AS SELECT 1",
+            "ALTER PROCEDURE dbo.p;1\nAS SELECT 1",
+        ] {
+            assert_eq!(v(cod), Err("GM-MOD-008"), "{cod}");
+        }
+        assert_eq!(v("CREATE PROCEDURE dbo.p AS SELECT 1;"), Ok(()));
     }
 
     /// B2 si F-D3 din `cercetare/audit-qa-2026-11-22.md`: un cod care nu
