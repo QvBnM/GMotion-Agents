@@ -1013,7 +1013,22 @@ impl Cititor<'_> {
         let mut start = 0usize;
         // pe bucatile `GO` (si cele despartite cu CR singur), nu pe linia
         // fizica: ce sta langa `GO` pe aceeasi linie ramane in analiza (K-CORE-3)
-        for (st, sf) in bucati_go(text) {
+        let bucati = bucati_go(text);
+        // un `GO` din comentariu bloc nu taie aici, dar SSMS / `sqlcmd` pot
+        // sa-l taie (neverificat): ce urmeaza ar rula ca batch separat,
+        // nevazut de analiza (K-CORE-19)
+        let taiate: Vec<usize> = bucati.iter().map(|&(st, _)| linia(&nl, st)).collect();
+        for l in crate::lexer::linii_go(text) {
+            if taiate.binary_search(&l).is_err() {
+                self.rez.avertizari.push((
+                    linie_baza + l - 1,
+                    "GO intr-un comentariu bloc: SSMS sau sqlcmd pot taia batch-ul aici, \
+                     iar ce urmeaza ar rula separat, neanalizat"
+                        .into(),
+                ));
+            }
+        }
+        for (st, sf) in bucati {
             self.batch(text, &nl, start, st, linie_baza, conditionat);
             start = sf;
         }
@@ -2321,6 +2336,18 @@ mod teste {
         let linii: Vec<usize> = r.avertizari.iter().map(|(l, _)| *l).collect();
         assert_eq!(linii, vec![2, 4]);
         assert!(r.avertizari[1].1.contains("alt.sql"));
+    }
+
+    /// K-CORE-19: un `GO` dintr-un comentariu bloc nu taie batch-ul aici,
+    /// dar SSMS / `sqlcmd` pot sa-l taie (neverificat): se spune, cu linia.
+    #[test]
+    fn go_din_comentariu_bloc_e_avertizare() {
+        let r = analizeaza("/*\nGO\nDROP TABLE dbo.A\nGO\n*/\nSELECT 1");
+        assert!(r.instructiuni.is_empty());
+        let linii: Vec<usize> = r.avertizari.iter().map(|(l, _)| *l).collect();
+        assert_eq!(linii, vec![2, 4]);
+        assert!(r.avertizari[0].1.contains("comentariu"));
+        assert!(analizeaza("SELECT 1\nGO\nSELECT 2").avertizari.is_empty());
     }
 
     #[test]
