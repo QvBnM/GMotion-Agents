@@ -254,6 +254,12 @@ impl Sesiuni {
 
     pub fn salveaza(&self, sesiune: &Sesiune) -> Rezultat<PathBuf> {
         let cale = self.cale(&sesiune.server, &sesiune.referinta);
+        // un fisier existent care nu se poate citi (alta versiune, alt
+        // utilizator, DPAPI dupa resetarea parolei) nu se suprascrie: munca
+        // din el ar disparea fara urma; se pune intai deoparte (K-PLATFORMA-9)
+        if cale.exists() && self.incarca(&sesiune.server, &sesiune.referinta).is_err() {
+            self.pune_deoparte(&sesiune.server, &sesiune.referinta)?;
+        }
         std::fs::create_dir_all(&self.director).map_err(|e| Eroare::ScriereSesiune {
             cale: self.director.display().to_string(),
             detaliu: e.to_string(),
@@ -501,6 +507,31 @@ mod teste {
             !s.redenumeste("SRV", "Nu-exista", "x").unwrap(),
             "o sesiune care nu exista nu se redenumeste"
         );
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// K-PLATFORMA-9 (auditul Kamikaze): `salveaza` scria peste un fisier
+    /// care nu se poate citi (alta versiune, DPAPI dupa resetarea parolei),
+    /// deci munca din el disparea fara urma. Acum il pune intai deoparte.
+    #[test]
+    fn salvarea_peste_o_sesiune_ilizibila_o_pune_deoparte() {
+        let d = std::env::temp_dir().join(format!("gmotion-peste-{}", std::process::id()));
+        std::fs::remove_dir_all(&d).ok();
+        let s = Sesiuni::in_director("diff-obiecte", d.clone()).unwrap();
+        let cale = s.salveaza(&Sesiune::noua("SRV", "SQL", "Ref", "")).unwrap();
+        std::fs::write(&cale, b"MUNCA-DE-ALTA-VERSIUNE").unwrap();
+        s.salveaza(&Sesiune::noua("SRV", "SQL", "Ref", "")).unwrap();
+        assert!(
+            s.incarca("SRV", "Ref").unwrap().is_some(),
+            "cea noua e scrisa"
+        );
+        let copii: Vec<PathBuf> = std::fs::read_dir(&d)
+            .unwrap()
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.to_string_lossy().contains(".corupt-"))
+            .collect();
+        assert_eq!(copii.len(), 1, "{copii:?}");
+        assert_eq!(std::fs::read(&copii[0]).unwrap(), b"MUNCA-DE-ALTA-VERSIUNE");
         std::fs::remove_dir_all(&d).ok();
     }
 

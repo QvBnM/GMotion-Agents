@@ -69,7 +69,8 @@ publica drept `<nume>/<metoda>`.
    sesiunea celuilalt server (F-B4). O sesiune scrisa sub numele vechi se muta
    singura pe numele nou la prima citire.
 3d. **O sesiune ilizibila nu se suprascrie.** Cine nu o poate citi o pune
-   deoparte (`pune_deoparte`) inainte sa scrie alta (F-A15).
+   deoparte (`pune_deoparte`) inainte sa scrie alta (F-A15); `salveaza` o face
+   singur (K-PLATFORMA-9). Copiile din acelasi minut primesc un contor.
 4. **Doua module pot avea metode cu acelasi nume.** Rutarea e cu prefix.
 5. **Un modul nu poate calca o metoda comuna.** Inregistrarea o refuza: altfel
    comportamentul ar depinde de modulul activ.
