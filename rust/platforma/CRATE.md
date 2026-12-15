@@ -1,6 +1,6 @@
 # gmotion-platforma
 
-<!-- api-hash: 091d41b8b0a997d4 -->
+<!-- api-hash: 615b4c68f9ce0247 -->
 
 ## Rol
 
@@ -24,7 +24,6 @@ unei unelte sta in crate-ul uneltei.
 | Zona | Ce ofera |
 |---|---|
 | `cai` | `director_date`, `director_sesiuni(modul)`, `cale_configurare`, `director_jurnale`; `scrie_atomic` (singurul loc care scrie fisierele GMotion: temporar exclusiv, refuz pe link sau fisier special, K-CLI-03) |
-| `retea` | `port_deschis(gazda, port, timeout) -> bool`: o conexiune TCP pe oricare adresa a gazdei; numele care nu se rezolva e `GM-PLAT-016`, nu „inchis" (etapa 38) |
 | `protejare` | `protejeaza`, `deprotejeaza`, `e_criptat` |
 | `sesiune` | `Sesiune` (`adauga_baze` — bazele comparate se adauga, nu se inlocuiesc), `Sesiuni::pentru_modul(m)` (si `in_director(m, dir)`, pentru teste fara variabile de mediu) cu `salveaza`, `incarca(server, referinta)`, `sterge(server, referinta)`, `redenumeste(server, referinta, nume)` (numele dat de om nu intra in cheie: redenumirea nu muta sesiunea si nu pierde progresul), `pune_deoparte(server, referinta)` (o sesiune ilizibila se muta in `.corupt-<marcaj>.dat.bak`, nu se scrie peste ea, F-A15), `lista`, `blocheaza(server, referinta)` (lacat intre procese, K-CLI-06); `slug`, `slug_sesiune(server, referinta)`, `server_normalizat` (`SRV`, `srv`, `SRV,1433` = acelasi server, `.` = `localhost`, dar `SRV\INST,1433` nu e `SRV\INST`; o sesiune sub forma exacta veche se muta singura) |
 | `configurare` | `Configurare::citeste/scrie`, cu implicite in cod; `tema` tine modul ferestrei ales cu butonul (`intunecat` / `luminos` / gol); `pliaza_identicul` tine comutatorul din editor (implicit oprit: se vede tot codul); `fereastra` (`[x, y, latime, inaltime]` fizici) si `fereastra_maximizata` tin locul ferestrei la inchidere |
@@ -113,7 +112,6 @@ publica drept `<nume>/<metoda>`.
 | `GM-PLAT-014` | exe cu alta marime / amprenta, sau `versiune.json` cu semnatura care nu se verifica: nu s-a inlocuit nimic | descarcare intrerupta, proxy; semnatura: secretul `GMOTION_CHEIE_SEMNARE` vs `cheie-actualizare.pub` |
 | `GM-PLAT-015` | exe-ul nu poate fi inlocuit: drepturi pe director, `.vechi` inca in folosinta | directorul aplicatiei |
 | `GM-PLAT-017` | exe-ul are alt nume decat cel publicat (`gmotion-ui (1).exe`) | numele fisierului |
-| `GM-PLAT-016` | numele dat la verificarea porturilor nu se rezolva (DNS, greseala de tipar) | `src/retea.rs` |
 
 ### Capcane (mutate din `STARE.md` pe 2026-12-14, ca atare)
 

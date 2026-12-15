@@ -63,9 +63,9 @@ pub enum Eroare {
     #[error("[GM-PLAT-015] nu pot inlocui {cale}: {detaliu}")]
     ActualizareInlocuire { cale: String, detaliu: String },
 
-    #[error("[GM-PLAT-016] numele {gazda} nu se rezolva: {detaliu}")]
-    GazdaNerezolvata { gazda: String, detaliu: String },
-
+    // GM-PLAT-016 (un nume nerezolvat la verificarea porturilor) e retras
+    // odata cu `retea::port_deschis`, cod fara apelanti (K-PLATFORMA-25); nu
+    // se refoloseste.
     #[error("[GM-PLAT-017] acest program se numeste {nume}, iar versiunea publicata are {publicate}: redenumeste-l cu numele publicat si incearca din nou. Nu s-a inlocuit nimic")]
     ActualizareNumeExe { nume: String, publicate: String },
 }
@@ -88,7 +88,6 @@ impl Eroare {
             Eroare::ActualizareManifest { .. } => "GM-PLAT-013",
             Eroare::ActualizareVerificare { .. } => "GM-PLAT-014",
             Eroare::ActualizareInlocuire { .. } => "GM-PLAT-015",
-            Eroare::GazdaNerezolvata { .. } => "GM-PLAT-016",
             Eroare::ActualizareNumeExe { .. } => "GM-PLAT-017",
         }
     }
@@ -186,10 +185,6 @@ mod teste {
             },
             Eroare::ActualizareInlocuire {
                 cale: "c".into(),
-                detaliu: "d".into(),
-            },
-            Eroare::GazdaNerezolvata {
-                gazda: "g".into(),
                 detaliu: "d".into(),
             },
             Eroare::ActualizareNumeExe {

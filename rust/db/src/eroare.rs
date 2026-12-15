@@ -107,11 +107,6 @@ impl Eroare {
             Eroare::StareUpgradeLipsa { .. } => "GM-DB-017",
         }
     }
-
-    /// Mai are rost sa reincerci? Un timeout de retea, da; o parola gresita, nu.
-    pub fn merita_reincercat(&self) -> bool {
-        matches!(self, Eroare::Conectare { .. } | Eroare::Descoperire { .. })
-    }
 }
 
 /// Numele de **server**: ajunge in campurile de configurare si in rezolvarea
