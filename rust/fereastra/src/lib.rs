@@ -2350,7 +2350,14 @@ pub fn incarca_previzualizare(
     ui.set_linii_sterse(r.sterse as i32);
     ui.set_linii_modificate(r.modificate as i32);
     ui.set_linii_mutate(r.mutate as i32);
-    ui.set_ce_difera(gmotion_core::clasificare::propozitie(text_sursa, text_baza, setari).into());
+    // in limba ferestrei; un obiect dintr-o singura parte nu „difera in
+    // cod", e doar acolo (K-UI-4, auditul Kamikaze 2026-12-14)
+    let ce_difera = match (text_sursa.trim().is_empty(), text_baza.trim().is_empty()) {
+        (false, true) => limba.alege("doar in Before", "only in Before").to_string(),
+        (true, false) => limba.alege("doar in After", "only in After").to_string(),
+        _ => gmotion_core::clasificare::propozitie_in(text_sursa, text_baza, setari, limba),
+    };
+    ui.set_ce_difera(ce_difera.into());
     ULTIMA.with_borrow_mut(|u| {
         *u = Some((
             text_sursa.to_string(),
@@ -5657,6 +5664,30 @@ mod teste {
         assert!(inainte != ui.get_previzualizare(), "alt obiect, recalculat");
         goleste_previzualizarea(&ui);
         assert_eq!(ui.get_previzualizare().row_count(), 0);
+    }
+
+    /// In engleza, propozitia de sub nota e in engleza; un obiect care e
+    /// doar intr-o parte spune asta, nu „difera in cod" (K-UI-4, auditul
+    /// Kamikaze 2026-12-14).
+    #[test]
+    fn previzualizarea_vorbeste_in_limba_ferestrei() {
+        let ui = fereastra_lista();
+        aplica_limba(&ui, texte::Limba::Engleza);
+        let a = gmotion_core::pregateste_afisare("CREATE PROC p AS\nSELECT 1");
+        let b = gmotion_core::pregateste_afisare("CREATE PROC p AS\nSELECT 2\nSELECT 3");
+        incarca_previzualizare(&ui, &a, &b, &[]);
+        assert!(
+            ui.get_ce_difera().starts_with("differs in"),
+            "{}",
+            ui.get_ce_difera()
+        );
+        incarca_previzualizare(&ui, &a, "", &[]);
+        assert_eq!(ui.get_ce_difera(), "only in Before");
+        incarca_previzualizare(&ui, "", &b, &[]);
+        assert_eq!(ui.get_ce_difera(), "only in After");
+        aplica_limba(&ui, texte::Limba::Romana);
+        incarca_previzualizare(&ui, &a, "", &[]);
+        assert_eq!(ui.get_ce_difera(), "doar in Before");
     }
 
     #[test]
