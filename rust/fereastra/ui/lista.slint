@@ -1276,15 +1276,20 @@ export component FereastraLista inherits Rectangle {
             if (e.text == Key.Escape && root.arata-harta) { root.arata-harta = false; return accept; }
             if (e.text == Key.Escape && root.arata-filtre) { root.arata-filtre = false; return accept; }
             if (root.arata-harta) { return reject; }
-            // un dialog deschis (deconectarea, ajutorul) e modal si la
-            // tastatura: Enter, Ctrl+I, Ctrl+R lucrau pe sub el (auditul
-            // 2026-11-23). Doar Esc (si F1 pe ajutor) il inchide.
+            // un dialog deschis (deconectarea, ajutorul, Despre, Configurare)
+            // e modal si la tastatura: Enter, Ctrl+I, Ctrl+R lucrau pe sub el
+            // (auditul 2026-11-23; Despre si Configurare, K-UI-2). Doar Esc
+            // (si F1 pe ajutor) il inchide.
             if (root.intreaba-deconectarea) {
                 if (e.text == Key.Escape) { root.renunta-la-deconectare(); }
                 return accept;
             }
             if (root.arata-ajutorul) {
                 if (e.text == Key.Escape || e.text == Key.F1) { root.arata-ajutorul = false; }
+                return accept;
+            }
+            if (root.arata-despre || root.arata-setarile) {
+                if (e.text == Key.Escape) { root.arata-despre = false; root.arata-setarile = false; }
                 return accept;
             }
             if (e.text == Key.DownArrow || (e.modifiers.control && (e.text == "j" || e.text == "J"))) { root.muta-selectia(1); return accept; }
@@ -1296,10 +1301,6 @@ export component FereastraLista inherits Rectangle {
             // Ctrl+F: cursorul in cautare, ca in v3.4
             if (e.modifiers.control && (e.text == "f" || e.text == "F")) { camp.focuseaza(); return accept; }
             if (e.text == Key.F1) { root.arata-ajutorul = !root.arata-ajutorul; root.ajutor(); return accept; }
-            if (e.text == Key.Escape && root.arata-ajutorul) { root.arata-ajutorul = false; return accept; }
-            if (e.text == Key.Escape && root.arata-despre) { root.arata-despre = false; return accept; }
-            if (e.text == Key.Escape && root.arata-setarile) { root.arata-setarile = false; return accept; }
-            if (e.text == Key.Escape && root.intreaba-deconectarea) { root.renunta-la-deconectare(); return accept; }
             return reject;
         }
 

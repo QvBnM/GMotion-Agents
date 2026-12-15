@@ -3936,6 +3936,69 @@ mod teste {
         assert_eq!(deschideri.get(), 1, "fara dialog, Enter deschide");
     }
 
+    /// „Despre" si „Configurare" sunt la fel de modale ca Ajutorul: Enter,
+    /// Ctrl+I, Ctrl+R si Ctrl+O nu lucreaza pe obiectul de sub ele (K-UI-2,
+    /// auditul Kamikaze 2026-12-14).
+    #[test]
+    fn tastele_listei_nu_trec_pe_sub_despre_si_configurare() {
+        use slint::platform::{Key, WindowEvent};
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let ui = fereastra_lista();
+        incarca_lista(&ui, &antet_lista(), &lista_de_proba());
+        let apeluri = Rc::new(RefCell::new(Vec::<&str>::new()));
+        let a = apeluri.clone();
+        ui.on_deschide_obiectul(move || a.borrow_mut().push("deschide"));
+        let a = apeluri.clone();
+        ui.on_adauga_in_plan(move || a.borrow_mut().push("plan"));
+        let a = apeluri.clone();
+        ui.on_comuta_revizuit(move |_| a.borrow_mut().push("revizuit"));
+        let a = apeluri.clone();
+        ui.on_comuta_omis(move || a.borrow_mut().push("omis"));
+        ui.show().expect("fereastra se arata");
+        let tasta = |t: slint::SharedString| {
+            ui.window()
+                .dispatch_event(WindowEvent::KeyPressed { text: t.clone() });
+            ui.window()
+                .dispatch_event(WindowEvent::KeyReleased { text: t });
+        };
+        let cu_ctrl = |t: &str| {
+            ui.window().dispatch_event(WindowEvent::KeyPressed {
+                text: Key::Control.into(),
+            });
+            tasta(t.into());
+            ui.window().dispatch_event(WindowEvent::KeyReleased {
+                text: Key::Control.into(),
+            });
+        };
+        for (nume, deschide) in [
+            ("despre", &(|| ui.set_arata_despre(true)) as &dyn Fn()),
+            ("setari", &(|| ui.set_arata_setarile(true)) as &dyn Fn()),
+        ] {
+            deschide();
+            tasta(Key::Return.into());
+            cu_ctrl("i");
+            cu_ctrl("r");
+            cu_ctrl("o");
+            assert!(
+                apeluri.borrow().is_empty(),
+                "sub {nume}: {:?}",
+                apeluri.borrow()
+            );
+            tasta(Key::Escape.into());
+            assert!(
+                !ui.get_arata_despre() && !ui.get_arata_setarile(),
+                "Esc inchide {nume}"
+            );
+        }
+        tasta(Key::Return.into());
+        assert_eq!(
+            *apeluri.borrow(),
+            ["deschide"],
+            "fara dialog, Enter deschide"
+        );
+    }
+
     /// Clicul pe rand, dublu clicul, X-ul, Esc, `o` si nota ajung la
     /// C-1 din auditul 2026-11-23: coloana „Obiect" e continutul listei, si
     /// disparea. Latimile fixe insumau 968 px, iar numele lua ce ramanea: la
