@@ -129,24 +129,22 @@ pub fn verifica(text: &str) -> Vec<Problema> {
                     }
                 }
             }
-            Fel::Sir if !inchis(bucata, '\'', '\'') => probleme.push(Problema {
+            Fel::Sir if !s.inchis => probleme.push(Problema {
                 linie: linie_la(s.start),
                 fel: FelProblema::SirNeinchis,
             }),
-            Fel::IdentificatorParanteze if !inchis(bucata, '[', ']') => probleme.push(Problema {
+            Fel::IdentificatorParanteze if !s.inchis => probleme.push(Problema {
                 linie: linie_la(s.start),
                 fel: FelProblema::IdentificatorNeinchis,
             }),
-            Fel::IdentificatorGhilimele if !inchis(bucata, '"', '"') => probleme.push(Problema {
+            Fel::IdentificatorGhilimele if !s.inchis => probleme.push(Problema {
                 linie: linie_la(s.start),
                 fel: FelProblema::IdentificatorNeinchis,
             }),
-            Fel::ComentariuBloc if !(bucata.len() >= 4 && bucata.ends_with("*/")) => {
-                probleme.push(Problema {
-                    linie: linie_la(s.start),
-                    fel: FelProblema::ComentariuNeinchis,
-                })
-            }
+            Fel::ComentariuBloc if !s.inchis => probleme.push(Problema {
+                linie: linie_la(s.start),
+                fel: FelProblema::ComentariuNeinchis,
+            }),
             _ => {}
         }
     }
@@ -245,15 +243,6 @@ pub fn verifica(text: &str) -> Vec<Problema> {
     probleme
 }
 
-/// Un sir sau identificator e inchis daca se termina cu delimitatorul de
-/// inchidere dupa cel de deschidere. `'abc'` da, `'abc` nu; `'` singur nu.
-fn inchis(bucata: &str, deschide: char, inchide: char) -> bool {
-    // prefixul `N` al sirurilor unicode ramane in cod, deci bucata incepe cu
-    // delimitatorul
-    let mut c = bucata.chars();
-    c.next() == Some(deschide) && bucata.len() >= 2 && bucata.ends_with(inchide)
-}
-
 #[cfg(test)]
 mod teste {
     use super::*;
@@ -329,6 +318,30 @@ mod teste {
         assert_eq!(
             feluri(stricat),
             [(9, FelProblema::InchisFaraDeschidere(Bloc::Begin))]
+        );
+    }
+
+    #[test]
+    fn neinchise_care_se_termina_in_delimitator_dublat() {
+        // K-CORE-12: delimitatorul final e dublat, deci e caracter in
+        // interior, nu inchidere; lexerul le-a intins pana la capat
+        assert_eq!(feluri("SELECT 'abc''"), [(1, FelProblema::SirNeinchis)]);
+        assert_eq!(
+            feluri("SELECT [a]]"),
+            [(1, FelProblema::IdentificatorNeinchis)]
+        );
+        assert_eq!(
+            feluri("SELECT \"a\"\""),
+            [(1, FelProblema::IdentificatorNeinchis)]
+        );
+        assert_eq!(
+            feluri("SELECT 1\n/* a /* b */"),
+            [(2, FelProblema::ComentariuNeinchis)]
+        );
+        // inchise, cu delimitatorul dublat in interior
+        assert_eq!(
+            feluri("SELECT 'a''b', [a]]b], \"a\"\"b\" /* a /* b */ */"),
+            []
         );
     }
 

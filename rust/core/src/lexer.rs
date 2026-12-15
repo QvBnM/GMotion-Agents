@@ -38,6 +38,11 @@ pub struct Segment {
     pub fel: Fel,
     pub start: usize,
     pub sfarsit: usize,
+    /// Sirul, identificatorul sau comentariul bloc are delimitatorul de
+    /// inchidere (codul si comentariul `--` sunt mereu inchise). Spus de
+    /// lexer, nu ghicit din ultimul caracter: `'abc''` se termina in `'` si
+    /// totusi nu se inchide (K-CORE-12).
+    pub inchis: bool,
 }
 
 /// La `b[j]` incepe un capat de linie fara `\n`: CR singur, NEL (U+0085),
@@ -68,6 +73,7 @@ pub fn segmente(text: &str) -> Vec<Segment> {
                 fel: Fel::Cod,
                 start: cod_start,
                 sfarsit: pana_la,
+                inchis: true,
             });
         }
     }
@@ -75,7 +81,7 @@ pub fn segmente(text: &str) -> Vec<Segment> {
     // Toate delimitatorii sunt ASCII, deci cautarea pe octeti e sigura:
     // un octet ASCII nu poate aparea in interiorul unui caracter UTF-8.
     while i < n {
-        let (fel, sfarsit) = match b[i] {
+        let (fel, (sfarsit, inchis)) = match b[i] {
             b'-' if i + 1 < n && b[i + 1] == b'-' => {
                 // si la capetele de linie fara `\n` (CR singur, NEL, U+2028,
                 // U+2029), ca `GO` in `linii_go`: inchis doar la `\n`,
@@ -85,10 +91,10 @@ pub fn segmente(text: &str) -> Vec<Segment> {
                 while j < n && b[j] != b'\n' && !capat_fara_lf(b, j) {
                     j += 1;
                 }
-                (Fel::ComentariuLinie, j)
+                (Fel::ComentariuLinie, (j, true))
             }
             b'/' if i + 1 < n && b[i + 1] == b'*' => {
-                (Fel::ComentariuBloc, sfarsit_comentariu_bloc(b, i).0)
+                (Fel::ComentariuBloc, sfarsit_comentariu_bloc(b, i))
             }
             b'\'' => (Fel::Sir, pana_la_inchidere(b, i + 1, b'\'')),
             b'[' => (
@@ -109,6 +115,7 @@ pub fn segmente(text: &str) -> Vec<Segment> {
             fel,
             start: i,
             sfarsit,
+            inchis,
         });
         i = sfarsit;
         cod_start = sfarsit;
@@ -143,26 +150,26 @@ fn sfarsit_comentariu_bloc(b: &[u8], i: usize) -> (usize, bool) {
 /// `GO`-ul lui, garzile, obiectele de dupa (K-DEPLOY-3).
 pub fn comentariu_neinchis(text: &str) -> Option<usize> {
     let ultim = segmente(text).pop()?;
-    if ultim.fel != Fel::ComentariuBloc || sfarsit_comentariu_bloc(text.as_bytes(), ultim.start).1 {
+    if ultim.fel != Fel::ComentariuBloc || ultim.inchis {
         return None;
     }
     Some(text[..ultim.start].matches('\n').count() + 1)
 }
 
-/// Pozitia de dupa delimitatorul de inchidere; delimitatorul dublat e caracter
-/// in interior (`''`, `]]`, `""`).
-fn pana_la_inchidere(b: &[u8], mut j: usize, inchidere: u8) -> usize {
+/// Pozitia de dupa delimitatorul de inchidere, si daca s-a gasit;
+/// delimitatorul dublat e caracter in interior (`''`, `]]`, `""`).
+fn pana_la_inchidere(b: &[u8], mut j: usize, inchidere: u8) -> (usize, bool) {
     while j < b.len() {
         if b[j] == inchidere {
             if j + 1 < b.len() && b[j + 1] == inchidere {
                 j += 2;
                 continue;
             }
-            return j + 1;
+            return (j + 1, true);
         }
         j += 1;
     }
-    b.len()
+    (b.len(), false)
 }
 
 /// Liniile care contin doar separatorul de batch `GO` (optional cu un numar si
@@ -428,6 +435,23 @@ mod teste {
         }
         // CR singur sau U+2028 e capat de linie si pentru comenzi
         assert_eq!(linii_sqlcmd("SELECT 1\r:!! dir"), vec![1]);
+    }
+
+    #[test]
+    fn segmentul_spune_daca_s_a_inchis() {
+        // K-CORE-12: delimitatorul final dublat nu inchide
+        let inchis = |t: &str| segmente(t).last().map(|s| (s.fel, s.inchis));
+        assert_eq!(inchis("'abc''"), Some((Fel::Sir, false)));
+        assert_eq!(inchis("'abc'''"), Some((Fel::Sir, true)));
+        assert_eq!(inchis("[a]]"), Some((Fel::IdentificatorParanteze, false)));
+        assert_eq!(
+            inchis("\"a\"\""),
+            Some((Fel::IdentificatorGhilimele, false))
+        );
+        assert_eq!(inchis("/* a /* b */"), Some((Fel::ComentariuBloc, false)));
+        assert_eq!(inchis("/* a /* b */ */"), Some((Fel::ComentariuBloc, true)));
+        assert_eq!(inchis("-- x"), Some((Fel::ComentariuLinie, true)));
+        assert_eq!(inchis("SELECT 1"), Some((Fel::Cod, true)));
     }
 
     #[test]
