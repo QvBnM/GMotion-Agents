@@ -376,9 +376,21 @@ impl Sesiuni {
             .file_stem()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let noua = self
-            .director
-            .join(format!("{nume}.corupt-{marcaj}.dat.bak"));
+        // marcajul are rezolutie de minut: a doua copie din acelasi minut
+        // primeste un contor, altfel `rename` o inlocuia tacut pe prima, care
+        // e singura urma a muncii (K-PLATFORMA-8)
+        let noua = (1..)
+            .map(|k: u32| {
+                let contor = if k == 1 {
+                    String::new()
+                } else {
+                    format!("-{k}")
+                };
+                self.director
+                    .join(format!("{nume}.corupt-{marcaj}{contor}.dat.bak"))
+            })
+            .find(|c| !c.exists())
+            .expect("un contor liber exista mereu");
         std::fs::rename(&cale, &noua).map_err(|e| Eroare::ScriereSesiune {
             cale: cale.display().to_string(),
             detaliu: e.to_string(),
@@ -514,6 +526,13 @@ mod teste {
             "{nume}"
         );
         assert!(s.incarca("SRV", "Ref").unwrap().is_none(), "locul e liber");
+        // K-PLATFORMA-8: a doua, in acelasi minut, nu o inlocuieste pe prima
+        let cale = s.salveaza(&Sesiune::noua("SRV", "SQL", "Ref", "")).unwrap();
+        std::fs::write(&cale, b"a doua").unwrap();
+        let a_doua = s.pune_deoparte("SRV", "Ref").unwrap().expect("mutata");
+        assert_ne!(a_doua, deoparte);
+        assert_eq!(std::fs::read(&deoparte).unwrap(), b"stricat");
+        assert_eq!(std::fs::read(&a_doua).unwrap(), b"a doua");
         // si nu apare in lista sesiunilor
         assert!(s.lista().unwrap().is_empty());
         std::fs::remove_dir_all(&d).ok();
