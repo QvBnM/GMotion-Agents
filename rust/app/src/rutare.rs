@@ -805,6 +805,8 @@ impl Aplicatie {
     pub fn id_obiect(&self) -> Option<String> {
         self.obiect()
             .map(|o| format!("{}/{}.{}", o.baza, o.schema, o.nume))
+    }
+
     /// Pozitia de acum, intre vizibile, a obiectului `(baza, schema.nume)`.
     /// Un clic poarta obiectul de pe randul aratat, nu pozitia: detaliile vin
     /// pe loturi si resorteaza lista intre desenare si clic, iar pozitia
@@ -1543,10 +1545,22 @@ impl Aplicatie {
 
     /// Randurile compararii pentru obiectele vizibile acum, in ordinea
     /// afisata: exact ce vede utilizatorul, nu toata compararea.
+    ///
+    /// Randul fiecarui obiect se ia dintr-un index `(baza, schema.nume)`, nu
+    /// cu `rand()` (cautare liniara): pe 21.000 de obiecte exportul CSV facea
+    /// ~2*10^8 comparatii pe firul ferestrei (K-UI-15), ca `plan()` inainte.
     pub fn randuri_vizibile(&self) -> Vec<Rand> {
+        // primul rand castiga, ca la `rand()`
+        let mut index: std::collections::HashMap<(&str, &str), &Rand> =
+            std::collections::HashMap::with_capacity(self.randuri.len());
+        for r in &self.randuri {
+            index
+                .entry((r.baza.as_str(), r.obiect.as_str()))
+                .or_insert(r);
+        }
         (0..self.lista.vizibile().len())
             .filter_map(|p| self.lista.obiect(p))
-            .filter_map(|o| self.rand(&o.baza, &o.id()))
+            .filter_map(|o| index.get(&(o.baza.as_str(), o.id().as_str())).copied())
             .cloned()
             .collect()
     }
@@ -2175,6 +2189,8 @@ mod teste {
         assert!(!app.lista().descrescator());
         assert_eq!(app.lista().vizibile().len(), implicite);
         assert!(app.lista().selectat().is_some());
+    }
+
     /// Un clic poarta obiectul de pe randul aratat, nu pozitia: lista se
     /// poate resorta (detaliile vin pe loturi) intre desenare si clic.
     /// `pozitia_cheii` gaseste randul de acum al obiectului clicat (K-UI-14,
@@ -2196,6 +2212,44 @@ mod teste {
         assert_eq!(app.pozitia_cheii("AltaBaza", "dbo.pA"), None);
     }
 
+    /// Exportul CSV gaseste randul fiecarui obiect vizibil printr-un index,
+    /// nu printr-o cautare liniara pe obiect: pe 21.000 de obiecte erau
+    /// ~2*10^8 comparatii pe firul ferestrei (K-UI-15, auditul Kamikaze
+    /// 2026-12-14).
+    #[test]
+    fn randurile_vizibile_nu_sunt_patratice() {
+        let n = 21_000;
+        let obiecte: Vec<ObiectDb> = (0..n)
+            .map(|i| obiect_db(&format!("p{i}"), "CREATE PROC p AS\nSELECT 1"))
+            .collect();
+        let sursa = modul::pregateste(&obiecte);
+        let tinta = modul::pregateste(&[]);
+        let comparare = modul::compara(
+            "Referinta",
+            &sursa,
+            &[("Client1".to_string(), tinta.clone())],
+            |_| {},
+        );
+        let mut app = Aplicatie::noua(
+            comparare.randuri,
+            sursa,
+            vec![("Client1".to_string(), tinta)],
+            Revizuire::noua(),
+        );
+        app.comanda(Comanda::Filtreaza(None));
+        assert_eq!(app.lista().vizibile().len(), n);
+        let t = std::time::Instant::now();
+        let randuri = app.randuri_vizibile();
+        let durata = t.elapsed();
+        assert_eq!(randuri.len(), n);
+        assert_eq!(
+            randuri[0].obiect,
+            app.lista().obiect(0).expect("primul").id()
+        );
+        assert!(
+            durata < std::time::Duration::from_millis(1500),
+            "{n} randuri vizibile in {durata:?}"
+        );
     }
 
     #[test]
