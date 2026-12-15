@@ -3642,3 +3642,132 @@ fn caracterele_bidi_si_invizibile_nu_ajung_in_terminal() {
     assert!(err(&o).contains("GM-DB-007"), "{}", err(&o));
     std::fs::remove_dir_all(&d).ok();
 }
+
+/// K-CLI-15 (auditul Kamikaze): `--obiect DBO.PCLIENTI` mergea, dar
+/// `--referinta referinta`, `--baze client1` si `--before-obiect` cu alte
+/// majuscule nu; `[dbo].[pClienti]` (copiat din SSMS) nu era gasit; iar
+/// `impact` spunea „nu difera" despre un obiect care nu exista.
+#[test]
+fn numele_se_potrivesc_la_fel_in_toate_comenzile() {
+    let d = dir("k-cli-15");
+    let inst = d.join("inst.json");
+    scrie_instantaneu(&inst);
+    let i = inst.to_str().unwrap();
+    let o = ruleaza_in(
+        &[
+            "--json",
+            "compara",
+            "--sursa",
+            i,
+            "--referinta",
+            "referinta",
+            "--baze",
+            "client1",
+        ],
+        Some(&d),
+    );
+    assert!(o.status.success(), "{}", err(&o));
+    let v: serde_json::Value = serde_json::from_str(&out(&o)).unwrap();
+    assert_eq!(v["referinta"], "Referinta");
+    assert_eq!(v["baze"][0], "Client1");
+    // bifa pusa cu alte majuscule e aceeasi sesiune cu cea cu numele exact
+    let o = ruleaza_in(
+        &[
+            "revizuire",
+            "--sursa",
+            i,
+            "--referinta",
+            "REFERINTA",
+            "--marcheaza",
+            "[dbo].[pClienti]",
+        ],
+        Some(&d),
+    );
+    assert!(o.status.success(), "{}", err(&o));
+    let o = ruleaza_in(
+        &[
+            "--json",
+            "revizuire",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+        ],
+        Some(&d),
+    );
+    let v: serde_json::Value = serde_json::from_str(&out(&o)).unwrap();
+    assert_eq!(v["revizuite"], 1, "{v}");
+    let script = d.join("x.sql");
+    std::fs::write(&script, "CREATE PROCEDURE dbo.pClienti AS\nSELECT 1\n").unwrap();
+    let script = script.to_str().unwrap().to_string();
+    for args in [
+        vec![
+            "diferente",
+            "--sursa",
+            i,
+            "--referinta",
+            "referinta",
+            "--baza",
+            "CLIENT1",
+            "--obiect",
+            "[dbo].[pClienti]",
+        ],
+        vec![
+            "impact",
+            "--sursa",
+            i,
+            "--referinta",
+            "referinta",
+            "--obiect",
+            "[DBO].[PCLIENTI]",
+        ],
+        vec![
+            "editare",
+            "--sursa",
+            i,
+            "--referinta",
+            "referinta",
+            "--baza",
+            "client1",
+            "--obiect",
+            "[dbo].[pClienti]",
+        ],
+        vec![
+            "analizeaza-script",
+            "--sursa",
+            i,
+            "--baza",
+            "client1",
+            "--script",
+            &script,
+        ],
+        vec![
+            "compara-texte",
+            "--before",
+            i,
+            "--before-obiect",
+            "referinta:[DBO].[PCLIENTI]",
+            "--after",
+            i,
+            "--after-obiect",
+            "CLIENT1:dbo.pclienti",
+        ],
+    ] {
+        let o = ruleaza_in(&args, Some(&d));
+        assert!(o.status.success(), "{args:?}: {}", err(&o));
+    }
+    let o = ruleaza_in(
+        &[
+            "impact",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+            "--obiect",
+            "dbo.nope",
+        ],
+        Some(&d),
+    );
+    assert!(err(&o).contains("nu exista"), "{}", err(&o));
+    std::fs::remove_dir_all(&d).ok();
+}

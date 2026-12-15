@@ -311,14 +311,23 @@ fn ruleaza_comparare(
 ) -> Result<Rulare, String> {
     let mut s = args.deschide()?;
     let disponibile = s.baze().map_err(|e| e.to_string())?;
-    if !disponibile.iter().any(|b| b == referinta) {
+    // numele cum e in sursa: `--referinta referinta` gaseste `Referinta`,
+    // ca la obiecte (K-CLI-15); mai departe merge numele exact, si in cheia
+    // sesiunii
+    let Some(referinta) = baza_ceruta(&disponibile, referinta) else {
         return Err(format!(
             "[GM-CLI-005] baza martor {referinta:?} nu exista in sursa data. Disponibile: {}",
             disponibile.join(", ")
         ));
-    }
+    };
+    let referinta = referinta.as_str();
     let altele_nume: Vec<String> = match baze_cerute {
-        Some(b) => lista(b),
+        // un nume care nu e in sursa ramane cum e dat: il refuza mai jos
+        // sursa, cu codul ei (GM-DB-005)
+        Some(b) => lista(b)
+            .into_iter()
+            .map(|x| baza_ceruta(&disponibile, &x).unwrap_or(x))
+            .collect(),
         None => disponibile
             .iter()
             .filter(|b| *b != referinta)
@@ -479,9 +488,22 @@ impl ParteText<'_> {
                 let s = gmotion_db::SursaFixture::din_fisier(self.cale)
                     .map_err(|e| afisare::fara_control(&e.to_string()))?;
                 let toate = s.toate_obiectele();
+                // `BAZA:schema.nume`, exact, apoi fara majuscule si fara
+                // parantezele lui SSMS, ca `--obiect` (K-CLI-15)
+                let (b_cerut, o_cerut) = cerut.split_once(':').unwrap_or(("", cerut));
+                let o_cerut = obiect_cerut(o_cerut);
                 toate
                     .iter()
                     .find(|(baza, id, _)| format!("{baza}:{id}") == cerut)
+                    .or_else(|| {
+                        let gasite: Vec<_> = toate
+                            .iter()
+                            .filter(|(baza, id, _)| {
+                                acelasi_nume(baza, b_cerut) && acelasi_nume(id, &o_cerut)
+                            })
+                            .collect();
+                        (gasite.len() == 1).then(|| gasite[0])
+                    })
                     .map(|(_, _, def)| def.clone())
                     .ok_or_else(|| {
                         let lista: Vec<String> = toate
@@ -556,13 +578,14 @@ pub fn analizeaza_script(
     }
     let mut s = args.deschide()?;
     let disponibile = s.baze().map_err(|e| e.to_string())?;
-    if !disponibile.iter().any(|b| b == baza) {
+    let Some(baza) = baza_ceruta(&disponibile, baza) else {
         return Err(format!(
             "[GM-CLI-005] baza {:?} nu exista in sursa data. Disponibile: {}",
             afisare::fara_control(baza),
             afisare::fara_control(&disponibile.join(", "))
         ));
-    }
+    };
+    let baza = baza.as_str();
     format.progres(&format!("Citesc {baza}..."));
     let obiecte = s.obiecte(baza).map_err(|e| e.to_string())?;
     let a = modul::analizeaza_script(&text, baza, &obiecte);
@@ -687,6 +710,12 @@ pub fn revizuire(
     // raman. Inainte se stergea toata sesiunea, si textele finale scrise de
     // mana cu ea (C10 din `cercetare/audit-qa-2026-11-22.md`)
     if goleste {
+        let referinta = {
+            let mut s = args.deschide()?;
+            let disponibile = s.baze().map_err(|e| e.to_string())?;
+            baza_ceruta(&disponibile, referinta).unwrap_or_else(|| referinta.to_string())
+        };
+        let referinta = referinta.as_str();
         let identitate = args.identitate()?;
         let _lacat = sesiuni
             .blocheaza(&identitate, referinta)
@@ -714,6 +743,8 @@ pub fn revizuire(
     }
 
     let r = ruleaza_comparare(args, referinta, baze_cerute, format)?;
+    // numele exact din sursa, si pentru cheia sesiunii (K-CLI-15)
+    let referinta = r.comparare.referinta.as_str();
     let (lacat, mut sesiune) = sesiune_sau_noua(&sesiuni, args, referinta)?;
     let mut revizuire = modul::Revizuire::din_sesiune(&sesiune);
     let (valabile, cazute) = revizuire.valabile(&r.comparare.randuri);
@@ -898,6 +929,9 @@ pub fn impact(
     format: Format,
 ) -> Result<(), String> {
     let r = ruleaza_comparare(args, referinta, baze_cerute, format)?;
+    let referinta = r.comparare.referinta.as_str();
+    let obiect = obiect.map(obiect_cerut);
+    let obiect = obiect.as_deref();
     let dep: std::collections::BTreeMap<&str, modul::Dependente> = r
         .altele
         .iter()
@@ -923,7 +957,7 @@ pub fn impact(
         .comparare
         .randuri
         .iter()
-        .filter(|x| obiect.is_none_or(|o| x.obiect.eq_ignore_ascii_case(o)))
+        .filter(|x| obiect.is_none_or(|o| acelasi_nume(&x.obiect, o)))
         .map(|x| {
             let cine = dep
                 .get(x.baza.as_str())
@@ -935,9 +969,19 @@ pub fn impact(
         .collect();
     if let Some(o) = obiect {
         if randuri.is_empty() {
-            return Err(format!(
-                "[GM-CLI-005] obiectul {o:?} nu difera in nicio baza comparata"
-            ));
+            // „nu difera" doar daca exista; altfel numele e gresit, ca la
+            // `diferente` (K-CLI-15)
+            let exista = r.referinta.keys().any(|n| acelasi_nume(n, o))
+                || r.altele
+                    .iter()
+                    .any(|(_, b)| b.keys().any(|n| acelasi_nume(n, o)));
+            return Err(if exista {
+                format!("[GM-CLI-005] obiectul {o:?} nu difera in nicio baza comparata")
+            } else {
+                format!(
+                    "[GM-CLI-005] obiectul {o:?} nu exista in martor si nici in bazele comparate"
+                )
+            });
         }
     }
     randuri.sort_by(|a, b| {
@@ -1003,6 +1047,8 @@ pub fn impact(
 /// cele care difera doar prin majuscule. `dbo.P1` nu mai bifeaza si obiectul
 /// distinct `dbo.p1` cand amandoua exista (auditul 2026-11-23).
 fn potrivite<'a>(randuri: &'a [modul::Rand], obiect: &str) -> Vec<&'a modul::Rand> {
+    let obiect = obiect_cerut(obiect);
+    let obiect = obiect.as_str();
     let exacte: Vec<&modul::Rand> = randuri.iter().filter(|x| x.obiect == obiect).collect();
     if !exacte.is_empty() {
         return exacte;
@@ -1015,6 +1061,51 @@ fn potrivite<'a>(randuri: &'a [modul::Rand], obiect: &str) -> Vec<&'a modul::Ran
 
 fn acelasi_nume(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b) || a.to_lowercase() == b.to_lowercase()
+}
+
+/// Numele unei baze cum e in sursa: exact, sau singurul care difera doar prin
+/// majuscule. Pe SQL Server, in colatia obisnuita, `client1` e `Client1`;
+/// pana acum `--baze client1` dadea GM-DB-005, desi `--obiect` cu alte
+/// majuscule mergea (K-CLI-15). Doua baze care difera doar prin majuscule
+/// (colatie sensibila) cer numele exact.
+fn baza_ceruta(disponibile: &[String], cerut: &str) -> Option<String> {
+    if let Some(b) = disponibile.iter().find(|b| *b == cerut) {
+        return Some(b.clone());
+    }
+    let mut gasite = disponibile.iter().filter(|b| acelasi_nume(b, cerut));
+    match (gasite.next(), gasite.next()) {
+        (Some(b), None) => Some(b.clone()),
+        _ => None,
+    }
+}
+
+/// Numele unui obiect dat de om, fara parantezele drepte ale lui SSMS:
+/// `[dbo].[pClienti]` e `dbo.pClienti` (K-CLI-15). `]]` dintr-un nume intre
+/// paranteze e un `]`.
+fn obiect_cerut(s: &str) -> String {
+    let s = s.trim();
+    let mut out = String::with_capacity(s.len());
+    let mut c = s.chars().peekable();
+    while let Some(x) = c.next() {
+        if x != '[' {
+            out.push(x);
+            continue;
+        }
+        // o parte intre paranteze: pana la `]` neurmat de alt `]`
+        while let Some(y) = c.next() {
+            if y == ']' {
+                if c.peek() == Some(&']') {
+                    c.next();
+                    out.push(']');
+                } else {
+                    break;
+                }
+            } else {
+                out.push(y);
+            }
+        }
+    }
+    out
 }
 
 /// „Uneste ciclul cursorului", din configurare, ca in fereastra: altfel
@@ -1086,6 +1177,11 @@ pub fn editare(
     // „Citesc referinta..." (F-C3 din auditul QA).
     let progres = if arata_final { Format::Json } else { format };
     let r = ruleaza_comparare(args, referinta, Some(baza), progres)?;
+    // numele exacte din sursa: cheia sesiunii si cautarea randului (K-CLI-15)
+    let referinta = r.comparare.referinta.as_str();
+    let baza = r.comparare.baze.first().map_or(baza, String::as_str);
+    let obiect = obiect_cerut(obiect);
+    let obiect = obiect.as_str();
     let rand = r
         .comparare
         .randuri
@@ -1339,6 +1435,7 @@ pub fn export(
     format: Format,
 ) -> Result<(), String> {
     let r = ruleaza_comparare(args, referinta, baze_cerute, format)?;
+    let referinta = r.comparare.referinta.as_str();
     if r.comparare.randuri.is_empty() {
         return Err("[GM-CLI-006] nimic de exportat: bazele sunt identice cu martorul".into());
     }
@@ -1374,7 +1471,7 @@ fn plan_din(args: &ArgumenteSursa, r: &Rulare, doar: Option<&str>) -> Result<mod
     // `--doar` cu un nume care nu e in comparare (gresit, sau identic) era
     // ignorat tacut, iar majusculele conteaza in mod gresit: colatia SQL
     // Server nu le deosebeste (F-C4)
-    let filtru = match doar.map(lista) {
+    let filtru = match doar.map(|d| lista(d).iter().map(|x| obiect_cerut(x)).collect::<Vec<_>>()) {
         Some(nume) => {
             let necunoscute: Vec<&String> = nume
                 .iter()
@@ -1382,7 +1479,7 @@ fn plan_din(args: &ArgumenteSursa, r: &Rulare, doar: Option<&str>) -> Result<mod
                     !r.comparare
                         .randuri
                         .iter()
-                        .any(|x| x.obiect.eq_ignore_ascii_case(n))
+                        .any(|x| acelasi_nume(&x.obiect, n))
                 })
                 .collect();
             if !necunoscute.is_empty() {
@@ -1409,7 +1506,7 @@ fn plan_din(args: &ArgumenteSursa, r: &Rulare, doar: Option<&str>) -> Result<mod
         &r.referinta,
         &r.altele,
         |rand| match &filtru {
-            Some(f) => f.iter().any(|x| x.eq_ignore_ascii_case(&rand.obiect)),
+            Some(f) => f.iter().any(|x| acelasi_nume(x, &rand.obiect)),
             None => !omise.e_omis(rand),
         },
         &acum(),
@@ -1535,6 +1632,7 @@ pub fn plan(
     format: Format,
 ) -> Result<(), String> {
     let r = ruleaza_comparare(args, referinta, baze_cerute, format)?;
+    let referinta = r.comparare.referinta.as_str();
     let p = plan_din(args, &r, doar)?;
     if p.pasi.is_empty() {
         return Err(modul::Eroare::NimicDeDeployat.to_string());
@@ -1602,7 +1700,9 @@ pub fn deploy(
             // planul e cel aprobat, inainte de orice citire din baze
             plan.verifica_amprenta(plan_aprobat.and_then(|(_, a)| a))
                 .map_err(|e| e.to_string())?;
-            if plan.referinta != referinta {
+            // fara majuscule, ca peste tot (K-CLI-15); mai departe, numele
+            // exact din plan
+            if !acelasi_nume(&plan.referinta, referinta) {
                 return Err(format!(
                     "[GM-CLI-004] planul e facut cu martorul {:?}, nu {referinta:?}",
                     plan.referinta
@@ -1614,7 +1714,7 @@ pub fn deploy(
             if baze.is_empty() {
                 return Err(modul::Eroare::NimicDeDeployat.to_string());
             }
-            let r = ruleaza_comparare(args, referinta, Some(&baze.join(",")), format)?;
+            let r = ruleaza_comparare(args, &plan.referinta, Some(&baze.join(",")), format)?;
             plan.verifica_sau_opreste(&r.referinta, &r.altele)
                 .map_err(|e| e.to_string())?;
             format.progres(&format!(
@@ -1630,6 +1730,7 @@ pub fn deploy(
         }
     };
 
+    let referinta = r.comparare.referinta.as_str();
     // textele finale facute in editor (sau cu `gmotion editare`), daca sunt
     // inca valabile pentru obiectele de acum
     let (revizuire, editari) = salvate(args, referinta)?;
@@ -1745,6 +1846,13 @@ pub fn diferente(
     format: Format,
 ) -> Result<(), String> {
     let mut s = args.deschide()?;
+    // aceeasi potrivire a numelor ca in celelalte comenzi (K-CLI-15)
+    let disponibile = s.baze().map_err(|e| e.to_string())?;
+    let referinta = baza_ceruta(&disponibile, referinta).unwrap_or_else(|| referinta.to_string());
+    let baza = baza_ceruta(&disponibile, baza).unwrap_or_else(|| baza.to_string());
+    let (referinta, baza) = (referinta.as_str(), baza.as_str());
+    let obiect = obiect_cerut(obiect);
+    let obiect = obiect.as_str();
     let ref_ob = s.obiecte(referinta).map_err(|e| e.to_string())?;
     let cur_ob = s.obiecte(baza).map_err(|e| e.to_string())?;
     // exact, apoi fara majuscule, ca la `editare` (auditul 2026-11-23)
@@ -2133,6 +2241,26 @@ mod teste {
             1,
             "fara exact, fara majuscule"
         );
+    }
+
+    #[test]
+    fn parantezele_lui_ssms_si_majusculele_bazelor() {
+        assert_eq!(obiect_cerut("[dbo].[pClienti]"), "dbo.pClienti");
+        assert_eq!(obiect_cerut(" dbo.[a]]b] "), "dbo.a]b");
+        assert_eq!(obiect_cerut("dbo.p"), "dbo.p");
+        let d = [
+            "Referinta".to_string(),
+            "Client1".into(),
+            "a".into(),
+            "A".into(),
+        ];
+        assert_eq!(baza_ceruta(&d, "referinta").as_deref(), Some("Referinta"));
+        assert_eq!(baza_ceruta(&d, "A").as_deref(), Some("A"), "exact intai");
+        assert_eq!(baza_ceruta(&d, "nu"), None);
+        let d = ["a".to_string(), "A".into()];
+        assert_eq!(baza_ceruta(&d, "a").as_deref(), Some("a"));
+        let d = ["Ab".to_string(), "AB".into()];
+        assert_eq!(baza_ceruta(&d, "ab"), None, "ambiguu: cere numele exact");
     }
 
     #[test]
