@@ -277,11 +277,14 @@ fn deschide_nou(cale: &std::path::Path) -> Option<(std::path::PathBuf, std::fs::
         } else {
             std::path::PathBuf::from(format!("{}-{k}.log", baza.display()))
         };
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&incercare)
-        {
+        let mut o = std::fs::OpenOptions::new();
+        o.write(true).create_new(true);
+        // jurnalul are servere, utilizatori SQL, baze si inceputul
+        // interogarilor: il citeste doar utilizatorul, ca sesiunile, nu toti
+        // cu umask-ul (0644) (K-PLATFORMA-13)
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
+        match o.open(&incercare) {
             Ok(f) => return Some((incercare, f)),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(_) => return None,
@@ -562,6 +565,21 @@ mod teste {
         let _ = porneste_cu_fisier(&d);
         let _ = porneste_cu_fisier(&d);
         assert_eq!(std::fs::read_to_string(&al_primei).unwrap(), "PRIMA");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// K-PLATFORMA-13: jurnalul are servere, utilizatori SQL si baze; ca
+    /// sesiunile, il citeste doar utilizatorul (0600), nu toti (0644).
+    #[cfg(unix)]
+    #[test]
+    fn jurnalul_il_citeste_doar_utilizatorul() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = std::env::temp_dir().join(format!("gmotion-jurnal-600-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let (cale, _) = deschide_nou(&d.join("gmotion-20261215_101010.log")).unwrap();
+        let mod_ = std::fs::metadata(&cale).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mod_, 0o600, "{mod_:o}");
         let _ = std::fs::remove_dir_all(&d);
     }
 
