@@ -3432,3 +3432,56 @@ fn parola_din_fisier_utf16_se_citeste_si_nul_urile_se_refuza() {
     assert!(err(&o).contains("GM-CLI-002"), "{}", err(&o));
     std::fs::remove_dir_all(&d).ok();
 }
+
+/// K-CLI-11 (auditul Kamikaze): un plan salvat din PowerShell sau Notepad
+/// (UTF-8 cu BOM, UTF-16) era refuzat, desi instantaneul le accepta.
+#[test]
+fn planul_cu_bom_sau_utf16_se_citeste() {
+    let d = dir("k-cli-11");
+    let inst = d.join("inst.json");
+    scrie_instantaneu(&inst);
+    let i = inst.to_str().unwrap();
+    let p = d.join("p.json");
+    let o = ruleaza_in(
+        &[
+            "plan",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+            "-o",
+            p.to_str().unwrap(),
+        ],
+        Some(&d),
+    );
+    assert!(o.status.success(), "{}", err(&o));
+    let a = amprenta(&o);
+    let text = std::fs::read_to_string(&p).unwrap();
+    let mut bom = vec![0xEF, 0xBB, 0xBF];
+    bom.extend(text.as_bytes());
+    let mut utf16 = vec![0xFF, 0xFE];
+    utf16.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
+    for (nume, octeti) in [("bom", bom), ("utf16", utf16)] {
+        let cale = d.join(format!("p-{nume}.json"));
+        std::fs::write(&cale, octeti).unwrap();
+        let dep = d.join(format!("dep-{nume}"));
+        let o = ruleaza_in(
+            &[
+                "deploy",
+                "--sursa",
+                i,
+                "--referinta",
+                "Referinta",
+                "--plan",
+                cale.to_str().unwrap(),
+                "--amprenta",
+                &a,
+                "-d",
+                dep.to_str().unwrap(),
+            ],
+            Some(&d),
+        );
+        assert!(o.status.success(), "{nume}: {}", err(&o));
+    }
+    std::fs::remove_dir_all(&d).ok();
+}

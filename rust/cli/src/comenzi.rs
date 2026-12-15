@@ -1553,12 +1553,12 @@ pub fn deploy(
     let (plan, r) = match cale_plan {
         Some(c) => {
             // fisier obisnuit si cu limita: un FIFO atarna, `/dev/zero` umple
-            // memoria (K-CLI-05)
+            // memoria (K-CLI-05). Cu BOM sau UTF-16, cum il salveaza
+            // PowerShell sau Notepad: acelasi decodor ca la instantaneu
+            // (K-CLI-11)
             let text = gmotion_db::citeste_octeti(c, LIMITA_PLAN)
-                .and_then(|o| {
-                    String::from_utf8(o)
-                        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
-                })
+                .map_err(|e| e.to_string())
+                .and_then(|o| gmotion_db::text_din_octeti(&o))
                 .map_err(|e| format!("[GM-CLI-003] nu pot citi planul {}: {e}", c.display()))?;
             let plan: modul::Plan = serde_json::from_str(&text)
                 .map_err(|e| format!("[GM-CLI-004] planul {} nu e valid: {e}", c.display()))?;
