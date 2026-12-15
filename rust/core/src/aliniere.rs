@@ -581,8 +581,9 @@ pub enum Loc {
 }
 
 /// Ce inseamna „aici" pentru linia `linie` (de la 0) din dreapta: daca e
-/// intr-un bloc din dreapta, il inlocuieste; altfel (linie goala, comentariu
-/// intre blocuri, dupa ultima linie) se insereaza inaintea ei. Asa traduce
+/// intr-o diferenta din dreapta, o inlocuieste; intr-un bloc identic, se
+/// insereaza inaintea blocului; altfel (linie goala, comentariu intre
+/// blocuri, dupa ultima linie) se insereaza inaintea ei. Asa traduce
 /// `cli` o linie data de om (`gmotion editare --la`).
 pub fn loc_la_linie(a: &Aliniere, linie: usize) -> Loc {
     a.randuri
@@ -594,9 +595,29 @@ pub fn loc_la_linie(a: &Aliniere, linie: usize) -> Loc {
                 .as_ref()
                 .is_some_and(|l| l.nr == linie.saturating_add(1))
         })
-        .and_then(|r| r.bloc)
-        .filter(|&b| a.diff[b].dreapta.is_some())
-        .map_or(Loc::Insereaza(linie), Loc::Inlocuieste)
+        .map_or(Loc::Insereaza(linie), |r| loc_al_randului(a, r))
+}
+
+/// Locul unui bloc lasat pe randul `r` al alinierii: aceeasi regula ca
+/// [`loc_la_linie`], pe rand. Editorul o cere pentru fiecare rand (tragerea,
+/// „Alege locul"), `cli` prin [`loc_la_linie`]: un singur loc pentru regula.
+///
+/// Se inlocuieste doar o diferenta cu parte in dreapta. Un bloc identic in
+/// ambele texte (antetul, o instructiune neschimbata) nu e de inlocuit: pe el
+/// se insereaza inaintea primei lui linii, ca blocul adus sa nu taie o
+/// instructiune in doua. `editare --aplica 1 --la 1` inlocuia antetul
+/// `CREATE PROCEDURE` (K-CLI-02, auditul Kamikaze 2026-12-14; JURNAL
+/// 2026-12-15).
+pub fn loc_al_randului(a: &Aliniere, r: &RandAliniat) -> Loc {
+    match r.bloc {
+        Some(b) if a.diff[b].dreapta.is_some() && a.diff[b].tip != TipDiferenta::Egal => {
+            Loc::Inlocuieste(b)
+        }
+        Some(b) if a.diff[b].dreapta.is_some() => {
+            Loc::Insereaza(linii_dreapta_bloc(a, b).map_or(r.poz_dreapta, |(s, _)| s))
+        }
+        _ => Loc::Insereaza(r.poz_dreapta),
+    }
 }
 
 /// Liniile din dreapta (de la 0, capat exclus) ale blocului `b` din diff.
@@ -960,14 +981,39 @@ mod teste {
         assert!(rez.contains("'a\r\nb'"), "{rez:?}");
     }
 
+    /// K-CLI-02 (auditul Kamikaze 2026-12-14): doar o diferenta se
+    /// inlocuieste. Pe un bloc identic in ambele texte (antetul, o instructiune
+    /// neschimbata) se insereaza inaintea blocului, nu in mijlocul lui:
+    /// `editare --aplica 1 --la 1` inlocuia antetul `CREATE PROCEDURE`.
+    #[test]
+    fn pe_un_bloc_identic_se_insereaza_inaintea_lui() {
+        let st = "CREATE PROC dbo.p AS\nSELECT a,\n  b FROM t;\nPRINT 'nou';";
+        let dr = "CREATE PROC dbo.p AS\nSELECT a,\n  b FROM t;\nSELECT 2;";
+        let a = aliniaza(st, dr);
+        // antetul (linia 0) si instructiunea pe doua linii (1-2) sunt egale
+        assert_eq!(loc_la_linie(&a, 0), Loc::Insereaza(0));
+        assert_eq!(loc_la_linie(&a, 1), Loc::Insereaza(1));
+        assert_eq!(loc_la_linie(&a, 2), Loc::Insereaza(1), "nu in mijloc");
+        // diferenta (SELECT 2) ramane de inlocuit
+        assert!(matches!(loc_la_linie(&a, 3), Loc::Inlocuieste(_)));
+        // fiecare rand al alinierii are acelasi loc ca linia lui
+        for r in &a.randuri {
+            if let Some(l) = &r.dreapta {
+                assert_eq!(loc_al_randului(&a, r), loc_la_linie(&a, l.nr - 1), "{r:?}");
+            }
+        }
+    }
+
     /// A2 din `cercetare/audit-qa-2026-11-22.md`: un bloc care exista doar in
     /// dreapta, tras peste alt bloc, nu-l sterge. K-CLI-01 (auditul Kamikaze
     /// 2026-12-14): si spune ca n-a aplicat nimic, in loc sa intoarca dreapta
     /// ca rezultat, pe care `cli` o salva drept text final.
     #[test]
     fn un_bloc_doar_in_dreapta_tras_peste_altul_nu_sterge_nimic() {
+        // „alt bloc" e o diferenta (SELECT 3 / SELECT 4): doar o diferenta se
+        // inlocuieste (K-CLI-02)
         let st = "CREATE PROC dbo.p AS\nSELECT 1;\nSELECT 2;\nSELECT 3;";
-        let dr = "CREATE PROC dbo.p AS\nSELECT 1;\nSELECT 2;\nDELETE FROM t;\nSELECT 3;";
+        let dr = "CREATE PROC dbo.p AS\nSELECT 1;\nSELECT 2;\nDELETE FROM t;\nSELECT 4;";
         let a = aliniaza(st, dr);
         let doar_dreapta = (0..a.diff.len())
             .find(|&b| a.diff[b].tip == TipDiferenta::Adaugat)

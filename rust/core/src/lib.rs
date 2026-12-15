@@ -47,7 +47,8 @@ pub mod structura;
 
 pub use aliniere::{
     aliniaza, aliniaza_cu, aplica_blocuri, aplica_blocuri_la, compune, compune_plasat,
-    loc_la_linie, plasari_aliniere, plasari_aliniere_cu_raport, Aliniere, Linie, Loc, RandAliniat,
+    loc_al_randului, loc_la_linie, plasari_aliniere, plasari_aliniere_cu_raport, Aliniere, Linie,
+    Loc, RandAliniat,
 };
 pub use diff::{
     compara, diff_aliniat, diff_aliniat_cu, masoara, rezumat_diff, rezumat_rapid,
