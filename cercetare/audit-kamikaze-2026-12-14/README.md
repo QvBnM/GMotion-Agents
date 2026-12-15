@@ -1,0 +1,67 @@
+# Audit Kamikaze 2026-12-14 — sumar
+
+115 gasiri in 6 zone: CRITIC 2, MARE 17, MEDIU 38, MIC 52, COSMETIC 6.
+Fiecare zona are raportul ei complet in acest director (core, deploy, platforma, cli, ui, livrare).
+Le-au scris 6 agenti in paralel, fiecare cu reproducere pentru ce marcheaza CONFIRMAT.
+Liniile `Unde:` arata codul de la 70e9374.
+
+| Zona | CRITIC | MARE | MEDIU | MIC | COSMETIC |
+|---|---|---|---|---|---|
+| core | 0 | 3 | 8 | 9 | 0 |
+| deploy | 0 | 6 | 6 | 3 | 0 |
+| platforma (db, platforma) | 0 | 2 | 6 | 15 | 2 |
+| cli | 1 | 3 | 4 | 8 | 1 |
+| ui (fereastra, app) | 0 | 1 | 4 | 9 | 2 |
+| livrare (CI, release, unelte) | 1 | 2 | 10 | 8 | 1 |
+
+## Ce s-a reparat deja
+
+PR #2 (`claude/actualizare-sigura`, 2026-12-14; JURNAL.md, aceeasi data)
+a reparat actualizarea:
+
+- K-LIVRARE-1, -2, -4, -5, -6, -7;
+- K-PLATFORMA-1 si -2;
+- partea `curl` din K-PLATFORMA (`.curlrc`, URL care incepe cu `-`,
+  `http://`);
+- din K-LIVRARE-3, jobul de build fara token si fara secrete.
+
+Raman din livrare: actiunile neprinse la SHA (K-LIVRARE-3) si datele
+clientului din repo (K-LIVRARE-13, decizia lui Mihai).
+
+**Urmatoarea gasire critica, nereparata:** K-CLI-01.
+
+Restul gasirilor e nereparat. Cine repara una o noteaza aici: codul gasirii,
+commit-ul.
+
+## Teme care apar in mai multe zone (aceeasi cauza, raportata de mai multi agenti)
+
+1. **Actualizarea automata nu e protejata**: K-LIVRARE-1, -3, -4, K-PLATFORMA-1, -2.
+   - Orice push pe `claude/**` publica in `ultima`, fara poarta si fara PR.
+   - Nu exista semnatura; SHA-ul vine din acelasi manifest ca exe-ul.
+   - Data commit-ului decide „mai nou", deci un commit cu data in viitor blocheaza actualizarile, iar unul vechi cu data falsa produce un downgrade.
+   - Actualizarea poate ramane pe jumatate: UI nou, CLI vechi.
+2. **Scrieri neatomice si nume temporare fixe**: K-CLI-03/04, K-PLATFORMA (instantaneu, jurnal, pune_deoparte), revizuire in paralel.
+3. **O sesiune ilizibila e suprascrisa tacut**: K-DEPLOY-10 si K-PLATFORMA-9. E aceeasi cauza, iar auditul din 2026-11-23 a reparat doar cli.
+4. **Garzile deploy-ului au gauri**:
+   - `/*` neinchis inghite restul scriptului (K-DEPLOY-3);
+   - comenzile sqlcmd `:!!` / `$(...)` trec (K-DEPLOY-4);
+   - GM-MOD-014 se ocoleste (K-DEPLOY-5);
+   - textul final din `editare` nu trece prin `verifica_text_final` (K-CLI-02).
+5. **Previzualizarea scriptului (`script::analizeaza`) nu vede comenzi distructive**: dupa `SET ... ON`, baza din numele pe 3 parti, `GO` cu CR, SQL dinamic, `DROP DATABASE` (K-CORE-1..3 si urmatoarele).
+
+## CRITIC
+
+- **K-CLI-01**: `editare --aplica` pe o diferenta care exista doar in modificata salveaza textul gresit cu iesire 0. Deploy-ul scoate apoi obiectul fara niciun semn.
+- **K-LIVRARE-1**: orice push pe `claude/**` ajunge direct la aplicatiile instalate.
+
+## Decizii care tin de Mihai
+
+- **K-LIVRARE-13**: repo-ul public contine numele instantei SQL interne, numele bazelor clientului si proceduri de productie cu autorii lor in `rust/core/tests/date/*.sql`. Raman in istoricul git.
+- Actualizarea are nevoie de un release public. Daca repo-ul devine privat, release-ul trebuie mutat altundeva.
+
+## Incidente in timpul auditului
+
+- `/dev/null` si `/dev/full` au fost inlocuite cateva secunde de proba K-CLI; au fost refacute si verificate.
+- `--sursa /dev/zero` a declansat OOM killer-ul.
+- Discul s-a umplut; am sters `target/debug/incremental` vechi (cache).
+- Nu a ramas niciun fisier temporar in repo (`git status` curat).
