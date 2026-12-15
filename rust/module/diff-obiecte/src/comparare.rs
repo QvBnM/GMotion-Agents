@@ -136,6 +136,8 @@ pub struct ObiectPregatit {
     pub modificat: Option<String>,
     /// `Obiect::creat`, la fel.
     pub creat: Option<String>,
+    /// `Obiect::semnat`: in tinta, deploy-ul ii scoate semnatura (K-DEPLOY-13).
+    pub semnat: bool,
 }
 
 impl ObiectPregatit {
@@ -151,6 +153,7 @@ impl ObiectPregatit {
             comentarii: amprenta_comentarii(&o.definitie),
             modificat: o.modificat.clone(),
             creat: o.creat.clone(),
+            semnat: o.semnat,
         }
     }
 }
@@ -313,6 +316,7 @@ pub fn compara_perechi(
         setari: None,
         modificat: None,
         creat: None,
+        semnat: false,
     };
     let inainte: Vec<Obiect> = perechi.iter().map(|p| obiect(p, &p.before)).collect();
     let dupa: Vec<Obiect> = perechi.iter().map(|p| obiect(p, &p.after)).collect();
@@ -597,6 +601,7 @@ mod teste {
             setari: None,
             modificat: None,
             creat: None,
+            semnat: false,
         }
     }
 
@@ -730,6 +735,7 @@ mod teste {
             setari: None,
             modificat: None,
             creat: None,
+            semnat: false,
         };
         let baza = [
             col("Id", "int", 4, false),
@@ -1144,6 +1150,7 @@ mod teste {
                 setari: None,
                 modificat: None,
                 creat: None,
+                semnat: false,
             }])
         };
         let r = o("CREATE PROC dbo.pH AS SELECT a FROM t WITH (NOLOCK)");
@@ -1176,6 +1183,7 @@ mod teste {
             setari: Some(on),
             modificat: None,
             creat: None,
+            semnat: false,
         }]);
         let t = pregateste(&[Obiect {
             schema: "dbo".into(),
@@ -1188,6 +1196,7 @@ mod teste {
             }),
             modificat: None,
             creat: None,
+            semnat: false,
         }]);
         let c = compara("Ref", &r, &[("Tinta".to_string(), t)], |_| {});
         assert_eq!(c.numaratoare.identice, 0, "setarile nu sunt o bagatela");

@@ -107,6 +107,7 @@ pub fn tabele_din_coloane(
                 setari: None,
                 modificat,
                 creat,
+                semnat: false,
             });
         }
         col.clear();

@@ -39,7 +39,9 @@ fn interogare_obiecte() -> String {
          m.uses_ansi_nulls, m.uses_quoted_identifier, \
          OBJECTPROPERTY(o.object_id, 'IsEncrypted'), \
          CONVERT(nvarchar(19), o.modify_date, 120), \
-         CONVERT(nvarchar(19), o.create_date, 120) \
+         CONVERT(nvarchar(19), o.create_date, 120), \
+         CAST(CASE WHEN EXISTS (SELECT 1 FROM sys.crypt_properties cp \
+         WHERE cp.class = 1 AND cp.major_id = o.object_id) THEN 1 ELSE 0 END AS bit) \
          FROM sys.objects o \
          JOIN sys.schemas s ON s.schema_id = o.schema_id \
          JOIN sys.sql_modules m ON m.object_id = o.object_id \
@@ -807,6 +809,7 @@ fn obiecte_din_randuri(randuri: &[Row], baza: &str) -> Rezultat<Vec<Obiect>> {
             },
             modificat: text(r, 7, baza)?.map(str::to_string),
             creat: text(r, 8, baza)?.map(str::to_string),
+            semnat: bit(r, 9, baza)?.unwrap_or(false),
         });
     }
     verifica_definitiile(baza, &fara_definitie)?;
@@ -1349,6 +1352,22 @@ mod teste {
         assert!(t[0].evenimente[0].primul);
         assert!(t[1].activ);
         assert_eq!(t[2].tabel, "DocumentDetail");
+    }
+
+    /// K-DEPLOY-13: `CREATE OR ALTER` scoate semnatura unui modul semnat
+    /// (`ADD SIGNATURE`), iar revenirea n-o reface. Interogarea spune care
+    /// obiecte sunt semnate, ca deploy-ul sa avertizeze.
+    #[test]
+    fn interogarea_de_obiecte_spune_semnatura() {
+        let q = interogare_obiecte();
+        assert!(q.contains("sys.crypt_properties"), "{q}");
+        assert!(
+            q.contains("cp.class = 1 AND cp.major_id = o.object_id"),
+            "{q}"
+        );
+        // coloana noua e ultima: indicii celor vechi raman
+        let selectul = &q[..q.find(" FROM sys.objects").unwrap()];
+        assert!(selectul.trim_end().ends_with("AS bit)"), "{selectul}");
     }
 
     #[test]

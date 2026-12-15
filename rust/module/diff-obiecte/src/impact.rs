@@ -260,6 +260,7 @@ mod teste {
             setari: None,
             modificat: None,
             creat: None,
+            semnat: false,
         }
     }
 

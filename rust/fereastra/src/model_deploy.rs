@@ -190,6 +190,9 @@ pub enum RezultatDeploy {
         views_legate: Vec<String>,
         /// `baza: obiect` pentru triggerele din tinta, care pierd ordinea.
         triggere: Vec<String>,
+        /// `baza: obiect` pentru modulele semnate din tinta, care isi pierd
+        /// semnatura (K-DEPLOY-13).
+        semnate: Vec<String>,
         /// `baza: obiect (linia)` pentru codul care nu se inchide (etapa 26).
         stricate: Vec<String>,
     },
@@ -299,6 +302,7 @@ pub fn text_rezultat(r: &RezultatDeploy, l: Limba) -> String {
             revenire,
             views_legate,
             triggere,
+            semnate,
             stricate,
         } => {
             let mut text = format!(
@@ -339,6 +343,16 @@ pub fn text_rezultat(r: &RezultatDeploy, l: Limba) -> String {
                         "Warning, existing triggers; the sp_settriggerorder order is lost"
                     ),
                     triggere.join(", ")
+                ));
+            }
+            if !semnate.is_empty() {
+                text.push_str(&format!(
+                    " {}: {}.",
+                    l.alege(
+                        "Atentie, obiecte semnate (ADD SIGNATURE); deploy-ul le scoate semnatura, iar revenirea nu o reface",
+                        "Warning, signed objects (ADD SIGNATURE); the deploy removes the signature and the rollback does not restore it"
+                    ),
+                    semnate.join(", ")
                 ));
             }
             text
@@ -490,6 +504,7 @@ mod teste {
                     views_legate: vec![],
                     triggere: vec![],
                     stricate: vec![],
+                    semnate: vec![],
                 },
                 R
             ),
@@ -524,6 +539,7 @@ mod teste {
                     views_legate: vec![],
                     triggere: vec![],
                     stricate: vec![],
+                    semnate: vec![],
                 },
                 e
             ),
@@ -539,6 +555,7 @@ mod teste {
             revenire: 1,
             views_legate: vec!["C1: dbo.v".into()],
             triggere: vec!["C1: dbo.tr".into(), "C2: dbo.tr".into()],
+            semnate: vec!["C1: dbo.pSemnat".into()],
             stricate: vec!["C1: dbo.p (12)".into()],
         };
         let ro = text_rezultat(&r, Limba::Romana);
@@ -550,5 +567,10 @@ mod teste {
         let en = text_rezultat(&r, Limba::Engleza);
         assert!(en.contains("Warning, existing triggers"), "{en}");
         assert!(ro.contains("va cadea pe server: C1: dbo.p (12)."), "{ro}");
+        assert!(
+            ro.contains("revenirea nu o reface: C1: dbo.pSemnat."),
+            "{ro}"
+        );
+        assert!(en.contains("Warning, signed objects"), "{en}");
     }
 }

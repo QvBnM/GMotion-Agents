@@ -15,6 +15,7 @@ fn obiect(schema: &str, nume: &str, tip: &str, def: &str) -> Obiect {
         setari: None,
         modificat: None,
         creat: None,
+        semnat: false,
     }
 }
 

@@ -483,6 +483,7 @@ pub fn ecran(
                 use modul::deploy::Avertisment;
                 let mut views_legate = Vec::new();
                 let mut triggere = Vec::new();
+                let mut semnate = Vec::new();
                 let mut stricate = Vec::new();
                 for a in &r.avertismente {
                     match a {
@@ -491,6 +492,9 @@ pub fn ecran(
                         }
                         Avertisment::OrdineTrigger { baza, obiect } => {
                             triggere.push(format!("{baza}: {obiect}"))
+                        }
+                        Avertisment::SemnaturaPierduta { baza, obiect } => {
+                            semnate.push(format!("{baza}: {obiect}"))
                         }
                         Avertisment::StructuraStricata {
                             baza,
@@ -505,6 +509,7 @@ pub fn ecran(
                     revenire: r.revenire.len(),
                     views_legate,
                     triggere,
+                    semnate,
                     stricate,
                 }
             }
@@ -585,6 +590,7 @@ mod teste {
                 setari: None,
                 modificat: None,
                 creat: None,
+                semnat: false,
             })
             .collect();
         modul::pregateste(&v)

@@ -1,6 +1,6 @@
 # gmotion-modul-diff-obiecte
 
-<!-- api-hash: 2bf1c7133eb94683 -->
+<!-- api-hash: bbc3e6f8eedc0f62 -->
 
 ## Rol
 
@@ -38,7 +38,7 @@ contractul.
 | | `problema`, `verifica_text_final`, `aplica_create_or_alter` | ce ar opri un obiect la scriere; aceleasi reguli la salvarea textului final |
 | | `text_pas`, `text_pas_revenire`, `TextPas`, `nume_fisiere` | blocul exact si numele de fisier, aratate inainte de scriere |
 | | `ordine_dupa_dependente`, `refacute` | ordinea obiectelor in script, cu codul de pe server cand ruleaza; obiectele din tinta |
-| | `avertismente`, `avertismente_structura`, `Avertisment` | ce pierde `CREATE OR ALTER`; cod deployat care nu se inchide |
+| | `avertismente`, `avertismente_structura`, `Avertisment` | ce pierde `CREATE OR ALTER` (indecsii unui view legat, ordinea triggerelor, semnatura unui modul semnat); cod deployat care nu se inchide |
 | `editare` | `Editari`, `TextFinal` | textul final per obiect, legat de amprenta, salvat in sesiune |
 | `revizuire` | `Revizuire`, `Amprenta` | revizuit / omis / deployat pe amprenta, note pe nume, unire in trei cai |
 | `impact` | `dependente`, `folosit_de`, `Dependente`, `estimeaza`, `Impact`, `Nivel`, `Motiv` | cine foloseste ce, si impactul estimat (motive ca date, nu text) |

@@ -446,6 +446,7 @@ impl Plan {
                 ),
                 setari: o.setari,
                 amprenta_server: None,
+                semnat: false,
             });
         }
         Ok(pe_baza)
@@ -472,6 +473,7 @@ impl Plan {
                     cod: aplica_create_or_alter(&o.definitie, &p.obiect),
                     setari: o.setari,
                     amprenta_server: Some(gmotion_core::hashbytes_sha256(&o.definitie)),
+                    semnat: o.semnat,
                 }),
                 None => PasRevenire::Sterge(DeDeployat {
                     obiect: p.obiect.clone(),
@@ -482,6 +484,7 @@ impl Plan {
                         .unwrap_or_default(),
                     setari: None,
                     amprenta_server: None,
+                    semnat: false,
                 }),
             };
             pe_baza.entry(p.baza.clone()).or_default().push(pas);
@@ -519,6 +522,7 @@ mod teste_a4 {
             setari: None,
             modificat: None,
             creat: None,
+            semnat: false,
         };
         let referinta = crate::comparare::pregateste(&[ob("pA", "CREATE PROC dbo.pA AS SELECT 1")]);
         // tinta are acelasi cod, dar cu CRLF si un spatiu la capat de linie
@@ -630,6 +634,7 @@ mod teste {
             }),
             modificat: None,
             creat: None,
+            semnat: false,
         }
     }
 
@@ -665,6 +670,7 @@ mod teste {
             setari: None,
             modificat: None,
             creat: None,
+            semnat: false,
         };
         let r = crate::pregateste(&[
             ob("T", "U", "CREATE TABLE [dbo].[T] (\n    [a] int NULL\n)"),
@@ -1078,6 +1084,32 @@ mod teste {
             }
             alt => panic!("pB trebuia sters, nu {alt:?}"),
         }
+    }
+
+    /// K-DEPLOY-13: un modul semnat in tinta (`ADD SIGNATURE`) isi pierde
+    /// semnatura la `CREATE OR ALTER`, iar revenirea nu o reface: deploy-ul
+    /// spune asta, pe nume, ca la ordinea triggerelor.
+    #[test]
+    fn obiectul_semnat_in_tinta_da_avertisment() {
+        let (r, _) = scena();
+        let mut semnat = ob("pA", "CREATE PROCEDURE dbo.pA AS SELECT 100");
+        semnat.semnat = true;
+        let a = vec![("Tinta".to_string(), pregateste(&[semnat]))];
+        let p = plan(&r, &a);
+        let rev = p.revenire(&r, &a);
+        let av = crate::deploy::avertismente(&rev);
+        assert_eq!(
+            av,
+            [crate::deploy::Avertisment::SemnaturaPierduta {
+                baza: "Tinta".into(),
+                obiect: "dbo.pA".into(),
+            }]
+        );
+        assert!(av[0].to_string().contains("semnatura"), "{}", av[0]);
+        // nesemnat: nimic
+        let (r, a) = scena();
+        let rev = plan(&r, &a).revenire(&r, &a);
+        assert!(crate::deploy::avertismente(&rev).is_empty());
     }
 
     #[test]

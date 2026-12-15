@@ -46,6 +46,11 @@ pub struct DeDeployat {
     /// ([`gmotion_core::hashbytes_sha256`]); doar la [`PasRevenire::Reface`].
     /// Din ea, scriptul verifica la rulare ca obiectul e cel de la plan.
     pub amprenta_server: Option<String>,
+    /// Obiectul din tinta e semnat (`ADD SIGNATURE`); doar la
+    /// [`PasRevenire::Reface`]. `CREATE OR ALTER` scoate semnatura, iar
+    /// scriptul nu o poate reface (cere cheia certificatului): avertisment
+    /// [`Avertisment::SemnaturaPierduta`] (K-DEPLOY-13).
+    pub semnat: bool,
 }
 
 /// Un pas din scriptul de revenire.
@@ -86,6 +91,11 @@ pub enum Avertisment {
     /// Trigger existent: ordinea data cu `sp_settriggerorder` se pierde la
     /// `ALTER TRIGGER`.
     OrdineTrigger { baza: String, obiect: String },
+    /// Modul semnat in tinta (`ADD SIGNATURE`, citit din
+    /// `sys.crypt_properties`): `CREATE OR ALTER` scoate semnatura, iar nici
+    /// revenirea nu o reface. Drepturile date prin semnatura se pierd
+    /// (K-DEPLOY-13).
+    SemnaturaPierduta { baza: String, obiect: String },
     /// Codul care se deployeaza nu se inchide (`BEGIN` fara `END`, paranteze,
     /// siruri; `gmotion_core::structura`): de regula un text final stricat de
     /// o plasare gresita. Scriptul ar cadea pe server (etapa 26).
@@ -121,6 +131,12 @@ pub fn avertismente(revenire: &BTreeMap<String, Vec<PasRevenire>>) -> Vec<Averti
     for (baza, pasi) in revenire {
         for p in pasi {
             let PasRevenire::Reface(o) = p else { continue };
+            if o.semnat {
+                rez.push(Avertisment::SemnaturaPierduta {
+                    baza: baza.clone(),
+                    obiect: o.obiect.clone(),
+                });
+            }
             match o.tip.trim() {
                 "V" if cuvinte_de_cod(&o.cod)
                     .iter()
@@ -153,6 +169,10 @@ impl std::fmt::Display for Avertisment {
             Avertisment::OrdineTrigger { baza, obiect } => write!(
                 f,
                 "{baza}: {obiect} e un trigger existent; ordinea data cu sp_settriggerorder se pierde si trebuie refacuta de mana"
+            ),
+            Avertisment::SemnaturaPierduta { baza, obiect } => write!(
+                f,
+                "{baza}: {obiect} e semnat (ADD SIGNATURE); deploy-ul ii scoate semnatura si nici revenirea nu o reface, deci semnatura trebuie pusa din nou de mana"
             ),
             Avertisment::StructuraStricata { baza, obiect, linie } => write!(
                 f,
@@ -621,6 +641,7 @@ pub fn verifica_text_final(obiect: &str, tip: &str, text: &str) -> Rezultat<()> 
         cod: text.to_string(),
         setari: None,
         amprenta_server: None,
+        semnat: false,
     })?;
     cod_inchis(obiect, text)?;
     let linii = gmotion_core::lexer::linii_go(text);
@@ -1980,6 +2001,7 @@ mod teste {
                     cod: "CREATE OR ALTER PROCEDURE dbo.pA AS SELECT 1".into(),
                     setari: None,
                     amprenta_server: None,
+                    semnat: false,
                 },
                 DeDeployat {
                     obiect: "dbo.vB".into(),
@@ -1987,6 +2009,7 @@ mod teste {
                     cod: "CREATE OR ALTER VIEW dbo.vB AS SELECT 2".into(),
                     setari: None,
                     amprenta_server: None,
+                    semnat: false,
                 },
                 DeDeployat {
                     obiect: "dbo.pC".into(),
@@ -1994,6 +2017,7 @@ mod teste {
                     cod: "CREATE OR ALTER PROCEDURE dbo.pC AS SELECT 3".into(),
                     setari: None,
                     amprenta_server: None,
+                    semnat: false,
                 },
             ],
         );
@@ -2005,6 +2029,7 @@ mod teste {
                 cod: "CREATE OR ALTER PROCEDURE dbo.pA AS SELECT 1".into(),
                 setari: None,
                 amprenta_server: None,
+                semnat: false,
             }],
         );
         m
@@ -2017,6 +2042,7 @@ mod teste {
             cod: cod.into(),
             setari: None,
             amprenta_server: None,
+            semnat: false,
         }
     }
 
@@ -2343,6 +2369,7 @@ mod teste {
                 cod: format!("CREATE PROCEDURE dbo.p{i} AS SELECT {i}"),
                 setari: None,
                 amprenta_server: None,
+                semnat: false,
             })
             .collect();
         let m = BTreeMap::from([("Client".to_string(), obiecte)]);
@@ -2595,6 +2622,7 @@ mod teste {
                 cod: "CREATE PROCEDURE dbo.p AS SELECT 1".into(),
                 setari: None,
                 amprenta_server: None,
+                semnat: false,
             }],
         );
         let r = scrie(&d, "Ref", &m, ModImpartire::PerBaza, 0, "a").unwrap();
@@ -2625,6 +2653,7 @@ mod teste {
             cod: cod.into(),
             setari: None,
             amprenta_server: None,
+            semnat: false,
         };
         for (tip, cod) in [
             ("P", "DELETE FROM dbo.Facturi"),
@@ -2671,6 +2700,7 @@ mod teste {
                 quoted_identifier: qi,
             }),
             amprenta_server: None,
+            semnat: false,
         }
     }
 
@@ -3066,6 +3096,7 @@ mod teste {
             cod: cod.into(),
             setari: None,
             amprenta_server: None,
+            semnat: false,
         };
         assert!(verifica_capul(&o).is_ok());
         assert!(
@@ -3101,6 +3132,7 @@ mod teste {
             cod: aplica_create_or_alter(cod, "my.s.x"),
             setari: None,
             amprenta_server: None,
+            semnat: false,
         };
         // schema din definitie desparte numele: rescris in schema ei
         let o = pas("CREATE PROCEDURE [my.s].[vechi] AS SELECT 1");
@@ -3145,6 +3177,7 @@ mod teste {
                     cod: "CREATE PROCEDURE dbo.p AS SELECT 1".into(),
                     setari: None,
                     amprenta_server: None,
+                    semnat: false,
                 }],
             );
             scrie(&baza.join(cerut), "Ref", &m, ModImpartire::PerBaza, 0, "a").unwrap();
