@@ -1141,8 +1141,12 @@ export component FereastraLista inherits Rectangle {
     /// Cat ii ramane tabelului: fereastra fara marginile ei si fara panou.
     /// Se ia de aici, nu din latimea layout-ului, fiindca un copil care-si
     /// citeste propriul parinte face bucla de legaturi („Recursion detected").
-    property <length> latime-tabel: root.latime-fereastra - 32px
-        - (root.detalii-deschise ? 3px + root.latime-panou : 0px);
+    /// Din fereastra se scad: marginile randului (16 + 16), chenarul zonei
+    /// (1 + 1) si, cu panoul deschis, cele doua spatii (3 + 3), manerul
+    /// (10) si panoul. Pana la K-UI-5 lipseau chenarul si manerul: numele,
+    /// taiat in Rust pe o latime cu 15 px prea mare, era taiat si la capat.
+    property <length> latime-tabel: root.latime-fereastra - 32px - 2px
+        - (root.detalii-deschise ? 3px + 10px + 3px + root.latime-panou : 0px);
 
     // Coloanele secundare dispar de la dreapta spre stanga cat timp numele
     // n-are `Coloane.nume-minim`, in ordinea valorii lor. `Tip`, `Revizuit`
@@ -1198,6 +1202,11 @@ export component FereastraLista inherits Rectangle {
     // randurile se refac
     callback latime-nume-schimbata();
     changed latime-nume => { root.latime-nume-schimbata(); }
+    // Latimea tabelului asa cum a iesit din layout, si cea calculata mai sus
+    // din fereastra: numele se taie in Rust pe a doua, deci trebuie sa fie
+    // egale. Le compara `numele_taiat_in_rust_incape_in_celula` (K-UI-5).
+    out property <length> latime-tabel-reala: tabel.visible-width;
+    out property <length> latime-tabel-calculata: root.latime-tabel;
     changed width => {
         root.latime-fereastra = self.width;
         if (root.arata-harta) { root.harta-redimensionata(); }

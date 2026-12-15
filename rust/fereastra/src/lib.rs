@@ -4040,6 +4040,42 @@ mod teste {
                 assert!(
                     nume >= 190.0,
                     "{latime}x{inaltime}, panou {}: coloana „Obiect\" are {nume} px",
+    /// Numele se taie pe mijloc in Rust pe latimea calculata a coloanei; daca
+    /// celula reala e mai ingusta, Slint il mai taie o data la capat si se
+    /// pierde exact sufixul care deosebea obiectele (`..._obj00050` ->
+    /// `..._obj00...`). Latimea calculata a tabelului trebuie sa fie cea din
+    /// layout, cu panoul de detalii inchis si deschis (K-UI-5, auditul
+    /// Kamikaze 2026-12-14: lipseau marginea zonei si manerul panoului).
+    #[test]
+    fn numele_taiat_in_rust_incape_in_celula() {
+        let w = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        let _ = slint::platform::set_platform(Box::new(Platforma(w.clone())));
+        let ui = FereastraLista::new().expect("fereastra de test");
+        let o = |i: usize| model_lista::Obiect {
+            nume: format!("Procedura_Foarte_Lunga_Care_Nu_Se_Termina_Niciodata_obj{i:05}"),
+            ..lista_de_proba().obiecte()[0].clone()
+        };
+        let lista = model_lista::Lista::noua((0..300).map(o).collect());
+        incarca_lista(&ui, &antet_lista(), &lista);
+        ui.show().expect("fereastra se arata");
+        for (latime, inaltime) in [(900u32, 560u32), (1024, 768), (1366, 768), (1920, 1080)] {
+            ui.window()
+                .set_size(slint::PhysicalSize::new(latime, inaltime));
+            for deschise in [false, true] {
+                ui.set_detalii_deschise(deschise);
+                w.request_redraw();
+                let mut buf = vec![
+                    slint::platform::software_renderer::PremultipliedRgbaColor::default();
+                    (latime * inaltime) as usize
+                ];
+                w.draw_if_needed(|rd| {
+                    rd.render(&mut buf, latime as usize);
+                });
+                let (reala, calculata) =
+                    (ui.get_latime_tabel_reala(), ui.get_latime_tabel_calculata());
+                assert!(
+                    (reala - calculata).abs() < 0.5,
+                    "{latime}x{inaltime}, panou {}: tabelul are {reala} px, numele se taie pe {calculata}",
                     if deschise { "deschis" } else { "inchis" }
                 );
             }
