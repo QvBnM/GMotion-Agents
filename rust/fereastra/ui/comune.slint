@@ -2426,6 +2426,22 @@ export component Despre inherits Rectangle {
                 Text { text: Texte.despre; font-family: Tema.font-ui; font-size: 16px; font-weight: 600; color: Tema.text; horizontal-stretch: 1; }
                 Buton { text: Texte.inchide-esc; apasat => { root.inchide(); } }
             }
+            // Atribuirea Slint sta sus, in afara derularii: licenta cere sa
+            // se vada, iar jos, la 900x560 sau pe un ecran scalat, iesea pe
+            // jumatate din card (K-UI-10). `AboutSlint` are culorile lui,
+            // gandite pe fond deschis: in modul intunecat versiunea de sub
+            // sigla nu se vedea, de-aia patul.
+            HorizontalLayout {
+                alignment: start;
+                Rectangle {
+                    background: Tema.pat-sigla;
+                    border-radius: 10px;
+                    HorizontalLayout {
+                        padding: 8px;
+                        AboutSlint { }
+                    }
+                }
+            }
             Flickable {
                 vertical-stretch: 1;
                 content-height: continut.preferred-height;
@@ -2459,19 +2475,6 @@ export component Despre inherits Rectangle {
                             text: Texte.actualizare-aplica;
                             activ: !Actualizare.lucreaza;
                             apasat => { Actualizare.aplica(); }
-                        }
-                    }
-                    // `AboutSlint` are culorile lui, gandite pe fond deschis: in
-                    // modul intunecat versiunea de sub sigla nu se vedea
-                    HorizontalLayout {
-                        alignment: start;
-                        Rectangle {
-                            background: Tema.pat-sigla;
-                            border-radius: 10px;
-                            HorizontalLayout {
-                                padding: 8px;
-                                AboutSlint { }
-                            }
                         }
                     }
                 }
