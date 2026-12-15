@@ -288,8 +288,9 @@ enum Comanda {
 
         /// Cu `--aplica N` (o singura diferenta): o lasa langa linia asta din
         /// textul curent al bazei modificate (de la 1), nu pe locul sugerat.
-        /// Pe o linie dintr-un bloc il inlocuieste; altfel se insereaza
-        /// inaintea ei. Ca tragerea in editor.
+        /// Pe o linie dintr-o diferenta o inlocuieste; pe o instructiune
+        /// identica in ambele texte se insereaza inaintea ei; altfel inaintea
+        /// liniei. Ca tragerea in editor.
         #[arg(long, value_name = "LINIE", requires = "aplica")]
         la: Option<usize>,
 

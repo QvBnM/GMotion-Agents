@@ -2310,6 +2310,42 @@ fn aplica_care_strica_antetul_e_refuzata_pe_loc() {
     std::fs::remove_dir_all(&d).ok();
 }
 
+/// Restul din K-CLI-02: `--la` pe o instructiune identica in ambele texte nu o
+/// inlocuieste, ci insereaza diferenta inaintea ei, cum spune ajutorul.
+/// Inainte, `--aplica 1 --la 3` stergea `SELECT 1;`.
+#[test]
+fn la_pe_o_instructiune_identica_insereaza() {
+    let d = dir("la-identic");
+    let inst = d.join("inst.json");
+    scrie_instantaneu_editare(&inst);
+    let date = d.join("date");
+    let i = inst.to_str().unwrap();
+    let ed = |extra: &[&str]| {
+        let mut a = vec![
+            "editare",
+            "--sursa",
+            i,
+            "--referinta",
+            "R",
+            "--baza",
+            "C",
+            "--obiect",
+            "dbo.p",
+        ];
+        a.extend_from_slice(extra);
+        ruleaza_in(&a, Some(&date))
+    };
+    // linia 3 din Modificata: `  SELECT 1;`, identica in martor
+    let o = ed(&["--aplica", "1", "--la", "3"]);
+    assert!(o.status.success(), "{}", err(&o));
+    let o = ed(&["--arata-final"]);
+    assert_eq!(
+        out(&o).trim_end(),
+        "CREATE PROCEDURE dbo.p AS\nBEGIN\n  SELECT 2;\n  SELECT 1;\n  SELECT 3;\n  DELETE FROM t WHERE x = 1;\nEND"
+    );
+    std::fs::remove_dir_all(&d).ok();
+}
+
 /// Auditul 2026-11-23: argumentele de server cu `--sursa` sunt eroare, nu
 /// ignorate; un text final in UTF-16 (PowerShell) se citeste; `--goleste
 /// --json` spune ce a facut; un instantaneu facut din alt instantaneu tine

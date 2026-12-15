@@ -697,10 +697,7 @@ pub fn construieste_cu(text_ref: &str, text_tinta: &str, uneste_cursor: bool) ->
         } else {
             Eticheta::Niciuna
         };
-        let loc = match r.bloc {
-            Some(b) if a.diff[b].dreapta.is_some() => gmotion_core::Loc::Inlocuieste(b),
-            _ => gmotion_core::Loc::Insereaza(r.poz_dreapta),
-        };
+        let loc = gmotion_core::loc_al_randului(&a, r);
         randuri.push(Rand {
             stanga,
             dreapta,
@@ -1106,6 +1103,26 @@ pub fn diferenta_fiecarui_rand(model: &ModelEditor) -> Vec<Option<usize>> {
 mod teste {
     /// Un grup de blocuri doar in After (instructiunile noi dintr-un corp)
     /// are eticheta lui, cu numerele din After, nu „0-0 · DOAR IN BEFORE".
+    /// K-CLI-02: chenarul „inlocuieste" e doar pe diferente; peste un bloc
+    /// identic (antetul) blocul tras se insereaza inaintea lui. Locul vine
+    /// din `core::loc_al_randului`, ca la `gmotion editare --la`.
+    #[test]
+    fn peste_un_bloc_identic_se_insereaza() {
+        let m = super::construieste(
+            "CREATE PROC dbo.p AS\nSELECT 1;\nPRINT 'nou';",
+            "CREATE PROC dbo.p AS\nSELECT 1;\nSELECT 2;",
+        );
+        let loc = |nr: usize| {
+            m.randuri
+                .iter()
+                .find(|r| r.dreapta.nr == Some(nr))
+                .and_then(|r| r.loc)
+        };
+        assert_eq!(loc(1), Some(gmotion_core::Loc::Insereaza(0)));
+        assert_eq!(loc(2), Some(gmotion_core::Loc::Insereaza(1)));
+        assert!(matches!(loc(3), Some(gmotion_core::Loc::Inlocuieste(_))));
+    }
+
     #[test]
     fn grupul_doar_in_after_are_eticheta_lui() {
         let a = "CREATE PROCEDURE dbo.uspSoldClient @client INT\nAS\nBEGIN\n    SELECT SUM(valoare) FROM dbo.Facturi WHERE client = @client;\nEND";

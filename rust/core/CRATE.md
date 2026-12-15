@@ -1,6 +1,6 @@
 # gmotion-core
 
-<!-- api-hash: d95e812a1f8db7b7 -->
+<!-- api-hash: 51cd3c4202cf2a15 -->
 
 ## Rol
 
@@ -36,7 +36,7 @@ contractul.
 | | `marcaje_pe_linii`, `e_bloc_banal` | bucatile schimbate pe liniile blocului (**in caractere**); blocurile care nu pot ancora |
 | `aliniere` | `aliniaza`, `aliniaza_cu`, `Aliniere`, `RandAliniat`, `Linie` | diff-ul asezat pe linii, ce deseneaza editorul |
 | | `diff_aliniat_cu`, `diff_aliniat_cu_raport` | diff-ul cu unirea ciclului de cursor |
-| | `aplica_blocuri`, `aplica_blocuri_la`, `Loc`, `loc_la_linie` | **„Aplica bloc"**: singura cale prin care editorul, tragerea, modul ghidat si `cli` scriu un bloc |
+| | `aplica_blocuri`, `aplica_blocuri_la`, `Loc`, `loc_la_linie`, `loc_al_randului` | **„Aplica bloc"**: singura cale prin care editorul, tragerea, modul ghidat si `cli` scriu un bloc; locul unui bloc lasat (doar o diferenta se inlocuieste) |
 | | `compune`, `compune_plasat` | textul din dreapta cu blocurile alese luate din stanga |
 | | `plasari_aliniere`, `plasari_aliniere_cu_raport` | plasarea pe o aliniere, ce arata ecranul |
 | `plasare` | `plasari`, `plasari_cu_raport`, `RaportPlasare`, `grupuri_diferente` | unde ajunge fiecare bloc care difera; grupurile cum le vede omul |

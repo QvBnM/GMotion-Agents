@@ -8,7 +8,7 @@
 
 **Actualizat:** 2026-12-15 · etapa 49 ACTIVA (`etape/49-resize-fluid.md`), sacadarea la resize; etapa 48 AMANATA (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · branch `claude/gmotion-ultima-2026-12-14`
 (acelasi commit ca `claude/friendly-darwin-c20mql`, adus pe varf pe 2026-12-07; etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
-**Poarta:** verde, 1039 teste, wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
+**Poarta:** verde, 1042 teste, wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
 
 > **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`
 > ramane cum e). Acolo `main` e protejat: intra pe el doar un PR, unit cu
@@ -78,13 +78,18 @@ Audit Kamikaze (2026-12-14): 115 gasiri, in
 `cercetare/audit-kamikaze-2026-12-14/` (README = sumar si ce s-a reparat).
 Actualizarea e reparata si publicata semnat (PR #2, numar 452; JURNAL,
 2026-12-14).
-K-CLI-01 reparat si K-CLI-02 in mare parte (2026-12-15, README-ul
-auditului). **Urmatorul pas:** restul din K-CLI-02 (`core::loc_la_linie`
-da `Inlocuieste` si pentru un bloc egal, deci `--la 1` inlocuieste antetul;
-de hotarat: insereaza, cum spune ajutorul), apoi gasirile MARE pe zone si
-pasul 5 din plan (corpusul de caracterizare), cand il da Mihai.
-**Capcana:** `core::aplica_blocuri_la` intoarce acum `Option`: `None` =
-nimic aplicat, si atunci nu se pune text final. **Decizie la Mihai:** K-LIVRARE-13, date
+K-CLI-01 si K-CLI-02 reparate (2026-12-15, README-ul auditului).
+**Astept de la Mihai:** in editor, un bloc tras peste o linie identica in
+ambele texte (antetul, o instructiune neschimbata) se insereaza inaintea ei
+(chenar verde), nu o mai inlocuieste; peste o diferenta, o inlocuieste.
+**Urmatorul pas:** gasirile MARE pe zone si pasul 5 din plan (corpusul de
+caracterizare), cand il da Mihai. **Capcane:** `core::aplica_blocuri_la`
+intoarce `Option` (`None` = nimic aplicat, nu se pune text final); locul unui
+bloc lasat se ia doar din `core::loc_al_randului`. `unelte/api-hash.sh` scoate
+acum doar elementele marcate `#[cfg(test)]` (inainte taia fisierul la primul),
+deci un `pub` din `mod teste` nu mai cere hash nou, dar API-ul din
+`core/aliniere.rs`, `core/segmentare.rs`, `fereastra/lib.rs` si
+`app/monitor.rs` cere. **Decizie la Mihai:** K-LIVRARE-13, date
 ale clientului in repo-ul public.
 
 ---

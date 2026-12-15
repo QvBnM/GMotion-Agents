@@ -256,6 +256,36 @@ fi
 # Cauza de eroare proprie: documentatia ramasa in urma codului. Singurul fel de
 # bug pe care nu-l prinde niciun test.
 titlu "CRATE.md sincronizat cu API-ul public"
+# Intai amprenta insasi: un `pub fn` aflat dupa un `#[cfg(test)]` care nu e
+# modulul de teste (un `use`, un ajutor) trebuie sa schimbe hash-ul, iar unul
+# din `mod teste` nu. Pana pe 2026-12-15 scriptul taia fisierul la primul
+# `#[cfg(test)]`, si API-ul din `core/aliniere.rs` nu intra deloc.
+proba_api="$(mktemp -d)"
+mkdir -p "$proba_api/a/src" "$proba_api/b/src" "$proba_api/c/src"
+cap='#[cfg(test)]
+use std::fmt;
+const S: &str = "{";
+pub fn unu() {}
+'
+coada='#[cfg(test)]
+mod teste {
+    pub fn ajutor() { let _ = "}"; }
+}
+'
+printf '%s%s' "$cap" "$coada" > "$proba_api/a/src/lib.rs"
+printf '%spub fn doi() {}\n%s' "$cap" "$coada" > "$proba_api/b/src/lib.rs"
+printf '%s%s' "$cap" "${coada/ajutor/altul}" > "$proba_api/c/src/lib.rs"
+ha="$("$RADACINA/unelte/api-hash.sh" "$proba_api/a")"
+hb="$("$RADACINA/unelte/api-hash.sh" "$proba_api/b")"
+hc="$("$RADACINA/unelte/api-hash.sh" "$proba_api/c")"
+rm -rf "$proba_api"
+if [ "$ha" = "$hb" ]; then
+  cade "api-hash nu vede un pub fn aflat dupa un #[cfg(test)] use"
+elif [ "$ha" != "$hc" ]; then
+  cade "api-hash numara un pub fn din mod teste"
+else
+  pas "api-hash vede API-ul de dupa un #[cfg(test)], nu si modulul de teste"
+fi
 for crate in rust/*/ rust/module/*/; do
   [ -f "$crate/Cargo.toml" ] || continue
   nume="$(basename "$crate")"

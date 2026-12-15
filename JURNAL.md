@@ -4302,3 +4302,19 @@ aduce; `editare` refuza cu GM-CLI-001 si trimite la `--aplica N` fara `--la`.
 **Alternativa respinsa:** ca `--la` sa stearga blocul pe locul lui, ca fara
 `--la`. Ar schimba si tragerea din editor (un bloc tras ar disparea), iar
 locul dat de om n-ar mai insemna nimic. Refuzul nu schimba editorul.
+
+## 2026-12-15 — Un bloc lasat peste un bloc identic se insereaza, nu il inlocuieste
+
+Restul din K-CLI-02. Editorul (din 2026-11-22, ca v3.4 `renderTargets`) si
+`editare --la` inlocuiau orice bloc al Modificatei peste care se lasa
+blocul, si unul identic in ambele texte: `--la 1` inlocuia antetul,
+`--la` pe o instructiune neschimbata o stergea.
+
+**Decizia (Mihai):** doar o diferenta se inlocuieste; pe un bloc identic
+blocul se insereaza inaintea primei lui linii, si in `cli`, si in editor.
+Regula sta intr-un singur loc, `core::loc_al_randului` (editorul o calcula
+separat).
+
+**Alternative respinse:** sa ramana „orice bloc", cu ajutorul corectat
+(antetul stricat il prinde oricum `verifica_text_final`); sa fie protejat
+doar antetul.
