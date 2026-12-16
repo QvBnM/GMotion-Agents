@@ -4555,3 +4555,14 @@ e marcat depreciat in rustls (lipsa schimbului post-cuantic): `allow` cu
 motivul in cod. Legarea win7 si importurile se vad doar in CI; pornirea pe
 Windows 7 / Server 2008 R2 real o probeaza Mihai. README-ul ramane „Windows
 10/11" pana atunci.
+
+**Completare (aceeasi zi).** Primul CI pe win7 a aratat ca `gmotion-ui.exe`
+importa `combase.dll` si `api-ms-win-core-winrt-error-l1-1-0.dll`, prin
+`windows-core` 0.62 (adus de `fontique`, fonturile lui Slint). Alternative:
+`--cfg windows_slim_errors` (scoate doar `RoOriginateErrorW`, si doar din
+CI); fontique fara DirectWrite (nu exista optiunea); incarcare intarziata.
+Ales: incarcare intarziata (`rust/app/build.rs`) plus
+`__pfnDliFailureHook2` (`rust/app/src/win7.rs`), chemat doar cand incarcarea
+cade: `combase.dll` -> `ole32.dll` (aceleasi functii pe 7),
+`RoOriginateErrorW` -> o functie goala. Pe Windows 8+ nu se schimba nimic.
+`importuri-win7.py` accepta doar aceste functii, doar intarziat.

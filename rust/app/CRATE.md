@@ -1,6 +1,6 @@
 # gmotion-app
 
-<!-- api-hash: a37dc7f705f3323b -->
+<!-- api-hash: ff53630e308a5389 -->
 
 ## Rol
 
@@ -81,6 +81,10 @@ contractul.
 7. **Cheia unui rand e `(baza, schema.nume)`.** Cu mai multe baze, acelasi
    obiect apare o data pe baza.
 8. **Nimic lung pe firul ferestrei.** Server, baza mare, scriere: `fir::Lucru`.
+9. **`gmotion-ui.exe` porneste pe Windows 7.** Ce cere `windows-core` din
+   `combase.dll` si `api-ms-win-core-winrt-error` se incarca intarziat
+   (`build.rs`); pe 7, `win7.rs` da `ole32.dll` si un `RoOriginateErrorW`
+   gol. CI-ul refuza orice alt import lipsa (`unelte/importuri-win7.py`).
 
 ## Erori tipice
 

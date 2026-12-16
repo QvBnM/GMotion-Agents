@@ -31,6 +31,14 @@ VERSIUNE_MAXIMA = (6, 1)
 DLL_LIPSA = {"shcore.dll", "combase.dll", "dcomp.dll", "coremessaging.dll"}
 PREFIXE_LIPSA = ("api-ms-win-", "ext-ms-")
 
+# Incarcate intarziat de `gmotion-ui` (rust/app/build.rs), cu inlocuitor pe 7
+# in `rust/app/src/win7.rs`: acceptate doar intarziat si doar cu functiile
+# astea. Altele, sau aceleasi importate direct, raman refuzate.
+INTARZIATE_ACOPERITE = {
+    "combase.dll": {"CoCreateFreeThreadedMarshaler", "CoTaskMemFree", "CoTaskMemAlloc"},
+    "api-ms-win-core-winrt-error-l1-1-0.dll": {"RoOriginateErrorW"},
+}
+
 # Functii din biblioteci care exista pe 7, dar au aparut mai tarziu.
 FUNCTII_LIPSA = {
     # kernel32 / kernelbase, Windows 8+
@@ -137,6 +145,12 @@ def verifica(cale, toate):
             probleme.append(f"cere {ce} {v[0]}.{v[1]} (Windows 7 e 6.1)")
     for dll, functii in sorted(imp.items()):
         baza = dll.replace(" (intarziat)", "")
+        acoperite = INTARZIATE_ACOPERITE.get(baza) if dll.endswith(" (intarziat)") else None
+        if acoperite is not None:
+            for fn in functii:
+                if fn not in acoperite:
+                    probleme.append(f"importa {fn} din {dll}, fara inlocuitor pe Windows 7")
+            continue
         if baza in DLL_LIPSA or baza.startswith(PREFIXE_LIPSA):
             probleme.append(f"importa {dll}, care nu exista pe Windows 7")
         for fn in functii:
