@@ -1,6 +1,7 @@
 # Etapa 50 — Echipa care se ocupa de PR-uri
 
-**Stare:** ACTIVA
+**Stare:** AMANATA
+**Amanata:** asteapta ca Mihai sa uneasca PR #18 (echipa porneste doar de pe `main`); lucrul s-a mutat pe etapa 51
 **Branch:** claude/echipa-pr
 **Deschisa:** 2026-12-16 · **Incheiata:** —
 

@@ -6,7 +6,7 @@
 >
 > Ordinea de pornire e in `CLAUDE.md`, sectiunea 0.
 
-**Actualizat:** 2026-12-16 · etapa 50 ACTIVA (`etape/50-echipa-pr.md`), echipa de PR-uri; etapele 49 si 48 AMANATE (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
+**Actualizat:** 2026-12-16 · etapa 51 ACTIVA (`etape/51-compatibilitate-2008.md`); etapa 50 AMANATA (asteapta unirea #18); etapele 49 si 48 AMANATE (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
 **Poarta:** verde, 1138 teste (pe varful lui #17), wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
 
 > **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`
@@ -56,8 +56,7 @@ binar. Cat sistemul trage fereastra, bucla noastra sta: diagnosticul o scrie
 `Tragere`, nu sughit. `ingusta` din shell are memorie (`ingusta-inainte`).
 Un buton nou in bara de titlu mareste `titlu-butoane`.
 
-**Bugetul de context** (`praguri.toml`, `unelte/buget.py`): CRATE.md tine
-doar contractul, detaliul sta in comentariul din cod (Mihai). **De probat
+**De probat
 pe Windows:** dublu clic pe un obiect din arborele editorului deschide tab
 nou (`DubluClic`).
 Repo-ul `QvBnM/GMotion-Agents` e cel de lucru (public, ruleset pe `main`);
@@ -79,12 +78,12 @@ fiecare PR are deciziile de confirmat si probele pe Windows / SQL Server).
 Se unesc **in ordine, #13 -> #17**: fiecare branch il contine pe cel
 dinainte; unite si publicate pe 2026-12-16. **Astept de la Mihai:**
 deciziile din PR-uri, la final.
-**2026-12-16 — etapa 50, echipa de PR-uri** (`echipa.yml`): tester pe SQL
-Server real (`unelte/proba-sql.sh`) + manager; un PR verde se uneste si se
-publica singur. Mihai aproba la final; deciziile echipei: issue-ul „Decizii
-pentru revizuirea finala". Garda K-DEPLOY-1, CRLF-ul si
-procedura semnata sunt probate pe SQL Server 2022. `sqlcmd` nu taie la un
-`GO` din comentariu bloc: K-CORE-19 poate fi relaxat (SSMS neprobat).
+**2026-12-16 — etapa 50, echipa de PR-uri** (`echipa.yml`, PR #18): tester
+pe SQL Server 2017 si 2022 (`unelte/proba-sql.sh`) + manager; un PR verde se
+uneste si se publica singur. Deciziile: issue-ul „Decizii pentru revizuirea
+finala". `sqlcmd` nu taie la un `GO` din comentariu bloc (K-CORE-19).
+**Etapa 51:** deploy pe forma de 2008 (gata pe branch); exe pentru Windows 7
+(in lucru). **Astept de la Mihai:** `proba-sql.sh` pe un 2008 / 2008 R2 real.
 **Urmatorul pas:** primul PR dupa unirea etapei 50 e proba echipei; apoi un
 PR cu o proba cazuta, care trebuie sa ramana neunit. **Capcane:**
 `workflow_run` ruleaza doar `echipa.yml` de pe `main`: o schimbare in el se
