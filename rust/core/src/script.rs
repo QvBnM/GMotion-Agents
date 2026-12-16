@@ -171,7 +171,7 @@ pub struct Script {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum FelJeton {
+pub(crate) enum FelJeton {
     Cuvant,
     Identificator,
     /// Sir literal: `text` e interiorul, cu `''` desfacut.
@@ -180,14 +180,14 @@ enum FelJeton {
 }
 
 #[derive(Debug, Clone)]
-struct Jeton {
-    fel: FelJeton,
+pub(crate) struct Jeton {
+    pub(crate) fel: FelJeton,
     /// Pentru identificatori: interiorul, fara paranteze si fara dublari.
-    text: String,
+    pub(crate) text: String,
     /// Identificator intre ghilimele (`"..."`): cu `QUOTED_IDENTIFIER OFF`
     /// e un sir (K-CORE-4).
     ghilimele: bool,
-    start: usize,
+    pub(crate) start: usize,
     sfarsit: usize,
 }
 
@@ -204,7 +204,7 @@ fn interior(bucata: &str, deschis: char, inchis: char) -> String {
 
 /// Jetoanele de cod ale unui text: cuvinte, identificatori delimitati, siruri
 /// si semne. Comentariile nu dau jetoane.
-fn jetoane(text: &str) -> Vec<Jeton> {
+pub(crate) fn jetoane(text: &str) -> Vec<Jeton> {
     let mut rez = Vec::new();
     for s in segmente(text) {
         let bucata = &text[s.start..s.sfarsit];

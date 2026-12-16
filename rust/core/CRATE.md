@@ -1,6 +1,6 @@
 # gmotion-core
 
-<!-- api-hash: a2027e12e8e35883 -->
+<!-- api-hash: 5729317462b08bb1 -->
 
 ## Rol
 
@@ -24,6 +24,7 @@ contractul.
 | Modul | Elemente | Ce face |
 |---|---|---|
 | `lexer` | `segmente`, `linii_go`, `linii_sqlcmd`, `comentariu_neinchis`, `Segment`, `Fel` | granitele cod / sir / identificator / comentariu (in octeti) si daca fiecare se inchide; liniile `GO` si comenzile / variabilele `sqlcmd`; `/*` neinchis |
+| `compatibilitate` | `constructii_dupa_2008`, `ConstructieNoua` | constructiile T-SQL mai noi de SQL Server 2008 dintr-un text (doar pe cod), cu linia si versiunea: ce n-are voie sa trimita GMotion la un server |
 | `structura` | `verifica`, `Problema`, `FelProblema`, `Bloc` | ce nu se inchide in text (`BEGIN`/`END`, `TRY`/`CATCH`, `CASE`, paranteze, siruri, `GO`), cu linia |
 | `script` | `analizeaza`, `instructiuni`, `Script`, `Instructiune`, `Actiune`, `FelObiect`, `antet_create` | ce atinge un script de deploy, batch cu batch, doar pe cod; antetul de modul adus la `CREATE <FEL>` pentru comparare |
 | `normalizare` | `norm`, `normalizeaza`, `pregateste_afisare`, `unifica_linii`, `calc_hash`, `hashbytes_sha256` | forma de comparare (doar pe cod), forma canonica, forma de afisare (care e si cea trimisa in baza), hash-ul; `HASHBYTES` ca pe server |

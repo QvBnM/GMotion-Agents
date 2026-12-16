@@ -36,6 +36,7 @@
 
 pub mod aliniere;
 pub mod clasificare;
+pub mod compatibilitate;
 pub mod diff;
 pub mod lexer;
 pub mod normalizare;
