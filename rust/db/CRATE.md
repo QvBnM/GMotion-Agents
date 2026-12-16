@@ -1,6 +1,6 @@
 # gmotion-db
 
-<!-- api-hash: 3890079df6b95fe4 -->
+<!-- api-hash: 27f4b1a6193622db -->
 
 ## Rol
 
@@ -55,8 +55,9 @@ se testeaza fara SQL Server.
 | `SursaSqlServer::verifica(baza)` | test de conexiune, intoarce `InfoServer` |
 | `SursaFixture::din_fisier(cale)` / `din_instantaneu(i)` | instantaneu (UTF-8 cu sau fara BOM, UTF-16 cu BOM) |
 | `SursaFixture::toate_obiectele()` | toate obiectele cu cod ale instantaneului, ca `(baza, "schema.nume", definitie)`: pentru cine vrea **un singur obiect** din el (panoul de comparare offline, `gmotion compara-texte --before-obiect`), nu o comparare intreaga |
-| `citeste_text(cale)` | textul unui fisier scris de om (un `.sql`), cu aceeasi regula ca instantaneul (`text_din_octeti`): UTF-8 sau UTF-16 cu BOM. Il folosesc si fereastra si `cli`, ca acelasi fisier sa nu fie citit in doua feluri |
-| `text_din_octeti(octeti)` | acelasi decodor, pentru alte fisiere date de om (textul final din `gmotion editare --din-fisier`) |
+| `citeste_text(cale)` | un `.sql` scris de om, cu regula instantaneului (`text_din_octeti`), la fel in fereastra si `cli` |
+| `citeste_octeti`, `caracter_bidi`, `caracter_invizibil` | intrare doar din fisier obisnuit, sub limita (K-CLI-05); bidi / Unicode Cf (K-CLI-14) |
+| `text_din_octeti(octeti)` | acelasi decodor (`--din-fisier`, `--plan`, `--parola-fisier`) |
 | `Instantaneu::nou/in_json/citeste` | formatul de instantaneu (pe disc il scrie `platforma::cai::scrie_atomic`), versiune `1`; `evenimente` (pe baza, optional, etapa 37) nu schimba versiunea: lipsa = gol, iar o baza din `evenimente` care nu e in `baze` e refuzata |
 
 ### Descoperire si validare
@@ -73,7 +74,7 @@ se testeaza fara SQL Server.
    `SursaSqlServer` (pe `Autentificare` era derivat pana la audit).
 2. **Numele se valideaza inainte de conectare,** nu dupa. Serverul: doar
    litere, cifre, `_ - . \ ,` (`valideaza_nume`). Baza: orice nume valid in
-   SQL Server, fara caractere de control (`valideaza_baza`) — ajunge doar in
+   SQL Server, fara caractere de control si bidi (`valideaza_baza`) — ajunge doar in
    login-ul TDS, niciodata in text SQL. Configuratia se construieste pe
    campuri, nu prin text de conexiune cu `;`.
 3. **Obiectele vin brute.** Nicio transformare in afara de `trim()` pe tip.

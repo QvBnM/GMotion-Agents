@@ -3159,3 +3159,817 @@ fn instantaneul_pastreaza_evenimentele_ddl() {
     assert!(v["evenimente"].get("MARTOR_X").is_none());
     std::fs::remove_dir_all(&d).ok();
 }
+
+/// Ruleaza binarul, dar il opreste dupa `secunde`: o comanda care atarna
+/// (un FIFO ca intrare) face testul sa cada, nu sa astepte la nesfarsit.
+/// `None` = n-a terminat la timp.
+fn ruleaza_cu_timeout(args: &[&str], dir_date: Option<&Path>, secunde: u64) -> Option<Output> {
+    let mut c = Command::new(EXE);
+    if let Some(d) = dir_date {
+        c.env("GMOTION_DIR_DATE", d);
+    }
+    let mut copil = c
+        .args(args)
+        .env("GMOTION_JURNAL", "error")
+        .env_remove("GMOTION_PAROLA")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("binarul gmotion exista");
+    let limita = std::time::Instant::now() + std::time::Duration::from_secs(secunde);
+    while std::time::Instant::now() < limita {
+        if copil.try_wait().expect("try_wait").is_some() {
+            return Some(copil.wait_with_output().expect("iesirea"));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    copil.kill().ok();
+    copil.wait().ok();
+    None
+}
+
+/// K-CLI-05 (auditul Kamikaze): un FIFO sau un dispozitiv ca fisier de
+/// intrare atarna sau umple memoria; un fisier de parola urias se citea tot.
+#[cfg(unix)]
+#[test]
+fn intrarile_care_nu_sunt_fisiere_obisnuite_se_refuza() {
+    let d = dir("k-cli-05");
+    let inst = d.join("inst.json");
+    scrie_instantaneu(&inst);
+    let i = inst.to_str().unwrap();
+    let fifo = d.join("fifo");
+    let st = Command::new("mkfifo").arg(&fifo).status().unwrap();
+    assert!(st.success());
+    let f = fifo.to_str().unwrap();
+    let cazuri: Vec<(Vec<&str>, &str)> = vec![
+        (vec!["baze", "--sursa", f], "GM-DB-007"),
+        (
+            vec!["compara-texte", "--before", f, "--after", i],
+            "GM-DB-015",
+        ),
+        (
+            vec![
+                "baze",
+                "--server",
+                "127.0.0.1",
+                "--port",
+                "1",
+                "--utilizator",
+                "sa",
+                "--parola-fisier",
+                f,
+            ],
+            "GM-CLI-002",
+        ),
+        (
+            vec![
+                "editare",
+                "--sursa",
+                i,
+                "--referinta",
+                "Referinta",
+                "--baza",
+                "Client1",
+                "--obiect",
+                "dbo.pClienti",
+                "--din-fisier",
+                f,
+            ],
+            "GM-CLI-003",
+        ),
+        (
+            vec![
+                "deploy",
+                "--sursa",
+                i,
+                "--referinta",
+                "Referinta",
+                "--plan",
+                f,
+                "--amprenta",
+                "00",
+            ],
+            "GM-CLI-003",
+        ),
+    ];
+    for (args, cod) in &cazuri {
+        let o = ruleaza_cu_timeout(args, Some(&d), 10)
+            .unwrap_or_else(|| panic!("{args:?}: atarna pe un FIFO"));
+        assert!(!o.status.success(), "{args:?}: {}", out(&o));
+        assert!(err(&o).contains(cod), "{args:?}: {}", err(&o));
+    }
+    // o parola de 8 KiB nu e o parola
+    let mare = d.join("parola.txt");
+    std::fs::write(&mare, "x".repeat(8 * 1024)).unwrap();
+    let o = ruleaza_cu_timeout(
+        &[
+            "baze",
+            "--server",
+            "127.0.0.1",
+            "--port",
+            "1",
+            "--utilizator",
+            "sa",
+            "--parola-fisier",
+            mare.to_str().unwrap(),
+        ],
+        Some(&d),
+        30,
+    )
+    .expect("nu atarna");
+    assert!(err(&o).contains("GM-CLI-002"), "{}", err(&o));
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// K-CLI-06 (auditul Kamikaze): rulari `revizuire` in paralel pe aceeasi
+/// sesiune: fiecare citea, bifa si scria peste celelalte. Din 20 de bife
+/// ramaneau 9, toate cu iesire 0.
+#[test]
+fn revizuirile_in_paralel_nu_se_pierd() {
+    let d = dir("k-cli-06");
+    let inst = d.join("inst.json");
+    let n = 12;
+    let ob = |i: usize, corp: &str| {
+        serde_json::json!({
+            "schema": "dbo", "nume": format!("p{i}"), "tip": "P",
+            "definitie": format!("CREATE PROCEDURE dbo.p{i} AS\nSELECT {corp}"),
+        })
+    };
+    let r: Vec<_> = (0..n).map(|i| ob(i, "1")).collect();
+    let c: Vec<_> = (0..n).map(|i| ob(i, "2")).collect();
+    let v = serde_json::json!({
+        "versiune": 1, "server": "SRV-TEST", "creat": "2026-12-15T10:00:00Z",
+        "baze": {"R": r, "C": c},
+    });
+    std::fs::write(&inst, v.to_string()).unwrap();
+    let i = inst.to_str().unwrap();
+    let copii: Vec<_> = (0..n)
+        .map(|k| {
+            Command::new(EXE)
+                .env("GMOTION_DIR_DATE", &d)
+                .env("GMOTION_JURNAL", "error")
+                .args([
+                    "revizuire",
+                    "--sursa",
+                    i,
+                    "--referinta",
+                    "R",
+                    "--marcheaza",
+                    &format!("dbo.p{k}"),
+                ])
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    for mut c in copii {
+        assert!(c.wait().unwrap().success());
+    }
+    let o = ruleaza_in(
+        &["--json", "revizuire", "--sursa", i, "--referinta", "R"],
+        Some(&d),
+    );
+    assert!(o.status.success(), "{}", err(&o));
+    let v: serde_json::Value = serde_json::from_str(&out(&o)).unwrap();
+    assert_eq!(v["revizuite"], n, "{v}");
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// K-CLI-07 (auditul Kamikaze): o scriere esuata pe iesirea standard (disc
+/// plin la redirectare) dadea cod 0: o rulare programata raporta succes cu un
+/// fisier gol. Iesirea inchisa (`>&-`) nu se poate prinde: Rust o redeschide
+/// pe `/dev/null` la pornire, deci e totuna cu `> /dev/null`.
+#[cfg(target_os = "linux")]
+#[test]
+fn iesirea_care_nu_se_poate_scrie_da_cod_nenul() {
+    let d = dir("k-cli-07");
+    let inst = d.join("inst.json");
+    scrie_instantaneu(&inst);
+    let i = inst.to_str().unwrap();
+    for json in [false, true] {
+        let mut args = vec!["compara", "--sursa", i, "--referinta", "Referinta"];
+        if json {
+            args.insert(0, "--json");
+        }
+        let plin = std::fs::OpenOptions::new()
+            .write(true)
+            .open("/dev/full")
+            .unwrap();
+        let o = Command::new(EXE)
+            .args(&args)
+            .env("GMOTION_JURNAL", "error")
+            .stdout(plin)
+            .output()
+            .unwrap();
+        assert!(!o.status.success(), "json={json}: {}", err(&o));
+        assert!(err(&o).contains("GM-CLI-011"), "json={json}: {}", err(&o));
+    }
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// K-CLI-08 (auditul Kamikaze): `eprintln!` da panica (101) cand iesirea de
+/// erori nu se poate scrie: o comanda reusita cu progresul pe un disc plin,
+/// sau o eroare cu `2>&1 | head`, ieseau cu 101 in loc de 0 / 1.
+#[cfg(target_os = "linux")]
+#[test]
+fn iesirea_de_erori_care_nu_se_scrie_nu_da_panica() {
+    let d = dir("k-cli-08");
+    let inst = d.join("inst.json");
+    scrie_instantaneu(&inst);
+    let i = inst.to_str().unwrap();
+    let ruleaza_plin = |args: &[&str]| {
+        let plin = std::fs::OpenOptions::new()
+            .write(true)
+            .open("/dev/full")
+            .unwrap();
+        Command::new(EXE)
+            .args(args)
+            .env("GMOTION_JURNAL", "error")
+            .stderr(plin)
+            .output()
+            .unwrap()
+    };
+    let o = ruleaza_plin(&[
+        "--json",
+        "compara",
+        "--sursa",
+        i,
+        "--referinta",
+        "Referinta",
+    ]);
+    assert_eq!(o.status.code(), Some(0), "{}", out(&o));
+    let o = ruleaza_plin(&["compara", "--sursa", i, "--referinta", "Inexistenta"]);
+    assert_eq!(o.status.code(), Some(1));
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// K-CLI-08: `println!` / `eprintln!` dau panica pe o teava inchisa sau pe
+/// un disc plin. Iesirea trece prin `scrie!`, erorile prin `eroare!`.
+#[test]
+fn sursele_cli_nu_folosesc_println() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    for f in std::fs::read_dir(&src).unwrap() {
+        let cale = f.unwrap().path();
+        let text = std::fs::read_to_string(&cale).unwrap();
+        for (nr, l) in text.lines().enumerate() {
+            let cod = l.split("//").next().unwrap_or("");
+            for m in ["println!", "print!(", "eprint!(", "eprintln!"] {
+                assert!(
+                    !cod.contains(m),
+                    "{}:{}: {m} poate da panica: {l}",
+                    cale.display(),
+                    nr + 1
+                );
+            }
+        }
+    }
+}
+
+/// K-CLI-10 (auditul Kamikaze): fisierul de parola scris de PowerShell 5.1
+/// cu `>` (UTF-16LE cu BOM) era refuzat cu „not valid UTF-8", iar UTF-16
+/// fara BOM trecea ca parola cu NUL-uri si dadea „login refuzat".
+#[test]
+fn parola_din_fisier_utf16_se_citeste_si_nul_urile_se_refuza() {
+    let d = dir("k-cli-10");
+    let baze = |f: &Path| {
+        ruleaza_cu_timeout(
+            &[
+                "baze",
+                "--server",
+                "127.0.0.1",
+                "--port",
+                "1",
+                "--utilizator",
+                "sa",
+                "--parola-fisier",
+                f.to_str().unwrap(),
+            ],
+            Some(&d),
+            60,
+        )
+        .expect("nu atarna")
+    };
+    let mut bom = vec![0xFF, 0xFE];
+    bom.extend("Sec\r\n".encode_utf16().flat_map(u16::to_le_bytes));
+    let f = d.join("pw16bom.txt");
+    std::fs::write(&f, &bom).unwrap();
+    let o = baze(&f);
+    // parola s-a citit: comanda ajunge la conectare (portul 1 nu raspunde)
+    assert!(!err(&o).contains("GM-CLI-002"), "{}", err(&o));
+    let f = d.join("pw16.txt");
+    std::fs::write(&f, b"S\0e\0c\0\n\0").unwrap();
+    let o = baze(&f);
+    assert!(err(&o).contains("GM-CLI-002"), "{}", err(&o));
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// K-CLI-11 (auditul Kamikaze): un plan salvat din PowerShell sau Notepad
+/// (UTF-8 cu BOM, UTF-16) era refuzat, desi instantaneul le accepta.
+#[test]
+fn planul_cu_bom_sau_utf16_se_citeste() {
+    let d = dir("k-cli-11");
+    let inst = d.join("inst.json");
+    scrie_instantaneu(&inst);
+    let i = inst.to_str().unwrap();
+    let p = d.join("p.json");
+    let o = ruleaza_in(
+        &[
+            "plan",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+            "-o",
+            p.to_str().unwrap(),
+        ],
+        Some(&d),
+    );
+    assert!(o.status.success(), "{}", err(&o));
+    let a = amprenta(&o);
+    let text = std::fs::read_to_string(&p).unwrap();
+    let mut bom = vec![0xEF, 0xBB, 0xBF];
+    bom.extend(text.as_bytes());
+    let mut utf16 = vec![0xFF, 0xFE];
+    utf16.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
+    for (nume, octeti) in [("bom", bom), ("utf16", utf16)] {
+        let cale = d.join(format!("p-{nume}.json"));
+        std::fs::write(&cale, octeti).unwrap();
+        let dep = d.join(format!("dep-{nume}"));
+        let o = ruleaza_in(
+            &[
+                "deploy",
+                "--sursa",
+                i,
+                "--referinta",
+                "Referinta",
+                "--plan",
+                cale.to_str().unwrap(),
+                "--amprenta",
+                &a,
+                "-d",
+                dep.to_str().unwrap(),
+            ],
+            Some(&d),
+        );
+        assert!(o.status.success(), "{nume}: {}", err(&o));
+    }
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// K-CLI-12 (auditul Kamikaze): erorile de argumente (lipsa, necunoscute,
+/// valori gresite) veneau direct de la clap: fara cod GM si fara JSON sub
+/// `--json`.
+#[test]
+fn erorile_de_argumente_au_cod_si_json() {
+    for args in [
+        vec!["--json", "compara", "--sursa", "x.json"],
+        vec!["--json", "nu-exista"],
+        vec!["--json", "editare", "--aplica", "-1"],
+        vec!["--json"],
+    ] {
+        let o = ruleaza(&args);
+        assert!(!o.status.success(), "{args:?}");
+        assert!(out(&o).is_empty(), "{args:?}: {}", out(&o));
+        let v: serde_json::Value =
+            serde_json::from_str(&err(&o)).unwrap_or_else(|e| panic!("{args:?}: {e}: {}", err(&o)));
+        assert_eq!(v["eroare"]["cod"], "GM-CLI-001", "{args:?}: {v}");
+    }
+    let o = ruleaza(&["compara", "--sursa", "x.json"]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(err(&o).starts_with("Eroare: [GM-CLI-001]"), "{}", err(&o));
+    assert!(err(&o).contains("--referinta"), "{}", err(&o));
+    // ajutorul si versiunea raman pe iesirea standard, cu 0
+    for args in [vec!["--help"], vec!["--version"], vec!["compara", "--help"]] {
+        let o = ruleaza(&args);
+        assert!(o.status.success(), "{args:?}: {}", err(&o));
+        assert!(!out(&o).is_empty(), "{args:?}");
+    }
+}
+
+/// K-CLI-13 (auditul Kamikaze): argumente contradictorii sau goale erau
+/// acceptate tacut, sau refuzate abia dupa citirea tuturor bazelor.
+#[test]
+fn argumentele_contradictorii_sau_goale_se_refuza() {
+    let d = dir("k-cli-13");
+    let inst = d.join("inst.json");
+    scrie_instantaneu(&inst);
+    let i = inst.to_str().unwrap();
+    let rev = |a: &'static str, b: &'static str| {
+        vec![
+            "revizuire",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+            a,
+            "dbo.pClienti",
+            b,
+            "DBO.PCLIENTI",
+        ]
+    };
+    let cazuri: Vec<Vec<&str>> = vec![
+        rev("--marcheaza", "--omite"),
+        rev("--marcheaza", "--scoate"),
+        rev("--omite", "--scoate"),
+        vec!["baze", "--server", "SRV", "--utilizator", ""],
+        vec!["baze", "--server", "SRV", "--port", "0"],
+        vec![
+            "editare",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+            "--baza",
+            "Client1",
+            "--obiect",
+            "dbo.pClienti",
+            "--pe-server",
+        ],
+        vec![
+            "editare",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+            "--baza",
+            "Referinta",
+            "--obiect",
+            "dbo.pClienti",
+        ],
+    ];
+    for args in &cazuri {
+        let o = ruleaza_in(args, Some(&d));
+        assert!(!o.status.success(), "{args:?}: {}", out(&o));
+        // `--pe-server` pe instantaneu pastreaza codul de dinainte
+        let cod = if args.contains(&"--pe-server") {
+            "GM-DB-012"
+        } else {
+            "GM-CLI-001"
+        };
+        assert!(err(&o).contains(cod), "{args:?}: {}", err(&o));
+        // refuzat inainte de citire: progresul nu apare
+        assert!(!out(&o).contains("Citesc"), "{args:?}: {}", out(&o));
+    }
+    // nimic nu s-a salvat din revizuirile refuzate
+    let o = ruleaza_in(
+        &[
+            "--json",
+            "revizuire",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+        ],
+        Some(&d),
+    );
+    let v: serde_json::Value = serde_json::from_str(&out(&o)).unwrap();
+    assert_eq!(v["revizuite"], 0, "{v}");
+    assert_eq!(v["omise"].as_array().unwrap().len(), 0, "{v}");
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// K-CLI-14 (auditul Kamikaze): caracterele bidi si de latime zero din
+/// numele venite dintr-un instantaneu ajungeau brute in terminal: un
+/// U+202E intorcea vizual restul randului, iar coloanele se decalau.
+#[test]
+fn caracterele_bidi_si_invizibile_nu_ajung_in_terminal() {
+    let d = dir("k-cli-14");
+    let inst = d.join("inst.json");
+    let ob = |nume: &str, corp: &str| {
+        serde_json::json!({
+            "schema": "dbo", "nume": nume, "tip": "P",
+            "definitie": format!("CREATE PROCEDURE dbo.x AS\nSELECT {corp}"),
+        })
+    };
+    let v = serde_json::json!({
+        "versiune": 1, "server": "SRV-TEST", "creat": "2026-12-15T10:00:00Z",
+        "baze": {
+            "Ref": [ob("p\u{202E}gnp.exe", "1"), ob("zw\u{200B}sp", "1")],
+            "C": [ob("p\u{202E}gnp.exe", "2"), ob("zw\u{200B}sp", "2")],
+        },
+    });
+    std::fs::write(&inst, v.to_string()).unwrap();
+    let o = ruleaza(&[
+        "compara",
+        "--sursa",
+        inst.to_str().unwrap(),
+        "--referinta",
+        "Ref",
+    ]);
+    assert!(o.status.success(), "{}", err(&o));
+    for c in ['\u{202E}', '\u{200B}'] {
+        assert!(!out(&o).contains(c), "{:?}: {}", c, out(&o));
+    }
+    assert!(out(&o).contains("dbo.p?gnp.exe"), "{}", out(&o));
+    // o baza cu nume bidi e refuzata la citirea instantaneului
+    let v = serde_json::json!({
+        "versiune": 1, "server": "SRV-TEST", "creat": "2026-12-15T10:00:00Z",
+        "baze": {"Ref\u{202E}": [ob("p", "1")], "C": [ob("p", "2")]},
+    });
+    std::fs::write(&inst, v.to_string()).unwrap();
+    let o = ruleaza(&["baze", "--sursa", inst.to_str().unwrap()]);
+    assert!(!o.status.success(), "{}", out(&o));
+    assert!(err(&o).contains("GM-DB-007"), "{}", err(&o));
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// K-CLI-15 (auditul Kamikaze): `--obiect DBO.PCLIENTI` mergea, dar
+/// `--referinta referinta`, `--baze client1` si `--before-obiect` cu alte
+/// majuscule nu; `[dbo].[pClienti]` (copiat din SSMS) nu era gasit; iar
+/// `impact` spunea „nu difera" despre un obiect care nu exista.
+#[test]
+fn numele_se_potrivesc_la_fel_in_toate_comenzile() {
+    let d = dir("k-cli-15");
+    let inst = d.join("inst.json");
+    scrie_instantaneu(&inst);
+    let i = inst.to_str().unwrap();
+    let o = ruleaza_in(
+        &[
+            "--json",
+            "compara",
+            "--sursa",
+            i,
+            "--referinta",
+            "referinta",
+            "--baze",
+            "client1",
+        ],
+        Some(&d),
+    );
+    assert!(o.status.success(), "{}", err(&o));
+    let v: serde_json::Value = serde_json::from_str(&out(&o)).unwrap();
+    assert_eq!(v["referinta"], "Referinta");
+    assert_eq!(v["baze"][0], "Client1");
+    // bifa pusa cu alte majuscule e aceeasi sesiune cu cea cu numele exact
+    let o = ruleaza_in(
+        &[
+            "revizuire",
+            "--sursa",
+            i,
+            "--referinta",
+            "REFERINTA",
+            "--marcheaza",
+            "[dbo].[pClienti]",
+        ],
+        Some(&d),
+    );
+    assert!(o.status.success(), "{}", err(&o));
+    let o = ruleaza_in(
+        &[
+            "--json",
+            "revizuire",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+        ],
+        Some(&d),
+    );
+    let v: serde_json::Value = serde_json::from_str(&out(&o)).unwrap();
+    assert_eq!(v["revizuite"], 1, "{v}");
+    let script = d.join("x.sql");
+    std::fs::write(&script, "CREATE PROCEDURE dbo.pClienti AS\nSELECT 1\n").unwrap();
+    let script = script.to_str().unwrap().to_string();
+    for args in [
+        vec![
+            "diferente",
+            "--sursa",
+            i,
+            "--referinta",
+            "referinta",
+            "--baza",
+            "CLIENT1",
+            "--obiect",
+            "[dbo].[pClienti]",
+        ],
+        vec![
+            "impact",
+            "--sursa",
+            i,
+            "--referinta",
+            "referinta",
+            "--obiect",
+            "[DBO].[PCLIENTI]",
+        ],
+        vec![
+            "editare",
+            "--sursa",
+            i,
+            "--referinta",
+            "referinta",
+            "--baza",
+            "client1",
+            "--obiect",
+            "[dbo].[pClienti]",
+        ],
+        vec![
+            "analizeaza-script",
+            "--sursa",
+            i,
+            "--baza",
+            "client1",
+            "--script",
+            &script,
+        ],
+        vec![
+            "compara-texte",
+            "--before",
+            i,
+            "--before-obiect",
+            "referinta:[DBO].[PCLIENTI]",
+            "--after",
+            i,
+            "--after-obiect",
+            "CLIENT1:dbo.pclienti",
+        ],
+    ] {
+        let o = ruleaza_in(&args, Some(&d));
+        assert!(o.status.success(), "{args:?}: {}", err(&o));
+    }
+    let o = ruleaza_in(
+        &[
+            "impact",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+            "--obiect",
+            "dbo.nope",
+        ],
+        Some(&d),
+    );
+    assert!(err(&o).contains("nu exista"), "{}", err(&o));
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// JSON-ul compact al unui JSON formatat de serde (`to_string_pretty`):
+/// spatiile din afara sirurilor dispar, ordinea cheilor ramane.
+fn compact(json: &str) -> String {
+    let mut out = String::new();
+    let (mut in_sir, mut scapat) = (false, false);
+    for c in json.chars() {
+        if in_sir {
+            out.push(c);
+            match (scapat, c) {
+                (true, _) => scapat = false,
+                (false, '\\') => scapat = true,
+                (false, '"') => in_sir = false,
+                _ => {}
+            }
+        } else if c == '"' {
+            in_sir = true;
+            out.push(c);
+        } else if !c.is_whitespace() {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// K-CLI-17 (auditul Kamikaze): mesaje care spun altceva decat se intampla.
+#[test]
+fn mesajele_spun_ce_se_intampla() {
+    let d = dir("k-cli-17");
+    let inst = d.join("inst.json");
+    scrie_instantaneu(&inst);
+    let i = inst.to_str().unwrap();
+
+    // progresul cu termenii CLI-ului, nu Before / After
+    let o = ruleaza_in(
+        &["compara", "--sursa", i, "--referinta", "Referinta"],
+        Some(&d),
+    );
+    assert!(!out(&o).contains("Before"), "{}", out(&o));
+    assert!(out(&o).contains("in martor"), "{}", out(&o));
+
+    // `compara --detalii`: fara spatii la capatul randului
+    let o = ruleaza_in(
+        &[
+            "compara",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+            "--detalii",
+        ],
+        Some(&d),
+    );
+    for l in out(&o).lines() {
+        assert_eq!(l, l.trim_end(), "spatii la capat: {l:?}");
+    }
+
+    // instantaneu din instantaneu: nu „de pe server", si data capturii ramane
+    let copie = d.join("copie.json");
+    let o = ruleaza_in(
+        &["instantaneu", "--sursa", i, "-o", copie.to_str().unwrap()],
+        Some(&d),
+    );
+    assert!(o.status.success(), "{}", err(&o));
+    assert!(!out(&o).contains("de pe server"), "{}", out(&o));
+    let v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&copie).unwrap()).unwrap();
+    assert_eq!(v["creat"], "2026-11-17T10:00:00Z");
+
+    // `--la` peste margine: fara sintaxa Rust
+    let o = ruleaza_in(
+        &[
+            "editare",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+            "--baza",
+            "Client1",
+            "--obiect",
+            "dbo.pClienti",
+            "--aplica",
+            "1",
+            "--la",
+            "99",
+        ],
+        Some(&d),
+    );
+    assert!(err(&o).contains("GM-CLI-001"), "{}", err(&o));
+    assert!(!err(&o).contains("..="), "{}", err(&o));
+
+    // `deploy --plan` nu spune „n-a mai fost atinsa" inainte de un refuz
+    let p = d.join("p.json");
+    let o = ruleaza_in(
+        &[
+            "plan",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+            "-o",
+            p.to_str().unwrap(),
+        ],
+        Some(&d),
+    );
+    assert!(o.status.success(), "{}", err(&o));
+    let text = std::fs::read_to_string(&p).unwrap();
+    let (inainte, rest) = text.split_once("\"pasi\": [").unwrap();
+    let (pas, dupa) = rest.split_once("}").unwrap();
+    let dublat = format!("{inainte}\"pasi\": [{pas}}},{pas}}}{dupa}");
+    let compactat = compact(&dublat);
+    std::fs::write(&p, &compactat).unwrap();
+    let a = gmotion_core::calc_hash(&compactat);
+    let dep = d.join("dep");
+    let o = ruleaza_in(
+        &[
+            "deploy",
+            "--sursa",
+            i,
+            "--referinta",
+            "Referinta",
+            "--plan",
+            p.to_str().unwrap(),
+            "--amprenta",
+            &a,
+            "-d",
+            dep.to_str().unwrap(),
+        ],
+        Some(&d),
+    );
+    assert!(err(&o).contains("GM-MOD-013"), "{}", err(&o));
+    assert!(!out(&o).contains("n-a mai fost atinsa"), "{}", out(&o));
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// K-CLI-17: `compara-texte --before-obiect` arata obiectul ales, nu numele
+/// din textul lui (dupa `sp_rename`, textul pastreaza numele vechi).
+#[test]
+fn compara_texte_arata_obiectul_ales() {
+    let d = dir("k-cli-17-texte");
+    let inst = d.join("inst.json");
+    let v = serde_json::json!({
+        "versiune": 1, "server": "SRV-TEST", "creat": "2026-12-15T10:00:00Z",
+        "baze": {
+            "R": [{"schema": "dbo", "nume": "pNou", "tip": "P",
+                   "definitie": "CREATE PROCEDURE dbo.pVechi AS\nSELECT 1"}],
+            "C": [{"schema": "dbo", "nume": "pNou", "tip": "P",
+                   "definitie": "CREATE PROCEDURE dbo.pVechi AS\nSELECT 2"}],
+        },
+    });
+    std::fs::write(&inst, v.to_string()).unwrap();
+    let i = inst.to_str().unwrap();
+    let o = ruleaza(&[
+        "--json",
+        "compara-texte",
+        "--before",
+        i,
+        "--before-obiect",
+        "R:dbo.pNou",
+        "--after",
+        i,
+        "--after-obiect",
+        "C:dbo.pNou",
+        "--detalii",
+    ]);
+    assert!(o.status.success(), "{}", err(&o));
+    let v: serde_json::Value = serde_json::from_str(&out(&o)).unwrap();
+    assert_eq!(v["randuri"][0]["obiect"], "dbo.pNou", "{v}");
+    assert_eq!(v["detalii"][0]["obiect"], "dbo.pNou", "{v}");
+    std::fs::remove_dir_all(&d).ok();
+}

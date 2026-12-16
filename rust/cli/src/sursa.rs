@@ -23,7 +23,8 @@ pub struct ArgumenteSursa {
     /// Nu `conflicts_with = "sursa"`: refuzul il face `deschide`, cu
     /// `GM-CLI-001` si un mesaj care spune de ce. Mesajul lui clap („cannot
     /// be used with") n-are cod stabil.
-    #[arg(long, requires = "server")]
+    /// Portul 0 nu e un port: se refuza la citirea argumentelor (K-CLI-13).
+    #[arg(long, requires = "server", value_parser = clap::value_parser!(u16).range(1..))]
     pub port: Option<u16>,
 
     /// Verificarea certificatului serverului: `nevalidat` (implicit, ca in

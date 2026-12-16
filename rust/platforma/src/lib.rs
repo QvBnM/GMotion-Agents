@@ -35,4 +35,6 @@ pub mod timp;
 pub use configurare::Configurare;
 pub use eroare::{valideaza_identificator, Eroare, Rezultat};
 pub use modul::{CerinteBaze, Ecran, Modul, Registru, Ruta, METODE_PLATFORMA};
-pub use sesiune::{server_normalizat, slug, slug_sesiune, Sesiune, Sesiuni, VERSIUNE_SESIUNE};
+pub use sesiune::{
+    server_normalizat, slug, slug_sesiune, LacatSesiune, Sesiune, Sesiuni, VERSIUNE_SESIUNE,
+};
