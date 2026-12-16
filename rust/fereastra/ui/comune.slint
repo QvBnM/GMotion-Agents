@@ -124,6 +124,8 @@ export global Texte {
     in-out property <string> neintrodus;
     in-out property <string> niciun-json;
     in-out property <string> niciun-obiect;
+    in-out property <string> nimic-de-comparat;
+    in-out property <string> baze-identice;
     in-out property <string> gata-diferentele;
     in-out property <string> obiect-cap;
     in-out property <string> omis;
@@ -176,6 +178,7 @@ export global Texte {
     in-out property <string> cont-windows;
     in-out property <string> tip;
     in-out property <string> toate-bazele;
+    in-out property <string> toate-tipurile;
     in-out property <string> toate-in-plan;
     in-out property <string> toate-starile;
     in-out property <string> trage-peste;
@@ -2423,6 +2426,22 @@ export component Despre inherits Rectangle {
                 Text { text: Texte.despre; font-family: Tema.font-ui; font-size: 16px; font-weight: 600; color: Tema.text; horizontal-stretch: 1; }
                 Buton { text: Texte.inchide-esc; apasat => { root.inchide(); } }
             }
+            // Atribuirea Slint sta sus, in afara derularii: licenta cere sa
+            // se vada, iar jos, la 900x560 sau pe un ecran scalat, iesea pe
+            // jumatate din card (K-UI-10). `AboutSlint` are culorile lui,
+            // gandite pe fond deschis: in modul intunecat versiunea de sub
+            // sigla nu se vedea, de-aia patul.
+            HorizontalLayout {
+                alignment: start;
+                Rectangle {
+                    background: Tema.pat-sigla;
+                    border-radius: 10px;
+                    HorizontalLayout {
+                        padding: 8px;
+                        AboutSlint { }
+                    }
+                }
+            }
             Flickable {
                 vertical-stretch: 1;
                 content-height: continut.preferred-height;
@@ -2458,23 +2477,58 @@ export component Despre inherits Rectangle {
                             apasat => { Actualizare.aplica(); }
                         }
                     }
-                    // `AboutSlint` are culorile lui, gandite pe fond deschis: in
-                    // modul intunecat versiunea de sub sigla nu se vedea
-                    HorizontalLayout {
-                        alignment: start;
-                        Rectangle {
-                            background: Tema.pat-sigla;
-                            border-radius: 10px;
-                            HorizontalLayout {
-                                padding: 8px;
-                                AboutSlint { }
-                            }
-                        }
-                    }
                 }
             }
         }
     }
+}
+
+// ---- Ajutorul, Configurarea si Despre pe ecranele fara panouri proprii
+// (editor, deploy, offline, sesiuni, „in curand"). Lista si conectarea le au
+// pe ale lor; restul ecranelor le primesc de aici, din shell, peste ecranul
+// vizibil. Pana la K-UI-3 (auditul Kamikaze 2026-12-14) randul din bara
+// aprindea panoul pe ecranul de conectare, ascuns: clicul nu facea nimic, iar
+// panoul sarea in fata la deconectare.
+export global Dialoguri {
+    in-out property <bool> ajutor;
+    in-out property <bool> setari;
+    in-out property <bool> despre;
+    in-out property <string> text-ajutor;
+    in-out property <string> text-despre;
+    in-out property <string> certificat;
+    callback schimba-certificatul();
+    public function inchide() {
+        root.ajutor = false;
+        root.setari = false;
+        root.despre = false;
+    }
+}
+
+// Modale si la tastatura, ca in lista: tastele nu ajung la ecranul de
+// dedesubt; Esc (si F1 pe ajutor) inchide.
+export component DialoguriShell inherits Rectangle {
+    forward-focus: taste;
+    taste := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape || (e.text == Key.F1 && Dialoguri.ajutor)) { Dialoguri.inchide(); }
+            return accept;
+        }
+    }
+    if Dialoguri.ajutor: Ajutor {
+        text: Dialoguri.text-ajutor;
+        inchide => { Dialoguri.ajutor = false; }
+        despre => { Dialoguri.ajutor = false; Dialoguri.despre = true; }
+    }
+    if Dialoguri.setari: PanouSetari {
+        certificat: Dialoguri.certificat;
+        schimba-certificatul => { Dialoguri.schimba-certificatul(); }
+        inchide => { Dialoguri.setari = false; }
+    }
+    if Dialoguri.despre: Despre {
+        text: Dialoguri.text-despre;
+        inchide => { Dialoguri.despre = false; }
+    }
+    init => { taste.focus(); }
 }
 
 // ---- Sfatul la hover (tooltip): un singur loc pentru toata aplicatia.

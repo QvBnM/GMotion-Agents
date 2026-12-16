@@ -807,6 +807,19 @@ impl Aplicatie {
             .map(|o| format!("{}/{}.{}", o.baza, o.schema, o.nume))
     }
 
+    /// Pozitia de acum, intre vizibile, a obiectului `(baza, schema.nume)`.
+    /// Un clic poarta obiectul de pe randul aratat, nu pozitia: detaliile vin
+    /// pe loturi si resorteaza lista intre desenare si clic, iar pozitia
+    /// veche nimerea alt obiect (K-UI-14).
+    pub fn pozitia_cheii(&self, baza: &str, id: &str) -> Option<usize> {
+        self.lista.vizibile().iter().position(|&i| {
+            self.lista
+                .obiecte()
+                .get(i)
+                .is_some_and(|o| o.baza == baza && o.id() == id)
+        })
+    }
+
     /// Randul obiectului, dupa `(baza, schema.nume)`: acelasi obiect apare o
     /// data pentru fiecare baza comparata, deci o cautare dupa nume singur
     /// loveste randul gresit.
@@ -1532,10 +1545,22 @@ impl Aplicatie {
 
     /// Randurile compararii pentru obiectele vizibile acum, in ordinea
     /// afisata: exact ce vede utilizatorul, nu toata compararea.
+    ///
+    /// Randul fiecarui obiect se ia dintr-un index `(baza, schema.nume)`, nu
+    /// cu `rand()` (cautare liniara): pe 21.000 de obiecte exportul CSV facea
+    /// ~2*10^8 comparatii pe firul ferestrei (K-UI-15), ca `plan()` inainte.
     pub fn randuri_vizibile(&self) -> Vec<Rand> {
+        // primul rand castiga, ca la `rand()`
+        let mut index: std::collections::HashMap<(&str, &str), &Rand> =
+            std::collections::HashMap::with_capacity(self.randuri.len());
+        for r in &self.randuri {
+            index
+                .entry((r.baza.as_str(), r.obiect.as_str()))
+                .or_insert(r);
+        }
         (0..self.lista.vizibile().len())
             .filter_map(|p| self.lista.obiect(p))
-            .filter_map(|o| self.rand(&o.baza, &o.id()))
+            .filter_map(|o| index.get(&(o.baza.as_str(), o.id().as_str())).copied())
             .cloned()
             .collect()
     }
@@ -2164,6 +2189,67 @@ mod teste {
         assert!(!app.lista().descrescator());
         assert_eq!(app.lista().vizibile().len(), implicite);
         assert!(app.lista().selectat().is_some());
+    }
+
+    /// Un clic poarta obiectul de pe randul aratat, nu pozitia: lista se
+    /// poate resorta (detaliile vin pe loturi) intre desenare si clic.
+    /// `pozitia_cheii` gaseste randul de acum al obiectului clicat (K-UI-14,
+    /// auditul Kamikaze 2026-12-14).
+    #[test]
+    fn clicul_gaseste_obiectul_dupa_cheie_si_dupa_resortare() {
+        use gmotion_fereastra::model_lista::Ordine;
+        let mut app = aplicatie();
+        app.comanda(Comanda::Filtreaza(None));
+        app.comanda(Comanda::Sorteaza(Ordine::Nume));
+        let inainte = app.pozitia_cheii("Client1", "dbo.pA");
+        app.comanda(Comanda::Sorteaza(Ordine::Nume));
+        let dupa = app.pozitia_cheii("Client1", "dbo.pA");
+        assert_ne!(inainte, dupa, "resortata, pA si-a schimbat randul");
+        let p = dupa.expect("pA e vizibil");
+        app.comanda(Comanda::ClicPeRand(p));
+        assert_eq!(app.lista().obiect(p).map(|o| o.id()), Some("dbo.pA".into()));
+        assert_eq!(app.pozitia_cheii("Client1", "dbo.nuExista"), None);
+        assert_eq!(app.pozitia_cheii("AltaBaza", "dbo.pA"), None);
+    }
+
+    /// Exportul CSV gaseste randul fiecarui obiect vizibil printr-un index,
+    /// nu printr-o cautare liniara pe obiect: pe 21.000 de obiecte erau
+    /// ~2*10^8 comparatii pe firul ferestrei (K-UI-15, auditul Kamikaze
+    /// 2026-12-14).
+    #[test]
+    fn randurile_vizibile_nu_sunt_patratice() {
+        let n = 21_000;
+        let obiecte: Vec<ObiectDb> = (0..n)
+            .map(|i| obiect_db(&format!("p{i}"), "CREATE PROC p AS\nSELECT 1"))
+            .collect();
+        let sursa = modul::pregateste(&obiecte);
+        let tinta = modul::pregateste(&[]);
+        let comparare = modul::compara(
+            "Referinta",
+            &sursa,
+            &[("Client1".to_string(), tinta.clone())],
+            |_| {},
+        );
+        let mut app = Aplicatie::noua(
+            comparare.randuri,
+            sursa,
+            vec![("Client1".to_string(), tinta)],
+            Revizuire::noua(),
+        );
+        app.comanda(Comanda::Filtreaza(None));
+        assert_eq!(app.lista().vizibile().len(), n);
+        let t = std::time::Instant::now();
+        let randuri = app.randuri_vizibile();
+        let durata = t.elapsed();
+        assert_eq!(randuri.len(), n);
+        assert_eq!(
+            randuri[0].obiect,
+            app.lista().obiect(0).expect("primul").id()
+        );
+        assert!(
+            durata < std::time::Duration::from_millis(1500),
+            "{n} randuri vizibile in {durata:?}"
+        );
     }
 
     #[test]

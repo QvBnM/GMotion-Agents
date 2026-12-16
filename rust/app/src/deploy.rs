@@ -209,11 +209,14 @@ impl StareDeploy {
                     acum,
                 )
             })
-            .map_err(|e| e.to_string());
-        if let Err(e) = &r {
-            tracing::warn!(target: "gmotion::app", eroare = %e, "deploy-ul nu s-a scris");
+            .map_err(|e| EroareScriere::Modul {
+                ro: e.to_string(),
+                en: e.mesaj_in(gmotion_core::Limba::Engleza),
+            });
+        if let Err(EroareScriere::Modul { ro, .. }) = &r {
+            tracing::warn!(target: "gmotion::app", eroare = %ro, "deploy-ul nu s-a scris");
         }
-        self.rezultat = Some(r.map_err(EroareScriere::Modul));
+        self.rezultat = Some(r);
     }
 
     /// Modul de impartire s-a schimbat: un rezultat vechi nu mai e al lui.
@@ -333,8 +336,9 @@ pub fn pozitia_impartirii(m: ModImpartire) -> i32 {
 pub enum EroareScriere {
     /// Nu s-a cerut inca verificarea bazei, sau planul e gol.
     FaraGarda,
-    /// Eroare venita din modul, cu codul ei `GM-MOD-*`.
-    Modul(String),
+    /// Eroare venita din modul, cu codul ei `GM-MOD-*`, in ambele limbi:
+    /// textul se alege la desenare (K-UI-11).
+    Modul { ro: String, en: String },
 }
 
 impl EroareScriere {
@@ -346,7 +350,7 @@ impl EroareScriere {
                     "check first that the database has not been touched",
                 )
                 .to_string(),
-            EroareScriere::Modul(m) => m.clone(),
+            EroareScriere::Modul { ro, en } => l.alege(ro, en).to_string(),
         }
     }
 }
@@ -386,7 +390,7 @@ pub fn ecran(
                         .is_some_and(|p| p.tinta.is_some());
                     let text = modul::deploy::text_pas(o);
                     let stare = match modul::deploy::problema(o) {
-                        Some(e) => problema_pas(&e),
+                        Some(e) => problema_pas(&e, limba),
                         None => stare_garda(st, baza, &o.obiect),
                     };
                     let (linii_plus, linii_minus) =
@@ -423,7 +427,7 @@ pub fn ecran(
                 pasi.push(PasDeploy {
                     creeaza: !p.exista_in_baza,
                     stare: if mesaj.contains(&p.obiect) {
-                        problema_pas(e)
+                        problema_pas(e, limba)
                     } else {
                         stare_garda(st, &p.baza, &p.obiect)
                     },
@@ -539,10 +543,14 @@ fn stare_garda(
     }
 }
 
-/// O eroare a modulului ca stare de pas: codul separat, mesajul fara el.
-fn problema_pas(e: &modul::Eroare) -> gmotion_fereastra::model_deploy::StarePas {
+/// O eroare a modulului ca stare de pas: codul separat, mesajul fara el, in
+/// limba ferestrei (K-UI-11: in engleza ramanea in romana).
+fn problema_pas(
+    e: &modul::Eroare,
+    limba: gmotion_core::Limba,
+) -> gmotion_fereastra::model_deploy::StarePas {
     let cod = e.cod().to_string();
-    let text = e.to_string();
+    let text = e.mesaj_in(limba);
     let mesaj = text
         .strip_prefix(&format!("[{cod}] "))
         .unwrap_or(&text)
@@ -878,6 +886,25 @@ mod teste {
         }
         assert_eq!(p.linii_problema.len(), 1);
         assert!(!e.poate_scrie, "problema opreste butonul");
+
+        // in engleza, problema e in engleza, cu acelasi cod (K-UI-11)
+        let e = ecran(
+            &st,
+            &s,
+            &tinte,
+            &texte,
+            "C:\\d",
+            10,
+            gmotion_core::Limba::Engleza,
+        );
+        let p = e.pasi.iter().find(|p| p.obiect == "dbo.pVechi").unwrap();
+        match &p.stare {
+            gmotion_fereastra::model_deploy::StarePas::Problema { cod, mesaj } => {
+                assert_eq!(cod, "GM-MOD-009");
+                assert!(mesaj.starts_with("the definition of dbo.pVechi"), "{mesaj}");
+            }
+            alt => panic!("trebuia problema: {alt:?}"),
+        }
     }
 
     #[test]

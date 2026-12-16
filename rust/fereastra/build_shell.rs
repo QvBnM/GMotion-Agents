@@ -285,10 +285,10 @@ pub fn shell_slint(
         importate.push("Tema");
     }
     s.push_str(&format!(
-        "import {{ Sfat, SfatAfisat, Cadre, MonitorCadre, BaraLaterala, ZonaUi, Actualizare, Jurnal, PanouJurnal, BaraTitlu, PanouActualizare }} from \"{ui}/comune.slint\";\n"
+        "import {{ Sfat, SfatAfisat, Cadre, MonitorCadre, BaraLaterala, ZonaUi, Actualizare, Jurnal, PanouJurnal, BaraTitlu, PanouActualizare, Dialoguri, DialoguriShell }} from \"{ui}/comune.slint\";\n"
     ));
     // si in Rust: testele il citesc
-    s.push_str("export { Sfat, Cadre, ZonaUi, Actualizare, Jurnal }\n");
+    s.push_str("export { Sfat, Cadre, ZonaUi, Actualizare, Jurnal, Dialoguri }\n");
     s.push_str(&format!(
         "import {{ {} }} from \"{ui}/fereastra.slint\";\n",
         importate.join(", ")
@@ -433,6 +433,12 @@ pub fn shell_slint(
         "    property <length> jurnal-lat: Math.min(560px, Math.max(380px, root.width * 0.34));\n",
     );
     s.push_str("    if Jurnal.deschis: PanouJurnal {\n        x: root.bara-desen; y: root.titlu-h; width: root.jurnal-lat; height: root.height - root.titlu-h;\n    }\n");
+    // Ajutorul, Configurarea si Despre pe ecranele fara panouri proprii
+    // (K-UI-3): peste ecranul vizibil, langa bara, ca jurnalul. Cand se
+    // inchid, tastele se intorc la ecran.
+    s.push_str("    property <bool> dialog-shell: Dialoguri.ajutor || Dialoguri.setari || Dialoguri.despre;\n");
+    s.push_str("    if root.dialog-shell: DialoguriShell {\n        x: root.bara-lat; y: root.titlu-h; width: root.width - root.bara-lat; height: root.height - root.titlu-h;\n    }\n");
+    s.push_str("    changed dialog-shell => { if (!root.dialog-shell) { root.focus-ecran(); } }\n");
     // bara de titlu proprie, deasupra ecranelor
     s.push_str("    if root.bara-titlu: BaraTitlu {\n        x: 0; y: 0; width: root.width; height: root.titlu-h;\n        titlu: root.title;\n        micsoreaza => { root.micsoreaza(); }\n        comuta-marirea => { root.comuta-marirea(); }\n        inchide => { root.inchide-fereastra(); }\n        latime-butoane: root.titlu-butoane;\n    }\n");
     // sfatul la hover, unul pentru toata fereastra, deasupra ecranelor
@@ -448,7 +454,9 @@ pub fn shell_slint(
     s.push_str("    changed ingusta => {\n        root.ingusta-inainte = root.ingusta;\n        root.ingustare-schimbata();\n    }\n");
     s.push_str("    changed height => { Sfat.goleste(); }\n");
     // tastele merg pe ecranul vizibil; un sfat ramas de pe ecranul vechi pleaca
-    s.push_str("    changed ecran => {\n        Sfat.goleste();\n");
+    // un dialog din shell ramas deschis nu trece pe alt ecran
+    s.push_str("    changed ecran => {\n        Sfat.goleste();\n        Dialoguri.inchide();\n        root.focus-ecran();\n    }\n");
+    s.push_str("    function focus-ecran() {\n");
     // un ecran care are `public function intra()` decide singur unde merg
     // tastele (editorul nu fura focusul campului de editare)
     for (e, d) in ECRANE.iter().zip(decl) {

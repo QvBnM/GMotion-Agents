@@ -949,6 +949,13 @@ export component FereastraLista inherits Rectangle {
     in property <float> progres-fractie;      // 0..1
     in property <[CategorieUi]> categorii;
     in property <[TipUi]> tipuri;
+    // aceleasi tipuri, ca text, pentru meniul care le tine cand cipurile nu
+    // incap (K-UI-6)
+    in property <[string]> nume-tipuri;
+    // ce scrie lista goala: nimic de comparat, totul identic sau filtrele
+    // ascund tot; il alege Rust (`incarca_lista`, K-UI-8)
+    in property <string> mesaj-gol;
+    out property <bool> cipuri-incap: zona-tipuri.width >= masura-cipuri.preferred-width - 0.5px;
     in property <[TipUi]> baze;
     in property <bool> mai-multe-baze;
     in property <int> baza-activa: -1;
@@ -1100,6 +1107,10 @@ export component FereastraLista inherits Rectangle {
     in-out property <bool> arata-harta: false;
     in property <[GrupHartaUi]> harta;
     in property <length> harta-inaltime;
+    // marimea ecranului listei, pe care se aseaza harta: in aplicatie e mai
+    // mic decat fereastra cu bara laterala si bara de titlu (K-UI-9)
+    out property <length> latime-ecran: root.width;
+    out property <length> inaltime-ecran: root.height;
     // pixeli fizici pe pixel logic: harta se picteaza la rezolutia ecranului
     in property <float> factor-harta: 1;
     in property <length> sel-x;
@@ -1134,15 +1145,25 @@ export component FereastraLista inherits Rectangle {
     /// Omite / Deschide) sa incapa intreg: sub atat, „Deschide" era taiat de
     /// marginea ferestrei la 1024.
     property <length> panou-minim: 400px;
+    /// Pana nu trage omul de maner, panoul creste cu fereastra: la 4K ramanea
+    /// la 460 px, iar previzualizarea se rupea la ~20 de caractere (K-UI-13).
+    /// Sub 1440 ramane 460 px, ca inainte.
+    property <bool> detalii-trase: false;
+    property <length> latime-aleasa: root.detalii-trase ? root.latime-detalii
+        : Math.max(root.latime-detalii, root.latime-fereastra * 0.32);
     property <length> latime-panou: root.detalii-deschise
-        ? Math.max(Math.min(root.latime-detalii, root.latime-fereastra / 2),
+        ? Math.max(Math.min(root.latime-aleasa, root.latime-fereastra / 2),
                    Math.min(root.panou-minim, root.latime-fereastra / 2))
         : 0px;
     /// Cat ii ramane tabelului: fereastra fara marginile ei si fara panou.
     /// Se ia de aici, nu din latimea layout-ului, fiindca un copil care-si
     /// citeste propriul parinte face bucla de legaturi („Recursion detected").
-    property <length> latime-tabel: root.latime-fereastra - 32px
-        - (root.detalii-deschise ? 3px + root.latime-panou : 0px);
+    /// Din fereastra se scad: marginile randului (16 + 16), chenarul zonei
+    /// (1 + 1) si, cu panoul deschis, cele doua spatii (3 + 3), manerul
+    /// (10) si panoul. Pana la K-UI-5 lipseau chenarul si manerul: numele,
+    /// taiat in Rust pe o latime cu 15 px prea mare, era taiat si la capat.
+    property <length> latime-tabel: root.latime-fereastra - 32px - 2px
+        - (root.detalii-deschise ? 3px + 10px + 3px + root.latime-panou : 0px);
 
     // Coloanele secundare dispar de la dreapta spre stanga cat timp numele
     // n-are `Coloane.nume-minim`, in ordinea valorii lor. `Tip`, `Revizuit`
@@ -1198,6 +1219,11 @@ export component FereastraLista inherits Rectangle {
     // randurile se refac
     callback latime-nume-schimbata();
     changed latime-nume => { root.latime-nume-schimbata(); }
+    // Latimea tabelului asa cum a iesit din layout, si cea calculata mai sus
+    // din fereastra: numele se taie in Rust pe a doua, deci trebuie sa fie
+    // egale. Le compara `numele_taiat_in_rust_incape_in_celula` (K-UI-5).
+    out property <length> latime-tabel-reala: tabel.visible-width;
+    out property <length> latime-tabel-calculata: root.latime-tabel;
     changed width => {
         root.latime-fereastra = self.width;
         if (root.arata-harta) { root.harta-redimensionata(); }
@@ -1276,15 +1302,20 @@ export component FereastraLista inherits Rectangle {
             if (e.text == Key.Escape && root.arata-harta) { root.arata-harta = false; return accept; }
             if (e.text == Key.Escape && root.arata-filtre) { root.arata-filtre = false; return accept; }
             if (root.arata-harta) { return reject; }
-            // un dialog deschis (deconectarea, ajutorul) e modal si la
-            // tastatura: Enter, Ctrl+I, Ctrl+R lucrau pe sub el (auditul
-            // 2026-11-23). Doar Esc (si F1 pe ajutor) il inchide.
+            // un dialog deschis (deconectarea, ajutorul, Despre, Configurare)
+            // e modal si la tastatura: Enter, Ctrl+I, Ctrl+R lucrau pe sub el
+            // (auditul 2026-11-23; Despre si Configurare, K-UI-2). Doar Esc
+            // (si F1 pe ajutor) il inchide.
             if (root.intreaba-deconectarea) {
                 if (e.text == Key.Escape) { root.renunta-la-deconectare(); }
                 return accept;
             }
             if (root.arata-ajutorul) {
                 if (e.text == Key.Escape || e.text == Key.F1) { root.arata-ajutorul = false; }
+                return accept;
+            }
+            if (root.arata-despre || root.arata-setarile) {
+                if (e.text == Key.Escape) { root.arata-despre = false; root.arata-setarile = false; }
                 return accept;
             }
             if (e.text == Key.DownArrow || (e.modifiers.control && (e.text == "j" || e.text == "J"))) { root.muta-selectia(1); return accept; }
@@ -1296,10 +1327,6 @@ export component FereastraLista inherits Rectangle {
             // Ctrl+F: cursorul in cautare, ca in v3.4
             if (e.modifiers.control && (e.text == "f" || e.text == "F")) { camp.focuseaza(); return accept; }
             if (e.text == Key.F1) { root.arata-ajutorul = !root.arata-ajutorul; root.ajutor(); return accept; }
-            if (e.text == Key.Escape && root.arata-ajutorul) { root.arata-ajutorul = false; return accept; }
-            if (e.text == Key.Escape && root.arata-despre) { root.arata-despre = false; return accept; }
-            if (e.text == Key.Escape && root.arata-setarile) { root.arata-setarile = false; return accept; }
-            if (e.text == Key.Escape && root.intreaba-deconectarea) { root.renunta-la-deconectare(); return accept; }
             return reject;
         }
 
@@ -1411,13 +1438,46 @@ export component FereastraLista inherits Rectangle {
                         alege(i) => { root.alege-baza(i); }
                     }
                 }
-                for t[i] in root.tipuri: VerticalLayout {
-                    alignment: center;
-                    Filtru {
-                        text: t.nume;
-                        numar: t.numar;
-                        activ: root.tip-activ == i;
-                        apasat => { root.alege-tipul(root.tip-activ == i ? -1 : i); }
+                // tipurile: cipuri cat incap toate; altfel un meniu. Cedeaza
+                // locul inaintea butoanelor de actiune (K-UI-6: cu cinci
+                // tipuri, „Harta", „Recompara" si „..." ieseau din fereastra).
+                // `masura-cipuri` sta in afara layout-ului si spune cat le
+                // trebuie; zona lor nu-si citeste copiii, deci nu face bucla.
+                zona-tipuri := Rectangle {
+                    // fara tipuri (lista goala) nu tine loc
+                    min-width: root.tipuri.length == 0 ? 0px : meniu-tipuri.preferred-width;
+                    preferred-width: masura-cipuri.preferred-width;
+                    max-width: masura-cipuri.preferred-width;
+                    horizontal-stretch: 1;
+                    masura-cipuri := HorizontalLayout {
+                        x: 0;
+                        width: 0px;
+                        visible: false;
+                        spacing: 8px;
+                        for t[i] in root.tipuri: Filtru { text: t.nume; numar: t.numar; }
+                    }
+                    if root.cipuri-incap: HorizontalLayout {
+                        x: 0;
+                        width: parent.width;
+                        spacing: 8px;
+                        for t[i] in root.tipuri: VerticalLayout {
+                            alignment: center;
+                            Filtru {
+                                text: t.nume;
+                                numar: t.numar;
+                                activ: root.tip-activ == i;
+                                apasat => { root.alege-tipul(root.tip-activ == i ? -1 : i); }
+                            }
+                        }
+                    }
+                    meniu-tipuri := MeniuFiltru {
+                        x: 0;
+                        y: (parent.height - self.height) / 2;
+                        visible: !root.cipuri-incap;
+                        eticheta: Texte.toate-tipurile;
+                        optiuni: root.nume-tipuri;
+                        ales: root.tip-activ;
+                        alege(i) => { root.alege-tipul(i); }
                     }
                 }
                 VerticalLayout { alignment: center; Rectangle { width: 1px; height: 20px; background: Tema.linie; } }
@@ -1739,13 +1799,19 @@ export component FereastraLista inherits Rectangle {
                             continut: tabel.content-height;
                             vizibil: tabel.visible-height;
                         }
-                        }
+                        // in mijlocul zonei goale, nu lipit de marginea de jos
+                        // (K-UI-8)
                         if root.randuri.length == 0: Text {
-                            text: Texte.niciun-obiect;
+                            x: 24px;
+                            width: parent.width - 48px;
+                            text: root.mesaj-gol;
                             font-family: Tema.font-ui;
                             font-size: 13px;
                             color: Tema.text-secundar;
                             horizontal-alignment: center;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                        }
                         }
                     }
                 }
@@ -1757,6 +1823,10 @@ export component FereastraLista inherits Rectangle {
                         mouse-cursor: ew-resize;
                         moved => {
                             if (self.pressed) {
+                                if (!root.detalii-trase) {
+                                    root.latime-detalii = root.latime-panou;
+                                    root.detalii-trase = true;
+                                }
                                 root.latime-detalii = Math.max(root.panou-minim, Math.min(root.latime-fereastra / 2, root.latime-detalii - (self.mouse-x - self.pressed-x)));
                             }
                         }
@@ -2005,9 +2075,11 @@ export component FereastraLista inherits Rectangle {
                     padding-left: 24px;
                     padding-right: 24px;
                     spacing: 18px;
-                    // scurtaturile se taie cand nu incap (1024 px), in loc sa
-                    // impinga serverele afara din ecran (auditul 2026-11-22)
-                    Rectangle {
+                    // scurtaturile pleaca cand nu incap (1024 px), in loc sa
+                    // impinga serverele afara din ecran (auditul 2026-11-22).
+                    // Pleaca intregi, de la dreapta: taiate, ramanea un „c" sau
+                    // un „ctrl" orfan lipit de cale (K-UI-7).
+                    scurtaturi := Rectangle {
                         clip: true;
                         horizontal-stretch: 1;
                         min-width: 0px;
@@ -2016,11 +2088,14 @@ export component FereastraLista inherits Rectangle {
                             alignment: start;
                             for k in [{ t: "ctrl j k", e: Texte.obiect-mic }, { t: Texte.tasta-clic, e: Texte.detalii-mic }, { t: Texte.tasta-dublu-clic, e: Texte.deschide-mic }, { t: "ctrl r", e: Texte.revizuit-mic }, { t: "ctrl i", e: Texte.in-plan-mic }, { t: "ctrl o", e: Texte.omite-mic }, { t: "ctrl h", e: Texte.harta-mic }, { t: "ctrl f", e: Texte.cauta-mic }]: HorizontalLayout {
                                 spacing: 6px;
+                                visible: self.x + self.preferred-width <= scurtaturi.width;
                                 Text { text: k.t; font-family: Tema.font-mono; font-size: 11.5px; color: Tema.text; vertical-alignment: center; }
                                 Text { text: k.e; font-family: Tema.font-ui; font-size: 12px; color: Tema.text-tert; vertical-alignment: center; }
                             }
                         }
                     }
+                    // despartitorul dintre scurtaturi si server / cale
+                    VerticalLayout { alignment: center; Rectangle { width: 1px; height: 14px; background: Tema.linie; } }
                     Text { text: root.servere; font-family: Tema.font-ui; font-size: 12px; color: Tema.text-tert; vertical-alignment: center; overflow: elide; min-width: 0px; max-width: 420px; }
                 }
             }
