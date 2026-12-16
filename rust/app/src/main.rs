@@ -17,6 +17,9 @@
 // `main` se leaga de consola parintelui (`monitor::leaga_consola_parinte`).
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+#[cfg(all(windows, target_env = "msvc"))]
+mod win7;
+
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Instant;

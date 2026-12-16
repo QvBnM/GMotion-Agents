@@ -15,6 +15,14 @@
 # build.rs, proc-macro-uri) fara niciun drept de scriere si fara secrete;
 # `publica` nu compileaza nimic, doar semneaza ce a iesit si il pune in
 # release.
+#
+# Testele ruleaza pe stable (`x86_64-pc-windows-msvc`), dar exe-urile
+# publicate se compileaza pentru `x86_64-win7-windows-msvc`: acelasi exe
+# porneste de la Windows 7 / Server 2008 R2 pana la Windows 11, pe serverele
+# vechi care gazduiesc SQL Server (JURNAL.md, 2026-12-16). Tinta cere nightly
+# (prins la o data, in `unelte/nightly-win7.txt`) si biblioteca standard
+# compilata din surse (`-Z build-std`). Exe-urile se probeaza apoi rulandu-le
+# si citindu-le importurile (`unelte/importuri-win7.py`).
 
 name: ultima-versiune
 
@@ -64,6 +72,11 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
+          # pentru exe-urile publicate (Windows 7+); data e prinsa, ca un
+          # nightly stricat sa nu opreasca publicarea peste noapte
+          NIGHTLY=$(tr -d '[:space:]' < unelte/nightly-win7.txt)
+          rustup toolchain install "$NIGHTLY" --profile minimal --component rust-src --no-self-update
+          echo "NIGHTLY_WIN7=$NIGHTLY" >> "$GITHUB_ENV"
 
       - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
         with:
@@ -75,23 +88,44 @@ jobs:
       # Inca o data, in profilul care se livreaza (lto, codegen-units=1,
       # crt-static): o problema care apare doar acolo n-o vedea nimeni
       # inainte de clienti (audit Kamikaze, K-LIVRARE-20). `panic = "abort"`
-      # nu se aplica testelor (cargo le compileaza cu unwind). Inainte de
-      # `Compileaza`: testele construiesc si binarele, fara versiune, in
-      # acelasi `target/release`; cu RUSTFLAGS identice, `Compileaza`
-      # refoloseste dependentele compilate aici.
+      # nu se aplica testelor (cargo le compileaza cu unwind). Pe stable,
+      # ca testele de mai sus: tinta win7 se compileaza separat, la
+      # `Compileaza`, si se probeaza dupa aceea.
       - name: Teste (profilul release)
         env:
           RUSTFLAGS: -C target-feature=+crt-static
         run: cargo test --release --locked --manifest-path rust/Cargo.toml --workspace
 
-      - name: Compileaza
+      # Windows 7 / Server 2008 R2 si mai noi. `panic_abort` explicit:
+      # profilul release are `panic = "abort"`, iar build-std nu-l
+      # compileaza singur.
+      - name: Compileaza (Windows 7+)
         env:
           # runtime-ul C legat static: pe masina nu trebuie Visual C++ Redistributable
           RUSTFLAGS: -C target-feature=+crt-static
           GMOTION_COMMIT: ${{ github.sha }}
           GMOTION_DATA: ${{ steps.versiune.outputs.data }}
           GMOTION_NUMAR: ${{ steps.versiune.outputs.numar }}
-        run: cargo build --release --locked --manifest-path rust/Cargo.toml -p gmotion-cli -p gmotion-app
+        run: >-
+          cargo "+$NIGHTLY_WIN7" build --release --locked
+          -Z build-std=std,panic_abort --target x86_64-win7-windows-msvc
+          --manifest-path rust/Cargo.toml -p gmotion-cli -p gmotion-app
+
+      # Un binar se probeaza rulandu-l (docs/agenti/verificare.md): ca
+      # pornesc, ca TLS-ul din program ajunge la release-ul de pe GitHub
+      # (radacinile incluse, redirectionarea spre alt domeniu), si ca nu
+      # importa nimic ce lipseste pe Windows 7 (runner-ul e un Windows
+      # Server nou: acolo ar porni oricum).
+      - name: Proba exe-urilor (Windows 7+)
+        run: |
+          set -euo pipefail
+          DIR=rust/target/x86_64-win7-windows-msvc/release
+          python -I unelte/importuri-win7.py "$DIR/gmotion.exe" "$DIR/gmotion-ui.exe" --toate
+          "$DIR/gmotion.exe" --version
+          "$DIR/gmotion.exe" diagnostic
+          "$DIR/gmotion-ui.exe" --ajutor > /dev/null
+          # doar citeste manifestul semnat; nu inlocuieste nimic
+          "$DIR/gmotion.exe" actualizare --verifica
 
       - name: Manifestul
         env:
@@ -101,7 +135,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p iesire
-          cp rust/target/release/gmotion-ui.exe rust/target/release/gmotion.exe iesire/
+          cp rust/target/x86_64-win7-windows-msvc/release/gmotion-ui.exe \
+            rust/target/x86_64-win7-windows-msvc/release/gmotion.exe iesire/
           MESAJ=$(git log -1 --format=%s)
           export MESAJ BRANCH="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
           python - <<'EOF'

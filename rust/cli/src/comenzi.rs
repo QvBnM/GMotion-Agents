@@ -2177,7 +2177,7 @@ pub fn actualizare(
 
     let curenta = act::versiune_curenta();
     let baza = act::url_baza().map_err(|e| e.to_string())?;
-    let m = act::citeste_manifest(&act::Curl, &baza).map_err(|e| e.to_string())?;
+    let m = act::citeste_manifest(&act::Https, &baza).map_err(|e| e.to_string())?;
     let verdict = act::compara(&curenta, &m);
     let (cod_verdict, explicatie) = match &verdict {
         act::Verdict::LaZi => ("la_zi", "rulezi ultima versiune publicata".to_string()),
@@ -2204,7 +2204,7 @@ pub fn actualizare(
             &director,
             &m.fisiere.keys().map(String::as_str).collect::<Vec<_>>(),
         );
-        act::aplica(&act::Curl, &baza, &m, &director, &nume_exe)
+        act::aplica(&act::Https, &baza, &m, &director, &nume_exe)
             .map_err(|e| e.to_string())?
             .fisiere
     } else {

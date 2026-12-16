@@ -20,7 +20,7 @@ pub type Rezultat = Result<act::Verdict, String>;
 /// Aduce manifestul publicat si il compara cu acest binar. Blocheaza: se
 /// cheama de pe alt fir.
 pub fn verifica() -> Rezultat {
-    let m = act::citeste_manifest(&act::Curl, &act::url_baza().map_err(|e| e.to_string())?)
+    let m = act::citeste_manifest(&act::Https, &act::url_baza().map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
     let v = act::compara(&act::versiune_curenta(), &m);
     tracing::info!(target: "gmotion::app", verdict = ?verdict_scurt(&v), publicata = m.commit_scurt(), "actualizare verificata");
@@ -81,7 +81,7 @@ pub fn aplica_cu_pasi(
 ) -> Result<(), String> {
     let (director, nume) = unde_sunt().map_err(|e| e.to_string())?;
     let baza = act::url_baza().map_err(|e| e.to_string())?;
-    act::aplica_cu_pasi(&act::Curl, &baza, m, &director, &nume, pe_pas)
+    act::aplica_cu_pasi(&act::Https, &baza, m, &director, &nume, pe_pas)
         .map(|_| ())
         .map_err(|e| e.to_string())
 }
@@ -235,12 +235,7 @@ mod teste {
         std::env::set_var(act::VAR_URL, "file:///nu/exista/gmotion");
         let r = verifica();
         std::env::remove_var(act::VAR_URL);
-        if std::process::Command::new("curl")
-            .arg("--version")
-            .output()
-            .is_ok()
-        {
-            assert!(r.unwrap_err().contains("GM-PLAT-012"));
-        }
+        // in release `file://` e refuzat inainte de descarcare: tot GM-PLAT-012
+        assert!(r.unwrap_err().contains("GM-PLAT-012"));
     }
 }
