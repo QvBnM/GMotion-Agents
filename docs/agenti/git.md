@@ -20,3 +20,10 @@ Cand faci un commit, un branch sau un push.
   compileaza, semneaza si publica in release-ul `ultima`. Pe un PR,
   `ultima-versiune.yml` doar testeaza si compileaza pe Windows (check-ul
   `windows`). Un push pe `claude/**` nu publica nimic.
+- **Echipa de PR-uri** (`.github/workflows/echipa.yml`, JURNAL 2026-12-16):
+  dupa CI, un tester proba PR-ul pe SQL Server si un manager il revizuieste;
+  un PR verde se uneste si se publica singur. Mihai aproba la final, pe
+  forma finala: ce ar fi decis el sta sub `## Decizii de confirmat`, cu
+  varianta aleasa; managerul le judeca si le strange in issue-ul „Decizii
+  pentru revizuirea finala". Probele pe SQL Server se scriu sub „De probat"
+  (le face testerul); o proba care se repeta intra in `unelte/proba-sql.sh`.

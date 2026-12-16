@@ -1,6 +1,7 @@
 # Etapa 49 — Redimensionarea fluida, si pe masini slabe
 
-**Stare:** ACTIVA
+**Stare:** AMANATA
+**Amanata:** asteapta proba lui Mihai pe Windows (resize, mutare, dublu-clic, jurnalul `randare="software"`); lucrul s-a mutat pe etapa 50 (echipa de PR-uri). O reporneste raspunsul lui.
 **Branch:** claude/gmotion-ultima-2026-12-14
 **Deschisa:** 2026-12-14 · **Incheiata:** —
 

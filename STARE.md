@@ -6,7 +6,7 @@
 >
 > Ordinea de pornire e in `CLAUDE.md`, sectiunea 0.
 
-**Actualizat:** 2026-12-16 · audit Kamikaze in PR #13-#17 · etapa 49 ACTIVA (`etape/49-resize-fluid.md`), sacadarea la resize; etapa 48 AMANATA (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
+**Actualizat:** 2026-12-16 · etapa 50 ACTIVA (`etape/50-echipa-pr.md`), echipa de PR-uri; etapele 49 si 48 AMANATE (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
 **Poarta:** verde, 1138 teste (pe varful lui #17), wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
 
 > **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`
@@ -70,24 +70,25 @@ K-CLI-01 si K-CLI-02 reparate (2026-12-15, README-ul auditului).
 **2026-12-15 — toate gasirile MARE reparate** (README-ul auditului).
 Coduri noi:
 `GM-MOD-019` (comentariu bloc neinchis), `GM-MOD-020` (comanda / `$(`
-sqlcmd), `GM-CLI-010` (`-o` = intrarea). **Astept de la Mihai:** (1) pe un
-SQL Server de test, un deploy scris de GMotion rulat cu `sqlcmd -b`: trece;
-apoi schimbat un obiect din tinta de mana si rulat din nou: se opreste cu
-„s-a schimbat pe server de la plan" (garda K-DEPLOY-1, neprobata pe server;
-nesigur e daca `OBJECT_DEFINITION` pastreaza CRLF-ul dinainte de `GO`, de aceea
-garda accepta ambele forme); (2) ecranul Deploy cu o baza cu nume lung, la
+sqlcmd), `GM-CLI-010` (`-o` = intrarea). **Astept de la Mihai:** ecranul Deploy cu o baza cu nume lung, la
 1366x768: „Alege..." se vede. **2026-12-15 — MEDIU din deploy, core, platforma reparate** (README-ul
-auditului). `deploy --plan` cere `--amprenta` (`GM-MOD-021`). **Astept:** pe
-SQL Server, o procedura semnata (`ADD SIGNATURE`) in tinta apare in
-avertismentele deploy-ului; in editor, Aplica pe un `END` mutat nu-l
+auditului). `deploy --plan` cere `--amprenta` (`GM-MOD-021`). **Astept:** in editor, Aplica pe un `END` mutat nu-l
 dubleaza (tragerea la un loc ales ramane cum era).
 **2026-12-16 — tot restul auditului, in PR #13-#17** (README-ul auditului;
 fiecare PR are deciziile de confirmat si probele pe Windows / SQL Server).
 Se unesc **in ordine, #13 -> #17**: fiecare branch il contine pe cel
-dinainte. **Astept de la Mihai:** revizuirea si unirea lor; deciziile din
-PR-uri (cele care schimba o regula veche sunt in `JURNAL.md`, 2026-12-16:
-K-CORE-14 vs C2, `cargo deny`, testele in release in CI). **Urmatorul
-pas:** dupa unire, probele din PR-uri; apoi pasul 5 din plan. **Capcane:**
+dinainte; unite si publicate pe 2026-12-16. **Astept de la Mihai:**
+deciziile din PR-uri, la final.
+**2026-12-16 — etapa 50, echipa de PR-uri** (`echipa.yml`): tester pe SQL
+Server real (`unelte/proba-sql.sh`) + manager; un PR verde se uneste si se
+publica singur. Mihai aproba la final; deciziile echipei: issue-ul „Decizii
+pentru revizuirea finala". Garda K-DEPLOY-1, CRLF-ul si
+procedura semnata sunt probate pe SQL Server 2022. `sqlcmd` nu taie la un
+`GO` din comentariu bloc: K-CORE-19 poate fi relaxat (SSMS neprobat).
+**Urmatorul pas:** primul PR dupa unirea etapei 50 e proba echipei; apoi un
+PR cu o proba cazuta, care trebuie sa ramana neunit. **Capcane:**
+`workflow_run` ruleaza doar `echipa.yml` de pe `main`: o schimbare in el se
+vede abia dupa unire.
 CI-ul ruleaza testele si in release: ce cere `file://` sau cheia de proba
 merge doar sub `#[cfg(debug_assertions)]`. `cargo test --release` local:
 `-j 2` (altfel SIGKILL, memorie). **Alte capcane:** SHA-ul lui

@@ -4457,3 +4457,31 @@ refoloseste.
 **Motiv.** Mihai a cerut toate gasirile reparate, in PR-uri pe care le
 revizuieste el; alegerea conservatoare se poate intoarce fara pierdere de
 date.
+
+## 2026-12-16 — Echipa de PR-uri: tester, manager, unire fara Mihai
+
+**Context.** Mihai verifica si proba de mana fiecare PR; probele pe SQL
+Server le facea el. A cerut o echipa: un manager care verifica PR-urile si
+cineva care le testeaza (etapa 50).
+
+**Alternative.** (a) pe GitHub, automat la fiecare PR; (b) agenti porniti la
+cerere intr-o sesiune. Pentru unire: (a) managerul doar recomanda; (b) se
+uneste singur cand totul e verde.
+
+**Decizie (Mihai).** Pe GitHub, automat (`.github/workflows/echipa.yml`);
+testerul pe SQL Server real; unirea fara Mihai. Unirea o face un pas fix, nu
+agentul: CI verde, probele fixe verzi, verdictul managerului „unire", PR-ul
+al proprietarului si nemodificat de la testare. Mihai aproba la final, pe
+forma finala; pana atunci echipa decide ce ajunge in release, iar deciziile
+luate in locul lui (sectiunea „Decizii de confirmat" a PR-ului) le judeca
+managerul si le strange in issue-ul „Decizii pentru revizuirea finala".
+Managerul spune „asteapta" doar la ce nu se poate intoarce. Workflow-ul ruleaza pe `workflow_run`, deci mereu din `main`: un
+PR nu-si poate schimba managerul sau conditiile.
+
+**Consecinte.** Regulile de pe `main` nu cer CI verde; conditia e in pasul
+de unire. O unire facuta cu tokenul jobului nu porneste alte workflow-uri,
+deci pasul porneste publicarea explicit (`workflow_dispatch` pe `main`).
+Agentii (testerul si managerul) consuma din abonamentul lui Mihai, prin
+`CLAUDE_CODE_OAUTH_TOKEN`.
+Probele pe care le facea Mihai pe SQL Server intra in `unelte/proba-sql.sh`;
+ce cere Windows sau fereastra ramane la el.
