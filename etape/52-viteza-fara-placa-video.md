@@ -35,7 +35,7 @@ Fiecare gasire: `Unde:` (fisier si linie), cum se reproduce, cat costa
 
 ## Criterii de terminare
 
-- [ ] raport pe zone in `cercetare/audit-viteza-2026-12-16/`, cu sumar si
+- [x] raport pe zone in `cercetare/audit-viteza-2026-12-16/`, cu sumar si
       gasirile clasate CRITIC / MARE / MEDIU / MIC
 - [ ] masuratori reproductibile inainte si dupa, pe caile fierbinti, cu
       unealta si comanda scrise in raport
@@ -63,5 +63,12 @@ Fiecare gasire: `Unde:` (fisier si linie), cum se reproduce, cat costa
   — reparatia trebuie sa tina pe orice masina fara placa video.
 - **2026-12-16** Deschisa. Etapa 51 a trecut pe AMANATA (asteapta probele
   reale ale lui Mihai).
+
+- **2026-12-16** Auditul gata: 51 de gasiri (CRITIC 6, MARE 12, MEDIU 22,
+  MIC 11), sumarul in `cercetare/audit-viteza-2026-12-16/README.md`. Cel mai
+  scump lucru nu e nici motorul, nici randarea in sine: intro-ul de la
+  pornire tine 15 s de cadre pline, iar in interfata sortarea listei si
+  copiile de la terminarea compararii fac restul. Trei reparatii schimba ce
+  se vede si asteapta alegerea lui Mihai.
 
 ## Ce a iesit altfel decat planul
