@@ -11,10 +11,12 @@
 # si nu strica nimic). Decizia: JURNAL.md, 2026-12-04 si 2026-12-14; audit
 # Kamikaze 2026-12-14, K-LIVRARE-1..6.
 #
-# Doua joburi: `windows` ruleaza codul proiectului si al dependintelor (teste,
-# build.rs, proc-macro-uri) fara niciun drept de scriere si fara secrete;
-# `publica` nu compileaza nimic, doar semneaza ce a iesit si il pune in
-# release.
+# Joburi: `schimbari` spune daca s-a schimbat cod (un PR doar de
+# documentatie nu compileaza nimic); `teste`, `teste-release` si `exe-win7`
+# ruleaza odata, pe runnere separate, codul proiectului si al dependintelor
+# (teste, build.rs, proc-macro-uri) fara niciun drept de scriere si fara
+# secrete; `publica` nu compileaza nimic, doar semneaza ce a iesit din
+# `exe-win7` si il pune in release, si numai daca toate trei sunt verzi.
 #
 # Testele ruleaza pe stable (`x86_64-pc-windows-msvc`), dar exe-urile
 # publicate se compileaza pentru `x86_64-win7-windows-msvc`: acelasi exe
@@ -42,9 +44,125 @@ permissions:
   contents: read
 
 jobs:
-  windows:
+  # Un PR care atinge numai documentatie nu compileaza nimic: jobul asta
+  # spune daca s-a schimbat si cod. Altfel doua fisiere .md tin un runner
+  # Windows ~55 de minute (PR #21, 2026-12-16). Daca schimbarea e doar
+  # documentatie, `publica` nu ruleaza: numarul versiunii creste, dar
+  # release-ul ramane cel de dinainte, pana la urmatoarea schimbare de cod.
+  schimbari:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      cod: ${{ steps.vede.outputs.cod }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: S-a schimbat cod?
+        id: vede
+        env:
+          EVENIMENT: ${{ github.event_name }}
+          BAZA: ${{ github.event.pull_request.base.sha }}
+          INAINTE: ${{ github.event.before }}
+          ZERO: "0000000000000000000000000000000000000000"
+        run: |
+          set -euo pipefail
+          # cand nu stim fata de ce sa comparam, compilam: a sari din
+          # nesiguranta ar lasa cod netestat sa ajunga pe `main`
+          if [[ "$EVENIMENT" == "workflow_dispatch" ]]; then
+            echo "pornit cu mana: compilez"
+            echo "cod=da" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ -n "${BAZA:-}" ]]; then
+            FATA_DE="$BAZA"
+          elif [[ -n "${INAINTE:-}" && "$INAINTE" != "$ZERO" ]] \
+            && git cat-file -e "$INAINTE^{commit}" 2>/dev/null; then
+            FATA_DE="$INAINTE"
+          else
+            echo "nu stiu fata de ce sa compar: compilez"
+            echo "cod=da" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CAI=$(git diff --name-only "$FATA_DE" "$GITHUB_SHA")
+          echo "$CAI"
+          # documentatie = fisiere .md oriunde si directoarele de text;
+          # orice altceva (inclusiv `unelte/` si `.github/`) inseamna cod
+          ALTELE=$(printf '%s\n' "$CAI" \
+            | grep -v -E '(^|/)[^/]+\.md$' \
+            | grep -v -E '^(docs|etape|cercetare)/' || true)
+          if [[ -z "$ALTELE" ]]; then
+            echo "doar documentatie: sar compilarea si publicarea"
+            echo "cod=nu" >> "$GITHUB_OUTPUT"
+          else
+            echo "s-a schimbat cod:"
+            printf '%s\n' "$ALTELE"
+            echo "cod=da" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Cele trei compilari ruleaza odata, pe runnere separate: inainte erau un
+  # singur job, si asteptarea era suma lor (54 de minute pe #20, din care 36
+  # testele in profilul release). Minutele consumate raman cam aceleasi.
+  teste:
+    needs: schimbari
+    if: needs.schimbari.outputs.cod == 'da'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+
+      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+        with:
+          workspaces: rust
+
+      - name: Teste
+        run: cargo test --locked --manifest-path rust/Cargo.toml --workspace
+
+  # Inca o data, in profilul care se livreaza (lto, codegen-units=1,
+  # crt-static): o problema care apare doar acolo n-o vedea nimeni
+  # inainte de clienti (audit Kamikaze, K-LIVRARE-20). `panic = "abort"`
+  # nu se aplica testelor (cargo le compileaza cu unwind). Pe stable,
+  # ca testele de mai sus: tinta win7 se compileaza in `exe-win7`.
+  teste-release:
+    needs: schimbari
+    if: needs.schimbari.outputs.cod == 'da'
     runs-on: windows-latest
     timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+
+      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+        with:
+          workspaces: rust
+
+      - name: Teste (profilul release)
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo test --release --locked --manifest-path rust/Cargo.toml --workspace
+
+  exe-win7:
+    needs: schimbari
+    if: needs.schimbari.outputs.cod == 'da'
+    runs-on: windows-latest
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -55,9 +173,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # doar pentru pasii de build si manifest: testele presupun un binar
-      # compilat local, fara versiune (cu ele in tot jobul, testele
-      # `actualizare` din cli cadeau pe Windows)
       - name: Versiunea
         id: versiune
         run: |
@@ -70,8 +185,6 @@ jobs:
 
       - name: Rust
         run: |
-          rustup toolchain install stable --profile minimal --no-self-update
-          rustup default stable
           # pentru exe-urile publicate (Windows 7+); data e prinsa, ca un
           # nightly stricat sa nu opreasca publicarea peste noapte
           NIGHTLY=$(tr -d '[:space:]' < unelte/nightly-win7.txt)
@@ -81,20 +194,6 @@ jobs:
       - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
         with:
           workspaces: rust
-
-      - name: Teste
-        run: cargo test --locked --manifest-path rust/Cargo.toml --workspace
-
-      # Inca o data, in profilul care se livreaza (lto, codegen-units=1,
-      # crt-static): o problema care apare doar acolo n-o vedea nimeni
-      # inainte de clienti (audit Kamikaze, K-LIVRARE-20). `panic = "abort"`
-      # nu se aplica testelor (cargo le compileaza cu unwind). Pe stable,
-      # ca testele de mai sus: tinta win7 se compileaza separat, la
-      # `Compileaza`, si se probeaza dupa aceea.
-      - name: Teste (profilul release)
-        env:
-          RUSTFLAGS: -C target-feature=+crt-static
-        run: cargo test --release --locked --manifest-path rust/Cargo.toml --workspace
 
       # Windows 7 / Server 2008 R2 si mai noi. `panic_abort` explicit:
       # profilul release are `panic = "abort"`, iar build-std nu-l
@@ -169,7 +268,7 @@ jobs:
           if-no-files-found: error
 
   publica:
-    needs: windows
+    needs: [teste, teste-release, exe-win7]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
