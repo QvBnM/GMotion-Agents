@@ -1,6 +1,7 @@
 # Etapa 51 — Compatibilitate de la 2008
 
-**Stare:** ACTIVA
+**Stare:** AMANATA
+**Amanata:** asteapta probele lui Mihai pe SQL Server 2008 / 2008 R2 si pe Windows 7 / Server 2008 R2 (restul criteriilor sunt bifate); lucrul s-a mutat pe etapa 52
 **Branch:** claude/compat-sql2008 (deploy), claude/compat-win7 (exe)
 **Deschisa:** 2026-12-16 · **Incheiata:** —
 

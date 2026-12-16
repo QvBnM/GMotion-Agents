@@ -1,0 +1,74 @@
+# Etapa 52 — Viteza pe masini fara placa video
+
+**Stare:** ACTIVA
+**Branch:** claude/viteza-17974456315451
+**Deschisa:** 2026-12-16 · **Incheiata:** —
+
+## Scop
+
+Mihai (2026-12-16): pe un Windows Server fara placa video imaginea pare
+sacadata. La final stim, cu masuratori, unde se duce timpul pe o masina
+numai cu procesor, iar lucrurile care se pot repara fara sa schimbe
+comportamentul sunt reparate. Audit „kamikaze" (ostil, cu reproducere
+pentru fiecare gasire), de data asta numai pe viteza.
+
+## Scopul auditului
+
+Zonele si ce se cauta in fiecare:
+
+1. **Randare si fereastra** (`rust/fereastra`, `.slint`, `rust/app/cadre.rs`):
+   cat costa un cadru software, ce se redeseneaza degeaba, ce cere cadre cand
+   nimic nu s-a schimbat, timere, animatii, umbre si gradienti scumpi la CPU.
+2. **Interfata cu date multe** (`rust/app`, lista, arborele, editorul): ce se
+   recalculeaza la fiecare apasare de tasta sau la fiecare cadru (filtre,
+   sortare, scor de similitudine), cat se copiaza in modelele Slint, cate
+   alocari pe cadru.
+3. **Motorul** (`rust/core`, `rust/module/diff-obiecte`): caile fierbinti ale
+   comparatiei si ale diferentei — complexitate, alocari, copii de siruri,
+   lucru facut de doua ori.
+4. **Date si pornire** (`rust/db`, `rust/platforma`, pornirea aplicatiei): cat
+   tine pana la primul cadru, ce blocheaza bucla de interfata (I/O, DB,
+   fisiere, jurnal), paralelismul pe masini cu putine fire.
+
+Fiecare gasire: `Unde:` (fisier si linie), cum se reproduce, cat costa
+(masurat sau estimat explicit), si cat de sigur e (CONFIRMAT / PRESUPUS).
+
+## Criterii de terminare
+
+- [x] raport pe zone in `cercetare/audit-viteza-2026-12-16/`, cu sumar si
+      gasirile clasate CRITIC / MARE / MEDIU / MIC
+- [ ] masuratori reproductibile inainte si dupa, pe caile fierbinti, cu
+      unealta si comanda scrise in raport
+- [ ] fiecare gasire CRITIC si MARE: reparata, sau cu motivul pentru care nu
+      se repara notat in raport
+- [ ] niciun comportament schimbat fara ca Mihai sa fi ales (viteza nu se ia
+      din corectitudine: fixture-urile de referinta raman octet cu octet)
+- [ ] poarta verde: `unelte/verifica.sh`
+- [ ] `STARE.md` actualizat
+- [ ] `JURNAL.md` completat, daca s-a luat vreo decizie
+- [ ] Mihai: aplicatia pe serverul fara placa video, cu jurnalul de cadre
+
+## Pasi
+
+1. Auditul pe cele patru zone, in paralel, fiecare cu raportul lui.
+2. Sumarul: ce costa cel mai mult, in ordine.
+3. Reparatiile, de sus in jos, cu masuratoare inainte si dupa.
+4. Proba lui Mihai pe server.
+
+## Jurnal de lucru
+
+- **2026-12-16** Mihai a probat cu exe-ul cel mai nou (471, randarea
+  software aleasa explicit din etapa 49): sacadarea e tot acolo. Deci nu e
+  randarea OpenGL de dinainte, si nu e ceva ce se repara doar pe masina lui
+  — reparatia trebuie sa tina pe orice masina fara placa video.
+- **2026-12-16** Deschisa. Etapa 51 a trecut pe AMANATA (asteapta probele
+  reale ale lui Mihai).
+
+- **2026-12-16** Auditul gata: 51 de gasiri (CRITIC 6, MARE 12, MEDIU 22,
+  MIC 11), sumarul in `cercetare/audit-viteza-2026-12-16/README.md`. Cel mai
+  scump lucru nu e nici motorul, nici randarea in sine: intro-ul de la
+  pornire tine 15 s de cadre pline, iar in interfata sortarea listei si
+  copiile de la terminarea compararii fac restul. Trei reparatii schimba ce
+  se vede si asteapta alegerea lui Mihai.
+
+## Ce a iesit altfel decat planul
