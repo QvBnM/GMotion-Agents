@@ -389,7 +389,11 @@ fn pune_geometria(a: &Aplicatie, cfg: &gmotion_platforma::Configurare) {
 
 /// Cat dureaza trecerea de la un ecran la altul: destul cat sa se vada ca
 /// ecranul se schimba pe loc, nu atat cat sa astepti dupa el.
-const DURATA_TRANZITIE_MS: i64 = 180;
+/// Tranzitia dintre ecrane: 0 = fara. Cat tinea, **ambele** ecrane erau
+/// vizibile si se desenau complet, cu alfa, la fiecare cadru — adica un cadru
+/// plin (12-38 ms software) de fiecare data cand intrai in editor (audit
+/// viteza 2026-12-16, K-VIT-RANDARE-2; taiata la cererea lui Mihai).
+const DURATA_TRANZITIE_MS: i64 = 0;
 
 /// Butoanele panoului de jurnal: pragul de nivel, exportul intr-un fisier,
 /// golirea si inchiderea. „Copiaza" se face in `.slint`, cu un `TextInput`
@@ -842,17 +846,25 @@ fn ruleaza() -> Result<(), String> {
             },
         )
     };
+    // Fereastra e in fata si nu e acoperita (`Focused` / `Occluded` din
+    // winit). `is_visible` spune doar ca fereastra e aratata: una acoperita
+    // de alta, sau un RDP neatins, desenau mai departe (audit viteza
+    // 2026-12-16, K-VIT-RANDARE-3).
+    let fereastra_activa = Rc::new(std::cell::Cell::new(true));
     {
         let m = marca_bara.clone();
         aplicatie.on_marca_hover(move |pe| m.hover(pe));
-        // fara mouse, logo-ul se roteste incet (etapa 45); minimizata sau
-        // ascunsa, fereastra nu mai deseneaza nimic pentru el
+        // fara mouse, logo-ul se roteste incet (etapa 45); minimizata,
+        // ascunsa, acoperita sau in spate, fereastra nu mai deseneaza nimic
+        // pentru el
         let a = aplicatie.as_weak();
+        let activa = fereastra_activa.clone();
         marca_bara.porneste_rotirea(move || {
-            a.upgrade().is_some_and(|a| {
-                let w = a.window();
-                w.is_visible() && !w.is_minimized()
-            })
+            activa.get()
+                && a.upgrade().is_some_and(|a| {
+                    let w = a.window();
+                    w.is_visible() && !w.is_minimized()
+                })
         });
     }
     let deseneaza_brut = {
@@ -1811,8 +1823,14 @@ fn ruleaza() -> Result<(), String> {
             let cursor = std::cell::Cell::new((0.0_f64, 0.0_f64));
             let ap = aplicatie.as_weak();
             let dublu_titlu = RefCell::new(DubluClic::default());
+            let activa = fereastra_activa.clone();
             aplicatie.window().on_winit_window_event(move |w, ev| {
                 cadre(ev);
+                match ev {
+                    winit::event::WindowEvent::Focused(da) => activa.set(*da),
+                    winit::event::WindowEvent::Occluded(acoperita) => activa.set(!*acoperita),
+                    _ => {}
+                }
                 match ev {
                     winit::event::WindowEvent::CursorMoved { position, .. } => {
                         x.set(position.x as f32);
