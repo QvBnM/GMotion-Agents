@@ -6,7 +6,7 @@
 >
 > Ordinea de pornire e in `CLAUDE.md`, sectiunea 0.
 
-**Actualizat:** 2026-12-16 · etapa 51 ACTIVA (`etape/51-compatibilitate-2008.md`); etapa 50 AMANATA (#18 unit; asteapta secretul `CLAUDE_CODE_OAUTH_TOKEN` si prima proba a echipei); etapele 49 si 48 AMANATE (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
+**Actualizat:** 2026-12-16 · etapa 52 ACTIVA (`etape/52-viteza-fara-placa-video.md`); etapa 51 AMANATA; etapa 50 AMANATA (echipa merge; ramane proba cu PR cazut); etapele 49 si 48 AMANATE (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
 **Poarta:** verde, 1150 teste (pe `main`, dupa #20), wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
 
 > **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`
@@ -36,66 +36,30 @@ cd rust && cargo build --release -p gmotion-cli
 
 ## Urmatorul pas concret
 
-**2026-12-14 — etapa 49 (resize fluid), AMANATA.** Cauza si masuratorile sunt
-in `etape/49-resize-fluid.md`; pe scurt: randarea se alege acum explicit
-(software, femtovg doar la `--gpu`). **Capcane:** orice masuratoare de pe
-Windows dintre etapa 33 si 2026-12-14 a fost pe OpenGL; un banc fara ecran
-(`MinimalSoftwareWindow`) nu vede randarea aleasa de binar. Cat sistemul
-trage fereastra, bucla noastra sta: diagnosticul o scrie `Tragere`, nu
-sughit. `ingusta` din shell are memorie (`ingusta-inainte`). Un buton nou in
-bara de titlu mareste `titlu-butoane`.
+**2026-12-16 — etapa 52 (viteza pe masini fara placa video), ACTIVA.** Mihai
+a luat exe-ul 471 (randare software) si imaginea e tot sacadata pe un Windows
+Server fara placa video: nu mai e OpenGL-ul de dinainte (etapa 49), si
+reparatia trebuie sa tina pe orice masina fara placa video. Audit ostil numai
+pe viteza, pe patru zone, in `cercetare/audit-viteza-2026-12-16/`.
+**Urmatorul pas:** sumarul celor patru rapoarte, apoi reparatiile in ordinea
+costului, fiecare cu masuratoare inainte si dupa.
 
-Audit Kamikaze (2026-12-14): 115 gasiri, in
-`cercetare/audit-kamikaze-2026-12-14/` (README = sumar si ce s-a reparat).
-**2026-12-15 — toate gasirile MARE reparate** (README-ul auditului). **Astept de la Mihai:** ecranul Deploy cu o baza cu nume lung, la
-1366x768: „Alege..." se vede. **2026-12-15 — MEDIU din deploy, core, platforma reparate.** **Astept:** in editor, Aplica pe un `END` mutat nu-l
-dubleaza (tragerea la un loc ales ramane cum era).
-**2026-12-16 — tot restul auditului, in PR #13-#17** (README-ul auditului;
-fiecare PR are deciziile de confirmat si probele pe Windows / SQL Server).
-Se unesc **in ordine, #13 -> #17**: fiecare branch il contine pe cel
-dinainte; unite si publicate pe 2026-12-16. **Astept de la Mihai:**
-deciziile din PR-uri, la final.
-**2026-12-16 — etapa 50, echipa de PR-uri** (`echipa.yml`, PR #18): tester
-pe SQL Server 2017 si 2022 (`unelte/proba-sql.sh`) + manager; un PR verde se
-uneste si se publica singur. Deciziile: issue-ul „Decizii pentru revizuirea
-finala". **Etapa 51:** deploy pe forma de 2008 si exe pentru Windows 7 — unite pe
-`main` (#19, #20) si publicate: numarul **469** are exe-uri
-`x86_64-win7-windows-msvc`, cu `importuri-win7.py --toate` verde in CI
-(deci `__pfnDliFailureHook2` si `combase.dll` intarziat tin la legare). **Astept de la Mihai:** `proba-sql.sh` pe un 2008 / 2008 R2 real.
-**2026-12-16 — prima proba reala a echipei, pe #19 si #20: testerul merge,
-managerul nu.** Pe toate rularile `echipa` (workflow_run pe #19 si #20)
-jobul `pr` si ambii testeri (2017 si 2022) sunt verzi, iar `manager` cade la
-pasul „Managerul (Claude)" cu *„Either ANTHROPIC_API_KEY,
-CLAUDE_CODE_OAUTH_TOKEN ... is required"*: **lipseste secretul
-`CLAUDE_CODE_OAUTH_TOKEN` din repo** (Settings -> Secrets and variables ->
-Actions). Pana nu e pus, nu exista verdict, nu se face comentariul pe PR, nu
-se creeaza issue-ul „Decizii pentru revizuirea finala" (nu exista inca) si
-nu se uneste nimic automat: #18, #19 si #20 le-a unit Mihai manual.
-**Urmatorul pas:** secretul, apoi primul PR e proba echipei; apoi un
-PR cu o proba cazuta, care trebuie sa ramana neunit. **Capcane:**
-`workflow_run` ruleaza doar `echipa.yml` de pe `main`: o schimbare in el se
-vede abia dupa unire.
-CI-ul ruleaza testele si in release: ce cere `file://` sau cheia de proba
-merge doar sub `#[cfg(debug_assertions)]`. `cargo test --release` local:
-`-j 2` (altfel SIGKILL, memorie). **Alte capcane:** SHA-ul lui
-`actions/download-artifact` (doar in jobul de publicare, pe `main`) nu se
-verifica pe PR: daca publicarea cade la „Unable to resolve action", SHA-ul e
-gresit. `unelte/api-hash.sh` sterge tot ce e intre un `/*` si urmatorul `*/`
-din fisier, si cand `/*` e intr-un sir sau intr-un comentariu `///`: API-ul de
-dupa nu intra in hash (nereparat; nu scrie `/*` in documentatia unui element
-public). Fisierele GMotion se scriu doar cu `platforma::cai::scrie_atomic`.
-**Astept de la Mihai:** in editor, un bloc tras peste o linie identica in
-ambele texte (antetul, o instructiune neschimbata) se insereaza inaintea ei
-(chenar verde), nu o mai inlocuieste; peste o diferenta, o inlocuieste.
-**Urmatorul pas:** pasul 5 din plan (corpusul de caracterizare), cand il da
-Mihai. **Capcane:** `core::aplica_blocuri_la`
-intoarce `Option` (`None` = nimic aplicat, nu se pune text final); locul unui
-bloc lasat se ia doar din `core::loc_al_randului`. `unelte/api-hash.sh` scoate
-acum doar elementele marcate `#[cfg(test)]` (inainte taia fisierul la primul),
-deci un `pub` din `mod teste` nu mai cere hash nou, dar API-ul din
-`core/aliniere.rs`, `core/segmentare.rs`, `fereastra/lib.rs` si
-`app/monitor.rs` cere. **Decizie la Mihai:** K-LIVRARE-13, date
-ale clientului in repo-ul public.
+**Etapa 53 (un singur exe), NEPORNITA.** Mihai, 2026-12-16: la release vrea
+un singur executabil, nu o lista de fisiere. Ce trebuie hotarat inainte
+(subsistemul Windows, puntea pentru instalarile vechi) e in
+`etape/53-un-singur-exe.md`.
+
+**Echipa de PR-uri merge** (etapa 50, din 2026-12-16): secretul
+`CLAUDE_CODE_OAUTH_TOKEN` e pus, iar pe #22 testerul a dat 11/11 pe 2017 si
+2022, managerul a dat „unire", a unit PR-ul, a deschis issue-ul „Decizii
+pentru revizuirea finala" (#23) si a pornit publicarea cu `workflow_dispatch`
+(un push facut de bot nu porneste workflow-uri). **Ramas de probat:** un PR
+cu o proba cazuta sau cu verdict „asteapta" **nu** trebuie sa se uneasca.
+
+**Istoric, pe scurt:** auditul Kamikaze (115 gasiri) e reparat, in afara de
+K-LIVRARE-13 (decizia lui Mihai); vezi
+`cercetare/audit-kamikaze-2026-12-14/README.md`. Etapa 51 (SQL Server 2008 si
+Windows 7) e unita si publicata, amanata pana la probele reale ale lui Mihai.
 
 ---
 
@@ -115,6 +79,12 @@ ale clientului in repo-ul public.
 - 49 (resize fluid): in jurnal `randare="software"`; resize de margini si
   colt, mutare din bara de titlu (si marita), dublu-clic pe bara, pe
   Conectare si Lista, cu YouTube alaturi.
+- ecranul Deploy cu o baza cu nume lung, la 1366x768: „Alege..." se vede.
+- in editor: Aplica pe un `END` mutat nu-l dubleaza; un bloc tras peste o
+  linie identica in ambele texte se insereaza inaintea ei (chenar verde), iar
+  peste o diferenta o inlocuieste.
+- deciziile din PR-urile auditului si K-LIVRARE-13 (date ale clientului in
+  repo-ul public), la revizuirea finala.
 - 48 (bara si explorer): proba in aplicatie si „da"; in editor, dublu clic
   pe un obiect din arbore deschide tab nou (`DubluClic`).
 - 46 (offline in editor): doua perechi, un bloc adus, repornire, tabul
@@ -137,6 +107,23 @@ au primit raspuns pe 2026-11-19: vezi `JURNAL.md`.
 ## Capcane active
 
 Lucruri care te-ar face sa gresesti chiar acum, daca nu le stii:
+
+- **CI si poarta:** testele ruleaza si in release, deci ce cere `file://` sau
+  cheia de proba merge doar sub `#[cfg(debug_assertions)]`; local,
+  `cargo test --release -j 2` (altfel SIGKILL, memorie). SHA-ul lui
+  `actions/download-artifact` (doar in jobul de publicare) nu se verifica pe
+  PR: daca publicarea cade la „Unable to resolve action", SHA-ul e gresit.
+  `workflow_run` ruleaza `echipa.yml` doar de pe `main`: o schimbare in el se
+  vede abia dupa unire.
+- **`unelte/api-hash.sh`** sterge tot ce e intre un `/*` si urmatorul `*/`,
+  si cand `/*` e intr-un sir sau intr-un comentariu `///`: API-ul de dupa nu
+  intra in hash (nereparat; nu scrie `/*` in documentatia unui element
+  public). Scoate doar elementele marcate `#[cfg(test)]`, deci un `pub` din
+  `mod teste` nu cere hash nou.
+- **Fisierele GMotion se scriu doar cu `platforma::cai::scrie_atomic`.**
+  `core::aplica_blocuri_la` intoarce `Option` (`None` = nimic aplicat, nu se
+  pune text final); locul unui bloc lasat se ia doar din
+  `core::loc_al_randului`.
 
 - **Un PR doar de documentatie nu compileaza si nu publica (2026-12-16).**
   Jobul `schimbari` sare compilarile cand s-au schimbat numai `*.md`,
