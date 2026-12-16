@@ -638,6 +638,31 @@ impl Lista {
         }
     }
 
+    /// Acelasi lucru pentru un lot intreg, cu un index construit o data.
+    /// Chemat o data pe pas, dupa un deploy de 12.000 de pasi, costa cat
+    /// 144 de milioane de comparatii cu `format!` in ele (audit viteza
+    /// 2026-12-16, K-VIT-UI-4: ~5,5 s, dupa ce fisierele erau deja scrise).
+    pub fn pune_deploy_multe<'a>(
+        &mut self,
+        lot: impl IntoIterator<Item = (&'a str, &'a str)>,
+        d: Deploy,
+    ) {
+        let mut index: std::collections::HashMap<(&str, String), Vec<usize>> =
+            std::collections::HashMap::with_capacity(self.obiecte.len());
+        for (i, o) in self.obiecte.iter().enumerate() {
+            index.entry((o.baza.as_str(), o.id())).or_default().push(i);
+        }
+        let poz: Vec<usize> = lot
+            .into_iter()
+            .filter_map(|(baza, id)| index.get(&(baza, id.to_string())))
+            .flatten()
+            .copied()
+            .collect();
+        for i in poz {
+            self.obiecte[i].deploy = d;
+        }
+    }
+
     /// Pune in plan tot ce se vede si se poate deploia, in afara de ce e omis
     /// si — daca nu se cere altfel — de ce s-a deployat deja (v3.4: „include
     /// si ce a fost deja trimis la deploy"). Intoarce cate s-au adaugat.
@@ -1840,6 +1865,33 @@ mod teste {
         assert!(!o.e_cheia(&(c.0.clone(), c.1.replace('.', ".."))));
         let (b, sc, n) = o.cheie_cmp();
         assert_eq!((b.to_string(), format!("{sc}.{n}")), c);
+    }
+
+    #[test]
+    fn pune_deploy_multe_pune_aceleasi_stari_ca_pune_deploy() {
+        let obiecte = || {
+            vec![
+                obiect("a", "P", Stare::Modificat),
+                obiect("b", "P", Stare::Modificat),
+                obiect("c", "V", Stare::Modificat),
+            ]
+        };
+        let mut a = Lista::noua(obiecte());
+        let mut b = Lista::noua(obiecte());
+        let chei: Vec<(String, String)> = a.obiecte().iter().map(Obiect::cheie).collect();
+        for (baza, id) in &chei {
+            a.pune_deploy(baza, id, Deploy::Deployat);
+        }
+        b.pune_deploy_multe(
+            chei.iter().map(|(baza, id)| (baza.as_str(), id.as_str())),
+            Deploy::Deployat,
+        );
+        let st = |l: &Lista| l.obiecte().iter().map(|o| o.deploy).collect::<Vec<_>>();
+        assert_eq!(st(&a), st(&b));
+        assert!(st(&b).iter().all(|&d| d == Deploy::Deployat));
+        // o cheie care nu exista nu schimba nimic
+        b.pune_deploy_multe([("zzz", "dbo.nimic")], Deploy::Nu);
+        assert!(st(&b).iter().all(|&d| d == Deploy::Deployat));
     }
 
     #[test]

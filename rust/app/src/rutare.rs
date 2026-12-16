@@ -1538,22 +1538,34 @@ impl Aplicatie {
     /// pe server devine singur „versiune noua". Intoarce `true` daca s-a
     /// schimbat ceva, deci sesiunea trebuie salvata.
     pub fn marcheaza_deployate(&mut self, plan: &modul::Plan) -> bool {
-        let mut schimbat = false;
-        for pas in &plan.pasi {
-            let Some(r) = self
-                .randuri
-                .iter()
-                .find(|r| r.baza == pas.baza && r.obiect == pas.obiect)
-                .cloned()
-            else {
-                continue;
-            };
-            self.revizuire.marcheaza_deployat(&r);
-            self.lista
-                .pune_deploy(&pas.baza, &pas.obiect, Deploy::Deployat);
-            schimbat = true;
+        // index peste randuri, construit o data: cautarea liniara per pas,
+        // impreuna cu `pune_deploy` per pas, costa ~5,5 s la 12.000 de pasi
+        // (audit viteza 2026-12-16, K-VIT-UI-4)
+        let index: std::collections::HashMap<(&str, &str), &Rand> = self
+            .randuri
+            .iter()
+            .map(|r| ((r.baza.as_str(), r.obiect.as_str()), r))
+            .collect();
+        let gasite: Vec<Rand> = plan
+            .pasi
+            .iter()
+            .filter_map(|pas| {
+                index
+                    .get(&(pas.baza.as_str(), pas.obiect.as_str()))
+                    .map(|r| (*r).clone())
+            })
+            .collect();
+        if gasite.is_empty() {
+            return false;
         }
-        schimbat
+        for r in &gasite {
+            self.revizuire.marcheaza_deployat(r);
+        }
+        self.lista.pune_deploy_multe(
+            gasite.iter().map(|r| (r.baza.as_str(), r.obiect.as_str())),
+            Deploy::Deployat,
+        );
+        true
     }
 
     #[cfg(test)]
