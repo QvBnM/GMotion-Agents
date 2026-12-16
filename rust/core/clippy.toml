@@ -1,0 +1,76 @@
+# `core` nu are I/O (AGENTS.md, sectiunea 3): trebuie sa mearga pe wasm32,
+# unde `std::fs`, `std::net`, `std::process` si ceasul exista ca stub-uri
+# care compileaza si cad abia la rulare.
+#
+# Verificarea e pe cod, nu pe text: clippy rezolva caile, deci prinde si
+# `use std::{fs, io}`, `use std::*`, `extern crate std as s; s::fs::read`,
+# un alias sau o linie cu `//` intr-un sir (regex-ul de dinainte le scapa pe
+# toate; audit Kamikaze, K-LIVRARE-9). Lista e explicita: clippy nu accepta
+# `std::fs::*`. Clippy citeste fisierul asta doar pentru `gmotion-core`
+# (directorul crate-ului), iar poarta probeaza ca prinde formele de mai sus.
+#
+# Testele si exemplele din `tests/` si `examples/` citesc fixture-uri de pe
+# disc: au `#![allow(clippy::disallowed_*)]` in capul fisierului.
+
+disallowed-methods = [
+    { path = "std::fs::canonicalize", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::fs::copy", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::fs::create_dir", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::fs::create_dir_all", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::fs::exists", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::fs::hard_link", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::fs::metadata", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::fs::read", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::fs::read_dir", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::fs::read_link", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::fs::read_to_string", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::fs::remove_dir", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::fs::remove_dir_all", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::fs::remove_file", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::fs::rename", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::fs::set_permissions", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::fs::symlink_metadata", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::fs::write", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::env::args", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::env::args_os", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::env::current_dir", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::env::current_exe", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::env::home_dir", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::env::remove_var", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::env::set_current_dir", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::env::set_var", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::env::temp_dir", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::env::var", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::env::var_os", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::env::vars", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::env::vars_os", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::io::stdin", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::io::stdout", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::io::stderr", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::process::exit", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::thread::spawn", reason = "pe wasm32 cade la rulare" },
+    { path = "std::thread::sleep", reason = "pe wasm32 cade la rulare" },
+    { path = "std::time::Instant::now", reason = "pe wasm32 cade la rulare" },
+    { path = "std::time::SystemTime::now", reason = "pe wasm32 cade la rulare" },
+]
+
+disallowed-types = [
+    { path = "std::fs::File", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::fs::OpenOptions", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::fs::DirBuilder", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::net::TcpListener", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::net::TcpStream", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::net::UdpSocket", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::process::Command", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::process::Child", reason = "core nu are I/O (AGENTS.md 3)" },
+]
+
+disallowed-macros = [
+    { path = "std::include_str", reason = "core nu citeste fisiere, nici la compilare" },
+    { path = "std::include_bytes", reason = "core nu citeste fisiere, nici la compilare" },
+    { path = "std::print", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::println", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::eprint", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::eprintln", reason = "core nu are I/O (AGENTS.md 3)" },
+    { path = "std::dbg", reason = "core nu are I/O (AGENTS.md 3)" },
+]

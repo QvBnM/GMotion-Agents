@@ -83,6 +83,7 @@ fn manifest(fisiere: &[(&str, &[u8])]) -> Manifest {
                     FisierPublicat {
                         marime: o.len() as u64,
                         sha256: sha(o),
+                        descarca: None,
                     },
                 )
             })
@@ -212,6 +213,12 @@ fn manifestul_stricat_e_refuzat_cu_cod() {
     let mut m = bun.clone();
     m.fisiere.get_mut("gmotion-ui.exe").unwrap().sha256 = "AB".repeat(32);
     cazuri.push(m);
+    // numele de descarcare trece prin aceeasi validare ca numele fisierului
+    for descarca in ["../gmotion-ui-7.exe", "a/b.exe", ".ascuns", ""] {
+        let mut m = bun.clone();
+        m.fisiere.get_mut("gmotion-ui.exe").unwrap().descarca = Some(descarca.into());
+        cazuri.push(m);
+    }
     for m in cazuri {
         let e = Manifest::din_json(&serde_json::to_string(&m).unwrap()).unwrap_err();
         assert_eq!(e.cod(), "GM-PLAT-013", "{m:?}");
@@ -299,6 +306,41 @@ fn aplica_inlocuieste_exe_ul_si_ce_exista_langa_el() {
     let r = aplica(&fals, BAZA, &m, &d, "gmotion-ui.exe").unwrap();
     assert_eq!(r.fisiere.len(), 2);
     assert_eq!(std::fs::read(d.join("gmotion.exe")).unwrap(), b"nou-cli");
+}
+
+/// Exe-urile se publica si sub un nume cu numarul versiunii, iar manifestul
+/// le numeste pe acelea: un nume cu numar nu se inlocuieste, deci un manifest
+/// arata mereu spre fisierele lui, oricand ar citi aplicatia in timpul
+/// publicarii (audit Kamikaze, K-LIVRARE-21). Fisierul local pastreaza numele
+/// fix (cheia).
+#[test]
+fn se_descarca_numele_cu_numar_cand_manifestul_il_da() {
+    let d = director("descarca");
+    std::fs::write(d.join("gmotion-ui.exe"), b"vechi-ui").unwrap();
+    let mut m = manifest(&[("gmotion-ui.exe", b"nou-ui")]);
+    m.fisiere.get_mut("gmotion-ui.exe").unwrap().descarca = Some("gmotion-ui-612.exe".into());
+    // sub numele fix e inca exe-ul altei versiuni: nu trebuie atins
+    let fals = Fals::default()
+        .cu("gmotion-ui-612.exe", b"nou-ui")
+        .cu("gmotion-ui.exe", b"altul");
+    let json = serde_json::to_string(&m).unwrap();
+    assert!(
+        json.contains("\"descarca\":\"gmotion-ui-612.exe\""),
+        "{json}"
+    );
+    let m = Manifest::din_json(&json).unwrap();
+    aplica(&fals, BAZA, &m, &d, "gmotion-ui.exe").unwrap();
+    assert_eq!(std::fs::read(d.join("gmotion-ui.exe")).unwrap(), b"nou-ui");
+    assert_eq!(
+        *fals.cerute.borrow(),
+        vec![format!("{BAZA}/gmotion-ui-612.exe")]
+    );
+    // fara camp (manifestele de dinainte), se descarca dupa cheie
+    assert!(
+        !serde_json::to_string(&manifest(&[("gmotion-ui.exe", b"x")]))
+            .unwrap()
+            .contains("descarca")
+    );
 }
 
 /// Fereastra arata progresul din pasii astia: fara ei sta cateva secunde
@@ -422,7 +464,13 @@ fn url_ul_de_baza_vine_din_mediu() {
     let _l = LACAT.lock().unwrap_or_else(|e| e.into_inner());
     use gmotion_platforma::actualizare::{url_baza, URL_IMPLICIT, VAR_URL};
     std::env::set_var(VAR_URL, "file:///tmp/rel/ ");
-    assert_eq!(url_baza().unwrap(), "file:///tmp/rel");
+    if cfg!(debug_assertions) {
+        assert_eq!(url_baza().unwrap(), "file:///tmp/rel");
+    } else {
+        // profilul release (cel publicat): `file://` se refuza
+        let e = url_baza().unwrap_err().to_string();
+        assert!(e.contains("https"), "{e}");
+    }
     std::env::set_var(VAR_URL, "https://oglinda.example/rel");
     assert_eq!(url_baza().unwrap(), "https://oglinda.example/rel");
     std::env::set_var(VAR_URL, "");

@@ -1,0 +1,13 @@
+# `cargo deny check advisories`: dependintele cu vulnerabilitati cunoscute,
+# nementinute sau retrase din crates.io, dupa baza RustSec (audit Kamikaze,
+# K-LIVRARE-19). Doar avertismentele de securitate: licentele, sursele si
+# versiunile duble nu se verifica aici.
+#
+# Un avertisment acceptat intra in `ignore`, cu id-ul si motivul pe aceeasi
+# linie, si cu o intrare in JURNAL.md: ce face, de ce nu ne atinge, ce il
+# scoate.
+
+[advisories]
+version = 2
+yanked = "deny"
+ignore = []

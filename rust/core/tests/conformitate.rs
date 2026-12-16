@@ -15,6 +15,13 @@
 //! in `referinta/cazuri.json` (abia apoi se repara codul) sau cand se schimba
 //! `ui.py`. Unde difera de `motor.py`: `python3 -I referinta/compara.py`.
 
+// I/O are voie aici (fixture-uri, ceas); `rust/core/clippy.toml` e pentru biblioteca.
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    clippy::disallowed_macros
+)]
+
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
