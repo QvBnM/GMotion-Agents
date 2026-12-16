@@ -10,9 +10,10 @@
 //!
 //! Versiunile se publica de `.github/workflows/ultima-versiune.yml` in
 //! release-ul `ultima`: executabilele plus `versiune.json` ([`Manifest`]).
-//! Descarcarea trece prin `curl` al sistemului (pe Windows 10+ e in
-//! `System32`), nu printr-o biblioteca HTTP: motivul e in `JURNAL.md`,
-//! 2026-12-04.
+//! Descarcarea e in program ([`Https`]: rustls cu radacinile Mozilla
+//! incluse), ca sa mearga si pe Windows 7 / Server 2008 R2; pana la
+//! 2026-12-16 trecea prin `curl.exe` al sistemului, care acolo lipseste.
+//! Motivele: `JURNAL.md`, 2026-12-04 si 2026-12-16.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -223,7 +224,7 @@ pub fn compara(curenta: &Versiune, m: &Manifest) -> Verdict {
     }
 }
 
-/// Cum se aduce un URL. In program: [`Curl`]; in teste, un fals din memorie.
+/// Cum se aduce un URL. In program: [`Https`]; in teste, un fals din memorie.
 pub trait Descarcator {
     /// Continutul URL-ului, ca text.
     fn text(&self, url: &str) -> Rezultat<String>;
@@ -231,89 +232,239 @@ pub trait Descarcator {
     fn fisier(&self, url: &str, tinta: &Path) -> Rezultat<()>;
 }
 
-/// Descarcarea prin `curl` al sistemului.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Curl;
+/// Plafonul unui text descarcat (manifestul si semnatura lui): cateva sute de
+/// octeti in mod normal. Un raspuns mai mare nu e manifestul nostru.
+pub const PLAFON_TEXT: u64 = 1 << 20;
 
-impl Curl {
-    fn comanda(&self) -> std::process::Command {
-        // Pe Windows, calea completa: `Command::new("curl")` cauta intai in
-        // directorul aplicatiei, deci un `curl.exe` pus langa exe ar rula in
-        // locul celui din sistem.
-        #[cfg(windows)]
-        let mut c = {
-            let sistem = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
-            let cale = PathBuf::from(sistem).join("System32").join("curl.exe");
-            let mut c = std::process::Command::new(cale);
-            // fara fereastra de consola care clipeste din aplicatia grafica
-            use std::os::windows::process::CommandExt;
-            c.creation_flags(0x0800_0000);
-            c
-        };
-        #[cfg(not(windows))]
-        let mut c = std::process::Command::new("curl");
-        // `-q` trebuie sa fie primul: fara el, un `.curlrc` din profilul
-        // utilizatorului (proxy, `--insecure`, `--output`) schimba descarcarea.
-        // Doar HTTPS, si redirectionarile tot HTTPS; `file` ramane pentru
-        // probele locale prin `GMOTION_ACTUALIZARE_URL` (audit Kamikaze,
-        // K-PLATFORMA).
-        c.args([
-            "-q",
-            "--proto",
-            "=https,file",
-            "--proto-redir",
-            "=https",
-            "--fail",
-            "--silent",
-            "--show-error",
-            "--location",
-            "--retry",
-            "2",
-            "--connect-timeout",
-            "15",
-            "--max-time",
-            "900",
-        ]);
-        c.stdin(std::process::Stdio::null());
-        c
+/// Plafonul unui exe descarcat. Exe-urile publicate au zeci de MiB; un
+/// raspuns care nu se mai termina nu umple discul (marimea exacta o
+/// verifica apoi manifestul).
+pub const PLAFON_FISIER: u64 = 512 << 20;
+
+/// Cate incercari are o cerere care cade pe retea (conexiune, timp expirat,
+/// 5xx). Ca `curl --retry 2` de dinainte.
+const INCERCARI: u32 = 3;
+
+/// Descarcarea din program: HTTPS cu TLS propriu (`rustls`, TLS 1.2 si 1.3)
+/// si radacinile Mozilla incluse in exe (`webpki-roots`). Nu depinde de
+/// SChannel-ul, de magazinul de certificate sau de `curl.exe` ale sistemului,
+/// deci merge si pe Windows 7 / Server 2008 R2, unde niciunul nu ajunge
+/// pana la GitHub (JURNAL.md, 2026-12-16).
+///
+/// Doar `https://`, si redirectionarile tot `https://` (GitHub trimite
+/// exe-urile pe alt domeniu); `file://` se citeste de pe disc, pentru
+/// probele locale (pe care [`url_baza`] le lasa doar la depanare). Proxy-ul
+/// se ia din `ALL_PROXY` / `HTTPS_PROXY` / `HTTP_PROXY` (si `NO_PROXY`), ca
+/// la curl; nu din setarile Windows.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Https;
+
+impl Https {
+    fn agent() -> ureq::Agent {
+        use std::time::Duration;
+        let tls = ureq::tls::TlsConfig::builder()
+            .provider(ureq::tls::TlsProvider::Rustls)
+            .root_certs(ureq::tls::RootCerts::WebPki)
+            // `ring`, ales explicit: implicitul lui ureq e `aws-lc-rs`, care
+            // cere cmake si NASM la compilare. rustls il marcheaza depreciat
+            // doar pentru ca nu are schimb de chei post-cuantic; aici nu e
+            // nimic secret (release public), iar ce se instaleaza e legat de
+            // semnatura manifestului, nu de TLS.
+            .unversioned_rustls_crypto_provider(std::sync::Arc::new({
+                #[allow(deprecated)]
+                let p = rustls::crypto::ring::default_provider();
+                p
+            }))
+            .build();
+        ureq::Agent::config_builder()
+            .tls_config(tls)
+            // si la fiecare redirectionare: un `Location: http://` se refuza
+            .https_only(true)
+            .max_redirects(5)
+            .timeout_connect(Some(Duration::from_secs(15)))
+            // fara date 60 de secunde: conexiunea e moarta, nu inceata
+            .timeout_recv_response(Some(Duration::from_secs(60)))
+            .timeout_per_read(Some(Duration::from_secs(60)))
+            .timeout_global(Some(Duration::from_secs(900)))
+            .user_agent(concat!("gmotion/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .new_agent()
     }
 
-    fn ruleaza(&self, url: &str, mut c: std::process::Command) -> Rezultat<Vec<u8>> {
-        let iesire = c.output().map_err(|e| Eroare::ActualizareDescarcare {
+    /// Aduce `url` si da corpul raspunsului, cel mult `plafon` octeti, lui
+    /// `scrie`. Reincearca pe erorile de retea, nu si pe 4xx.
+    fn ia(
+        &self,
+        url: &str,
+        plafon: u64,
+        scrie: &mut dyn FnMut(&mut dyn std::io::Read) -> std::io::Result<()>,
+    ) -> Rezultat<()> {
+        let gresit = |detaliu: String| Eroare::ActualizareDescarcare {
             url: url.to_string(),
-            detaliu: format!("nu pot porni curl: {e}"),
-        })?;
-        if !iesire.status.success() {
-            let err = String::from_utf8_lossy(&iesire.stderr);
-            return Err(Eroare::ActualizareDescarcare {
-                url: url.to_string(),
-                detaliu: format!(
-                    "curl a iesit cu {}: {}",
-                    iesire
-                        .status
-                        .code()
-                        .map_or("semnal".to_string(), |c| c.to_string()),
-                    err.trim()
-                ),
-            });
+            detaliu,
+        };
+        if let Some(rest) = schema(url, "file://") {
+            let cale = cale_din_file(rest);
+            let f = std::fs::File::open(&cale)
+                .map_err(|e| gresit(format!("{}: {e}", cale.display())))?;
+            return scrie(&mut std::io::Read::take(f, plafon + 1))
+                .map_err(|e| gresit(e.to_string()));
         }
-        Ok(iesire.stdout)
+        if schema(url, "https://").is_none() {
+            return Err(gresit(
+                "doar adrese https:// (file:// doar pentru probe)".into(),
+            ));
+        }
+        let agent = Self::agent();
+        let mut ultima = String::new();
+        for incercare in 1..=INCERCARI {
+            if incercare > 1 {
+                tracing::info!(target: TINTA, %url, incercare, eroare = %ultima, "reincerc descarcarea");
+                std::thread::sleep(std::time::Duration::from_secs(u64::from(incercare)));
+            }
+            let e = match agent.get(url).call() {
+                Ok(raspuns) => {
+                    let mut corp = raspuns
+                        .into_body()
+                        .into_with_config()
+                        .limit(plafon)
+                        .reader();
+                    match scrie(&mut corp) {
+                        Ok(()) => return Ok(()),
+                        Err(e) => ureq::Error::from(e),
+                    }
+                }
+                Err(e) => e,
+            };
+            ultima = descrie(&e);
+            if !trecatoare(&e) {
+                return Err(gresit(ultima));
+            }
+        }
+        Err(gresit(ultima))
     }
 }
 
-impl Descarcator for Curl {
+/// Erorile dupa care merita reincercat, ca la `curl --retry`: timp expirat,
+/// conexiune rupta la jumatate, 408 / 429 / 5xx. Un nume care nu se rezolva,
+/// o conexiune refuzata, un certificat respins sau un 404 nu se repara
+/// asteptand.
+fn trecatoare(e: &ureq::Error) -> bool {
+    match e {
+        ureq::Error::Timeout(_) => true,
+        // doar o conexiune rupta la jumatate; un refuz sau un raspuns care
+        // nu e TLS (`InvalidData`) ar da acelasi lucru si a doua oara
+        ureq::Error::Io(e) => matches!(
+            e.kind(),
+            std::io::ErrorKind::TimedOut
+                | std::io::ErrorKind::ConnectionReset
+                | std::io::ErrorKind::ConnectionAborted
+                | std::io::ErrorKind::BrokenPipe
+                | std::io::ErrorKind::UnexpectedEof
+                | std::io::ErrorKind::Interrupted
+        ),
+        ureq::Error::StatusCode(c) => *c == 408 || *c == 429 || *c >= 500,
+        _ => false,
+    }
+}
+
+/// Textul unei erori ureq, cu ce poate face omul despre ea.
+fn descrie(e: &ureq::Error) -> String {
+    match e {
+        ureq::Error::StatusCode(c) => format!("serverul a raspuns HTTP {c}"),
+        ureq::Error::RequireHttpsOnly(u) => {
+            format!("refuz adresa care nu e https:// ({u})")
+        }
+        ureq::Error::HostNotFound => "numele serverului nu se rezolva (fara retea sau DNS)".into(),
+        ureq::Error::Timeout(t) => format!("timp expirat ({t})"),
+        ureq::Error::TooManyRedirects => "prea multe redirectionari".into(),
+        ureq::Error::BodyExceedsLimit(n) => format!("raspunsul depaseste {n} octeti"),
+        alta => {
+            let t = alta.to_string();
+            if t.contains("peer certificate") {
+                // radacinile sunt in exe: un proxy al firmei care
+                // intercepteaza HTTPS cu certificatul lui ajunge aici
+                format!("{t} (certificatul serverului nu e semnat de o autoritate cunoscuta: un proxy care intercepteaza HTTPS?)")
+            } else {
+                t
+            }
+        }
+    }
+}
+
+/// Restul URL-ului dupa schema, daca o are (fara majuscule: `HTTPS://`).
+fn schema<'a>(url: &'a str, s: &str) -> Option<&'a str> {
+    url.get(..s.len())
+        .filter(|p| p.eq_ignore_ascii_case(s))
+        .map(|_| &url[s.len()..])
+}
+
+/// Calea dintr-un `file://`: `file:///tmp/x`, `file://localhost/tmp/x`,
+/// `file:///C:/x` si `file://C:\x` (ce scriu testele pe Windows); `%20` si
+/// celelalte escape-uri se decodeaza.
+fn cale_din_file(rest: &str) -> PathBuf {
+    let rest = rest.strip_prefix("localhost").unwrap_or(rest);
+    let b = rest.as_bytes();
+    // `/C:/...`: litera de disc dupa slash
+    let rest = if b.len() >= 3 && b[0] == b'/' && b[1].is_ascii_alphabetic() && b[2] == b':' {
+        &rest[1..]
+    } else {
+        rest
+    };
+    let b = rest.as_bytes();
+    let mut octeti = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = |c: u8| (c as char).to_digit(16);
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2])) {
+                octeti.push((h * 16 + l) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        octeti.push(b[i]);
+        i += 1;
+    }
+    PathBuf::from(String::from_utf8_lossy(&octeti).into_owned())
+}
+
+impl Descarcator for Https {
     fn text(&self, url: &str) -> Rezultat<String> {
-        let mut c = self.comanda();
-        // `--url`: un URL care incepe cu `-` nu devine optiune
-        c.arg("--url").arg(url);
-        let octeti = self.ruleaza(url, c)?;
+        let mut octeti = Vec::new();
+        self.ia(url, PLAFON_TEXT, &mut |r| {
+            octeti.clear();
+            r.read_to_end(&mut octeti).map(|_| ())
+        })?;
+        if octeti.len() as u64 > PLAFON_TEXT {
+            return Err(Eroare::ActualizareDescarcare {
+                url: url.to_string(),
+                detaliu: format!("raspunsul depaseste {PLAFON_TEXT} octeti"),
+            });
+        }
         String::from_utf8(octeti).map_err(|_| eroare_manifest("nu e text UTF-8".into()))
     }
 
     fn fisier(&self, url: &str, tinta: &Path) -> Rezultat<()> {
-        let mut c = self.comanda();
-        c.arg("--output").arg(tinta).arg("--url").arg(url);
-        self.ruleaza(url, c).map(|_| ())
+        let mut scris = 0u64;
+        let r = self.ia(url, PLAFON_FISIER, &mut |r| {
+            // de la zero la fiecare incercare: o descarcare intrerupta nu
+            // lasa jumatate de fisier in fata urmatoarei
+            let mut f = std::fs::File::create(tinta)?;
+            scris = std::io::copy(r, &mut f)?;
+            f.sync_all()
+        });
+        if r.is_ok() && scris > PLAFON_FISIER {
+            let _ = std::fs::remove_file(tinta);
+            return Err(Eroare::ActualizareDescarcare {
+                url: url.to_string(),
+                detaliu: format!("raspunsul depaseste {PLAFON_FISIER} octeti"),
+            });
+        }
+        if r.is_err() {
+            let _ = std::fs::remove_file(tinta);
+        }
+        r
     }
 }
 
@@ -321,7 +472,7 @@ impl Descarcator for Curl {
 ///
 /// Doar `https://` (si `file://` in build-ul de depanare, pentru probe
 /// locale); alta schema se refuza pe nume. Inainte, un `http://` trecea
-/// tacut pana la curl (K-PLATFORMA-3).
+/// tacut pana la descarcare (K-PLATFORMA-3).
 pub fn url_baza() -> Rezultat<String> {
     let Some(u) = std::env::var(VAR_URL)
         .ok()
@@ -764,6 +915,24 @@ mod teste {
                 })
                 .collect(),
         }
+    }
+
+    /// Formele de `file://` pe care le scriu testele si oamenii, pe Linux si
+    /// pe Windows; `%20` se decodeaza, un `%` fara cifre ramane.
+    #[test]
+    fn calea_din_file_url() {
+        for (rest, cale) in [
+            ("/tmp/rel/x.json", "/tmp/rel/x.json"),
+            ("localhost/tmp/x", "/tmp/x"),
+            ("/C:/Users/m/x.exe", "C:/Users/m/x.exe"),
+            ("C:\\Users\\m\\x.exe", "C:\\Users\\m\\x.exe"),
+            ("/tmp/cu%20spatiu/x", "/tmp/cu spatiu/x"),
+            ("/tmp/100%/x%2", "/tmp/100%/x%2"),
+        ] {
+            assert_eq!(cale_din_file(rest), PathBuf::from(cale), "{rest}");
+        }
+        assert_eq!(schema("HTTPS://x", "https://"), Some("x"));
+        assert_eq!(schema("http://x", "https://"), None);
     }
 
     /// K-PLATFORMA-6: pe Windows `GMotion-UI.exe` e acelasi fisier cu

@@ -526,7 +526,7 @@ fn url_ul_de_baza_vine_din_mediu() {
     std::env::set_var(VAR_URL, "");
     assert_eq!(url_baza().unwrap(), URL_IMPLICIT);
     // K-PLATFORMA-3: alta schema decat https (si `file` la depanare) se
-    // refuza pe nume, nu trece pana la curl
+    // refuza pe nume, nu trece pana la descarcare
     for rau in ["http://exemplu.invalid/x", "ftp://x/y", "HTTP://x", "x/y"] {
         std::env::set_var(VAR_URL, rau);
         let e = url_baza().unwrap_err().to_string();
@@ -536,39 +536,77 @@ fn url_ul_de_baza_vine_din_mediu() {
     assert_eq!(url_baza().unwrap(), URL_IMPLICIT);
 }
 
+/// Descarcatorul din program, fara retea: `file://` pentru probe, refuzul
+/// a orice nu e https, plafonul de marime si un server care nu vorbeste TLS.
 #[test]
-fn curl_aduce_text_si_fisier_si_spune_cand_nu_poate() {
-    use gmotion_platforma::actualizare::{Curl, Descarcator};
-    if std::process::Command::new("curl")
-        .arg("--version")
-        .output()
-        .is_err()
-    {
-        eprintln!("SARIT: curl lipseste");
-        return;
-    }
-    let d = director("curl");
+fn https_aduce_text_si_fisier_si_spune_cand_nu_poate() {
+    use gmotion_platforma::actualizare::{Descarcator, Https, PLAFON_TEXT};
+    let d = director("https");
     std::fs::write(d.join("versiune.json"), b"{\"a\":1}").unwrap();
     let url = format!("file://{}", d.join("versiune.json").display());
-    assert_eq!(Curl.text(&url).unwrap(), "{\"a\":1}");
-    Curl.fisier(&url, &d.join("copie")).unwrap();
+    assert_eq!(Https.text(&url).unwrap(), "{\"a\":1}");
+    Https.fisier(&url, &d.join("copie")).unwrap();
     assert_eq!(std::fs::read(d.join("copie")).unwrap(), b"{\"a\":1}");
-    let e = Curl
+    let e = Https
         .text(&format!("file://{}", d.join("lipsa").display()))
         .unwrap_err();
     assert_eq!(e.cod(), "GM-PLAT-012");
-    // doar HTTPS (si `file` pentru probe): HTTP simplu e refuzat de curl
-    // inainte de orice conexiune (iesire 1, protocol neacceptat), iar un URL
-    // care incepe cu `-` nu devine optiune
-    for url in ["http://127.0.0.1:9/versiune.json", "-o/tmp/gm-kamikaze"] {
-        let e = Curl.text(url).unwrap_err();
+    // doar HTTPS (si `file` pentru probe): HTTP simplu e refuzat inainte de
+    // orice conexiune, iar un URL care incepe cu `-` nu e o adresa
+    for url in [
+        "http://127.0.0.1:9/versiune.json",
+        "-o/tmp/gm-kamikaze",
+        "ftp://x/y",
+    ] {
+        let e = Https.text(url).unwrap_err();
         assert_eq!(e.cod(), "GM-PLAT-012");
-        assert!(
-            e.to_string().contains("curl a iesit cu 1:")
-                || e.to_string().contains("curl a iesit cu 3:"),
-            "{url}: {e}"
-        );
+        assert!(e.to_string().contains("https://"), "{url}: {e}");
     }
+    // un raspuns mai mare decat plafonul nu e manifestul nostru
+    std::fs::write(d.join("mare"), vec![b'a'; PLAFON_TEXT as usize + 1]).unwrap();
+    let e = Https
+        .text(&format!("file://{}", d.join("mare").display()))
+        .unwrap_err();
+    assert_eq!(e.cod(), "GM-PLAT-012");
+    assert!(e.to_string().contains("depaseste"), "{e}");
+}
+
+/// Un server care raspunde, dar nu cu TLS (un proxy care intercepteaza, un
+/// port gresit): eroare cu cod, pe loc, fara reincercari si fara fisier
+/// lasat in urma.
+#[test]
+fn https_spre_un_server_fara_tls_cade_curat() {
+    use gmotion_platforma::actualizare::{Descarcator, Https};
+    use std::io::{Read, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    let (gata, asteapta) = std::sync::mpsc::channel::<()>();
+    let server = std::thread::spawn(move || {
+        // raspunde o singura data, dar tine portul deschis pana la final: o
+        // reincercare s-ar conecta si ar astepta raspunsul pana la timpul
+        // expirat, deci testul ar cadea pe durata
+        if let Ok((mut c, _)) = l.accept() {
+            let mut buf = [0u8; 512];
+            let _ = c.read(&mut buf);
+            let _ = c.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n");
+        }
+        let _ = asteapta.recv();
+        drop(l);
+    });
+    let d = director("fara-tls");
+    let tinta = d.join("gmotion-ui.exe.nou");
+    let inceput = std::time::Instant::now();
+    let e = Https
+        .fisier(&format!("https://127.0.0.1:{port}/gmotion-ui.exe"), &tinta)
+        .unwrap_err();
+    assert_eq!(e.cod(), "GM-PLAT-012", "{e}");
+    assert!(!tinta.exists());
+    assert!(
+        inceput.elapsed() < std::time::Duration::from_secs(30),
+        "{e}"
+    );
+    gata.send(()).unwrap();
+    server.join().unwrap();
 }
 
 /// Un `gmotion.exe.vechi` care nu se poate sterge (CLI-ul de data trecuta

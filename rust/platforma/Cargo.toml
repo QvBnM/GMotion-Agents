@@ -21,3 +21,10 @@ ed25519-compact = { version = "2", default-features = false }
 thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+# descarcarea actualizarii (JURNAL.md, 2026-12-16): HTTPS din program, cu TLS
+# propriu (rustls) si radacinile Mozilla incluse (webpki-roots), ca sa mearga
+# si pe Windows 7 / Server 2008 R2, fara `curl.exe` si fara SChannel-ul si
+# magazinul de certificate ale sistemului. Fara `aws-lc-rs` (cere cmake si
+# NASM): furnizorul criptografic e `ring`, ales explicit.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
