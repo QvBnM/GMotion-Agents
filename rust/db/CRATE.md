@@ -103,6 +103,11 @@ se testeaza fara SQL Server.
    ca in v3.4, cu avertisment in jurnal), `Sistem`, `Autoritate(cale)`.
 11. **Un instantaneu e intrare nesigura:** se refuza baze invalide sau
    repetate, obiecte duplicate, server cu caractere ascunse.
+12. **Tot ce trimite la server merge de la SQL Server 2008** (Mihai,
+   2026-12-16): nicio constructie din `gmotion_core::compatibilitate` in
+   interogari (`interogarile_sunt_de_sql_server_2008`). Conexiunea cere
+   `tds73` (2008+); pe un 2008 fara actualizari TLS 1.2, TLS-ul e problema,
+   nu SQL-ul.
 
 ## Erori tipice
 
