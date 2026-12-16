@@ -256,6 +256,27 @@ impl Obiect {
         (self.baza.clone(), self.id())
     }
 
+    /// Aceeasi ordine ca `cheie()`, dar fara sa aloce nimic: departajarea
+    /// sortarii o chema de doua ori pe comparatie, adica ~680.000 de
+    /// `String` la fiecare tasta scrisa in cautare, pe 12.000 de randuri
+    /// (audit viteza 2026-12-16, K-VIT-UI-1: 26,5 ms, fata de 2,3 ms asa).
+    #[must_use]
+    pub fn cheie_cmp(&self) -> (&str, &str, &str) {
+        (&self.baza, &self.schema, &self.nume)
+    }
+
+    /// `self.cheie() == *c`, fara sa construiasca cheia. Cautarile de dupa
+    /// sortare treceau prin toate randurile si alocau pentru fiecare.
+    #[must_use]
+    pub fn e_cheia(&self, c: &(String, String)) -> bool {
+        let (s, n) = (self.schema.as_str(), self.nume.as_str());
+        self.baza == c.0
+            && c.1.len() == s.len() + 1 + n.len()
+            && c.1.as_bytes().get(s.len()) == Some(&b'.')
+            && c.1.starts_with(s)
+            && c.1.ends_with(n)
+    }
+
     /// Se poate deploia: are cod in sursa care se poate citi. Un obiect doar
     /// in baza n-are ce scrie, unul criptat n-are cod.
     pub fn se_poate_deploia(&self) -> bool {
@@ -463,12 +484,12 @@ impl Lista {
     /// deschis trebuie sa fie mereu si selectia listei. `false` daca obiectul
     /// nu exista deloc.
     pub fn selecteaza_cheie(&mut self, c: &(String, String)) -> bool {
-        let gaseste = |l: &Lista| l.vizibile.iter().position(|&i| &l.obiecte[i].cheie() == c);
+        let gaseste = |l: &Lista| l.vizibile.iter().position(|&i| l.obiecte[i].e_cheia(c));
         if let Some(p) = gaseste(self) {
             self.selectat = Some(p);
             return true;
         }
-        if !self.obiecte.iter().any(|o| &o.cheie() == c) {
+        if !self.obiecte.iter().any(|o| o.e_cheia(c)) {
             return false;
         }
         self.filtru = Filtru::default();
@@ -510,7 +531,7 @@ impl Lista {
             if let Some(p) = self
                 .vizibile
                 .iter()
-                .position(|&i| self.obiecte[i].cheie() == c)
+                .position(|&i| self.obiecte[i].e_cheia(&c))
             {
                 self.selectat = Some(p);
             }
@@ -960,7 +981,7 @@ impl Lista {
             // numele (cu baza) departajeaza mereu crescator, ca ordinea sa fie
             // stabila; `id()` singur nu mai e unic peste mai multe baze
             let c = if self.descrescator { c.reverse() } else { c };
-            c.then_with(|| o[a].cheie().cmp(&o[b].cheie()))
+            c.then_with(|| o[a].cheie_cmp().cmp(&o[b].cheie_cmp()))
         });
         if ordine == Ordine::Nume && self.descrescator {
             v.reverse();
@@ -970,7 +991,7 @@ impl Lista {
             Some(id) => self
                 .vizibile
                 .iter()
-                .position(|&i| self.obiecte[i].cheie() == id)
+                .position(|&i| self.obiecte[i].e_cheia(&id))
                 .or(if self.vizibile.is_empty() {
                     None
                 } else {
@@ -1806,6 +1827,19 @@ mod teste {
         let o = l.obiect(p).unwrap();
         assert!(o.omis && !o.revizuit && !o.in_plan);
         assert!(l.in_plan().is_empty());
+    }
+
+    #[test]
+    fn e_cheia_si_cheie_cmp_spun_acelasi_lucru_ca_cheie() {
+        let o = obiect("a", "P", Stare::Modificat);
+        let c = o.cheie();
+        assert!(o.e_cheia(&c));
+        assert!(!o.e_cheia(&(c.0.clone(), format!("{}x", c.1))));
+        assert!(!o.e_cheia(&(format!("{}x", c.0), c.1.clone())));
+        // prefix si sufix care se potrivesc, dar lungimea nu
+        assert!(!o.e_cheia(&(c.0.clone(), c.1.replace('.', ".."))));
+        let (b, sc, n) = o.cheie_cmp();
+        assert_eq!((b.to_string(), format!("{sc}.{n}")), c);
     }
 
     #[test]

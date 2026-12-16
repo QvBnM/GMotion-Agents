@@ -1,6 +1,6 @@
 # gmotion-app
 
-<!-- api-hash: ff53630e308a5389 -->
+<!-- api-hash: 128fce7311a110ec -->
 
 ## Rol
 
@@ -35,7 +35,8 @@ contractul.
 | `Aplicatie::{model_editor, refaceri_model, previzualizare, calcule_previzualizare, texte_obiect, id_obiect}` | ce ii trebuie desenului editorului, tinut minte pe o cheie |
 | `Aplicatie::{panou_detalii, impact_obiect, dependente_obiect, nota_obiect}`, `PanouDetalii` | panoul de detalii din lista |
 | `Aplicatie::{taburi, arbore, cu_taburi, mesaj_tab}`, `MesajTab`, `StareColoana`, `taburi_in_sesiune`, `taburi_din_sesiune` | taburile, arborele si coloana din editor |
-| `Aplicatie::{lucrari_detalii, pune_detalii, pune_detalii_multe}`, `LucruDetalii` | detaliile calculate pe alt fir, dupa cheie |
+| `Aplicatie::{lucrari_detalii, pune_detalii, pune_detalii_multe}`, `LucruDetalii` | detaliile calculate pe alt fir, dupa cheie; `LucruDetalii` tine bazele in `Arc`, nu copii ale textelor |
+| `Aplicatie::bazele` | sursa si tintele, de impartit fara copie (firul de detalii, ecranul de deploy) |
 | `Aplicatie::{cu_vederea, cu_vederea_implicita, cu_ecranul, cu_restrangerea, preia_starea, deschide_cheia, pozitia_cheii, revizuire_de_salvat}` | recomparare, unirea cu sesiunea, deschiderea unui obiect; randul de acum al obiectului clicat |
 | `Aplicatie::{plan, decizii_cazute, marcheaza_deployate, id_comparare, amprenta_texte_finale, refuzat_in_plan, randuri_vizibile, exporta_csv, tinte}` | planul de deploy si exportul |
 | `Aplicatie::{fara_deploy, deploy_oprit}` | After e un script (Kit SQL): deploy-ul nu se deschide |

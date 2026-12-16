@@ -1285,9 +1285,10 @@ fn ruleaza() -> Result<(), String> {
                 }
                 arata(e_ui.aplicatie(), EditorDiferente::ECRAN);
             } else if tinta == EcranAplicatie::Deploy {
-                let sursa = app.sursa().clone();
-                // tintele si textele finale: `+N -M` si scriptul fiecarui pas
-                let tinte = app.tinte().to_vec();
+                // bazele se impart cu `Arc`, nu se copiaza: ecranul asta se
+                // reface la fiecare redesenare (audit viteza 2026-12-16,
+                // K-VIT-UI-3)
+                let (sursa, tinte) = app.bazele();
                 let texte_finale = app.texte_finale();
                 // dupa o scriere reusita, directorul scris; inainte, cel in
                 // care se va scrie. Pana la audit se arata mereu al doilea,
@@ -1301,7 +1302,7 @@ fn ruleaza() -> Result<(), String> {
                     let e = gmotion_app::deploy::ecran(
                         st,
                         &sursa,
-                        &tinte,
+                        &tinte[..],
                         &texte_finale,
                         &director,
                         cate_per_fisier.get(),
@@ -2606,9 +2607,12 @@ fn ruleaza() -> Result<(), String> {
         }};
     }
     // Intro-ul D (`fereastra::intro`): un cadru la fiecare bataie cat e pe
-    // ecran. La `T_APLICATIE` ecranul aplicatiei apare pe loc, fara
-    // tranzitie, iar logo-ul iese in capul barii pana la `T_GATA`; apoi
-    // ceasul se opreste. Orice tasta sau clic sare direct la iesirea in bara.
+    // ecran. Ceasul masoara timp real si il inmulteste cu `intro::VITEZA`
+    // (`timpul_machetei`), ca povestea sa incapa in `intro::DURATA`; pe o
+    // masina inceata se sar cadre, nu se intarzie. La `T_APLICATIE` ecranul
+    // aplicatiei apare pe loc, fara tranzitie, iar logo-ul iese in capul
+    // barii pana la `T_GATA`; apoi ceasul se opreste. Orice tasta sau clic
+    // sare direct la iesirea in bara.
     let ceas_intrare = Rc::new(slint::Timer::default());
     // s-a cerut saritul (tasta sau clic); ceasul il face la bataia urmatoare
     let sari_intrarea = Rc::new(std::cell::Cell::new(false));
@@ -2641,7 +2645,7 @@ fn ruleaza() -> Result<(), String> {
                 };
                 let t0 = *inceput.get().get_or_insert_with(std::time::Instant::now);
                 inceput.set(Some(t0));
-                let scurs = t0.elapsed().as_secs_f32();
+                let scurs = gmotion_fereastra::intro::timpul_machetei(t0.elapsed().as_secs_f32());
                 if sari.replace(false) && scurs + salt.get() < gmotion_fereastra::intro::T_APLICATIE
                 {
                     salt.set(gmotion_fereastra::intro::T_APLICATIE - scurs);
