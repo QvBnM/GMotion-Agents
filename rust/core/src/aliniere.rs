@@ -1151,6 +1151,25 @@ mod teste {
             .all(|r| r.tip == TipDiferenta::Egal));
     }
 
+    /// K-CORE-15: un `/*` neinchis in dreapta face din tot restul ei
+    /// comentariu, deci blocul lui iese egal cu antetul stangii, iar blocurile
+    /// stangii se insereaza dupa el, tot in comentariu. Pe intrare malformata
+    /// nu exista un raspuns corect (invarianta 1e, extinsa la `/*`); ce se
+    /// cere e ca stricaciunea sa nu iasa din editor: rezultatul ramane cu
+    /// comentariul neinchis, deci garda de deploy (GM-MOD-019) il opreste.
+    #[test]
+    fn dreapta_cu_comentariu_neinchis_nu_da_un_text_curat() {
+        let st = "CREATE PROCEDURE dbo.p\nAS\n/* a\n*/\nSELECT 3\nSELECT 4";
+        let dr = "CREATE PROCEDURE dbo.p\nAS\n/* a\nSELECT 3\nSELECT 4";
+        assert!(crate::structura::verifica(dr)
+            .iter()
+            .any(|p| p.fel == crate::structura::FelProblema::ComentariuNeinchis));
+        let a = aliniaza(st, dr);
+        let tot = compune(&a, st, dr, |_| true);
+        assert_ne!(crate::normalizeaza(&tot), crate::normalizeaza(st), "{tot}");
+        assert_eq!(crate::lexer::comentariu_neinchis(&tot), Some(3), "{tot}");
+    }
+
     #[test]
     fn numerele_de_linie_sunt_cele_reale_cu_umplutura() {
         let a = aliniaza(

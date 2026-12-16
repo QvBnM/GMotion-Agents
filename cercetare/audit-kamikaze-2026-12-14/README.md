@@ -84,8 +84,26 @@ Branch-ul `claude/kamikaze-mediu-platforma` (2026-12-15), MEDIU din platforma:
 
 Toate gasirile MEDIU din platforma sunt reparate.
 
-Restul gasirilor e nereparat. Cine repara una o noteaza aici: codul gasirii,
-commit-ul.
+2026-12-15/16, restul gasirilor, in cinci PR-uri care se unesc in ordine
+(fiecare branch il contine pe cel dinainte). Commit-ul fiecarei gasiri e
+notat sub ea, in raportul zonei (`- Reparat: ...`):
+
+- PR #13 `claude/kamikaze-livrare-rest`: K-LIVRARE-8..22 (fara -13; -15 si
+  -18 erau deja reparate);
+- PR #14 `claude/kamikaze-cli-rest`: K-CLI-05..17 (-09 deja reparat);
+- PR #15 `claude/kamikaze-deploy-platforma-rest`: K-DEPLOY-12, -14, -15 si
+  K-PLATFORMA-6, -7, -10, -12, -13, -15..18, -20..22, -24, -25 (-4 si -14
+  deja acoperite);
+- PR #16 `claude/kamikaze-ui-rest`: K-UI-2..16;
+- PR #17 `claude/kamikaze-core-mic`: K-CORE-12..20.
+
+Raman nereparate: K-LIVRARE-13 (decizia lui Mihai), K-PLATFORMA-23 (ora
+locala / UTC, `zeroize`: decizie de produs), K-CLI-16 (supraliniar in
+`seqmatch::blocuri`, motorul de paritate; masurat in release: 50.000 de
+linii in 10 s), partea `>&-` din K-CLI-07 (Rust redeschide stdout inchis pe
+`/dev/null`). Partial: K-CORE-19 (doar refuzul; comportamentul SSMS /
+sqlcmd e de probat), K-CORE-20 (`aliniaza` ~1 s in release pe 100.000 de
+linii).
 
 ## Teme care apar in mai multe zone (aceeasi cauza, raportata de mai multi agenti)
 

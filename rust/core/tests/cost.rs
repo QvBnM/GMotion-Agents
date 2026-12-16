@@ -208,3 +208,47 @@ fn evidentierea_unei_linii_lungi_are_plafon() {
     );
     assert_eq!(al.blocuri_fara_cuvinte, 0);
 }
+
+/// K-CORE-16: `e_cte` cauta `)`-ul listei de coloane pana la capatul
+/// batch-ului pentru fiecare `, nume (`: patratic pe parantezele neinchise
+/// (14 s in debug pe cazul de aici). Functia nu numara pasi, deci garda e pe
+/// timp, cu marja larga fata de forma liniara.
+#[test]
+fn cte_ul_nu_e_patratic_pe_paranteze_neinchise() {
+    // `, a (` intra in lista de coloane; `WITH a AS (` in corpul CTE-ului,
+    // pe care `sfarsit_cte` il sare cautand `)`-ul
+    for bucata in [", a (\n", "WITH a AS (\n"] {
+        let text = bucata.repeat(30_000);
+        let start = std::time::Instant::now();
+        let s = gmotion_core::script::analizeaza(&text);
+        let durata = start.elapsed();
+        assert!(s.instructiuni.is_empty());
+        assert!(
+            durata < std::time::Duration::from_secs(3),
+            "analizeaza pe 30.000 de {bucata:?}: {durata:?}"
+        );
+    }
+}
+
+/// K-CORE-17: corpul fiecarui `IF` se calculeaza; pe blocuri neinchise, pe
+/// `IF`-uri puse unul in altul sau pe instructiuni lungi nu are voie sa
+/// devina patratic (sau sa umple stiva).
+#[test]
+fn corpul_if_ului_nu_e_patratic() {
+    for bucata in [
+        "IF 1=1 BEGIN\n",
+        "IF 1=1\n",
+        "IF (1=1\n",
+        "IF 1=1 SELECT CASE\n",
+        "IF 1=1 UPDATE dbo.T\nSET a = 1\n",
+    ] {
+        let text = bucata.repeat(30_000);
+        let start = std::time::Instant::now();
+        let _ = gmotion_core::script::analizeaza(&text);
+        let durata = start.elapsed();
+        assert!(
+            durata < std::time::Duration::from_secs(5),
+            "analizeaza pe 30.000 de {bucata:?}: {durata:?}"
+        );
+    }
+}

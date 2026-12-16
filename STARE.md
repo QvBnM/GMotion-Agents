@@ -6,8 +6,8 @@
 >
 > Ordinea de pornire e in `CLAUDE.md`, sectiunea 0.
 
-**Actualizat:** 2026-12-15 · etapa 49 ACTIVA (`etape/49-resize-fluid.md`), sacadarea la resize; etapa 48 AMANATA (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
-**Poarta:** verde, 1079 teste, wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
+**Actualizat:** 2026-12-16 · audit Kamikaze in PR #13-#17 · etapa 49 ACTIVA (`etape/49-resize-fluid.md`), sacadarea la resize; etapa 48 AMANATA (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
+**Poarta:** verde, 1138 teste (pe varful lui #17), wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
 
 > **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`
 > ramane cum e). Acolo `main` e protejat: intra pe el doar un PR, unit cu
@@ -56,23 +56,12 @@ binar. Cat sistemul trage fereastra, bucla noastra sta: diagnosticul o scrie
 `Tragere`, nu sughit. `ingusta` din shell are memorie (`ingusta-inainte`).
 Un buton nou in bara de titlu mareste `titlu-butoane`.
 
-**2026-12-14 — bugetul de context (`praguri.toml`, `unelte/buget.py`).**
-Toate `CRATE.md`-urile sunt sub 12 KB (`fereastra` 47,5 -> 10,6, `app`
-33 -> 8, `core` 29,8 -> 10,3, `diff-obiecte` 20,6 -> 8,8); `[avertisment]`
-din `praguri.toml` e gol. Regula, aleasa de Mihai: CRATE.md tine doar
-contractul; detaliul unui element sta in comentariul lui din cod.
-Contradictiile gasite la scurtare sunt rezolvate (comentarii aliniate cu
-codul; bug-urile reparate cu test: `Rand::creat`, „pastreaza tinta" pe
-ecranul de deploy inainte de garda, dublul clic din arborele editorului
-prin `DubluClic` (de probat pe Windows: dublu clic pe un obiect din
-arborele editorului deschide tab nou), mesajul `GM-MOD-008`, `CASE` in fuzz-ul invariantei 4).
-`Marca`, `cer::sfera*`, `cer::panglici` si `cer::stea`, cod mort, sterse
-(Mihai).
-Pasul 4 din planul de trecere la agenti: repo-ul `QvBnM/GMotion-Agents`
-creat, cu tot istoricul; `CLAUDE_CODE_OAUTH_TOKEN` pus; `main-la-zi`
-oprit si sters; repo-ul e public. Actualizarile vin din `GMotion-Agents`;
-o ultima versiune publicata in `GMotion-rust` muta pe ele aplicatiile deja
-instalate. Ruleset-ul pe `main` e pus.
+**Bugetul de context** (`praguri.toml`, `unelte/buget.py`): CRATE.md tine
+doar contractul, detaliul sta in comentariul din cod (Mihai). **De probat
+pe Windows:** dublu clic pe un obiect din arborele editorului deschide tab
+nou (`DubluClic`).
+Repo-ul `QvBnM/GMotion-Agents` e cel de lucru (public, ruleset pe `main`);
+actualizarile vin de aici.
 Audit Kamikaze (2026-12-14): 115 gasiri, in
 `cercetare/audit-kamikaze-2026-12-14/` (README = sumar si ce s-a reparat).
 Actualizarea e reparata si publicata semnat (PR #2, numar 452; JURNAL,
@@ -91,8 +80,17 @@ garda accepta ambele forme); (2) ecranul Deploy cu o baza cu nume lung, la
 auditului). `deploy --plan` cere `--amprenta` (`GM-MOD-021`). **Astept:** pe
 SQL Server, o procedura semnata (`ADD SIGNATURE`) in tinta apare in
 avertismentele deploy-ului; in editor, Aplica pe un `END` mutat nu-l
-dubleaza (tragerea la un loc ales ramane cum era). **Urmatorul pas:**
-MEDIU din cli, ui, livrare. **Capcane:** SHA-ul lui
+dubleaza (tragerea la un loc ales ramane cum era).
+**2026-12-16 — tot restul auditului, in PR #13-#17** (README-ul auditului;
+fiecare PR are deciziile de confirmat si probele pe Windows / SQL Server).
+Se unesc **in ordine, #13 -> #17**: fiecare branch il contine pe cel
+dinainte. **Astept de la Mihai:** revizuirea si unirea lor; deciziile din
+PR-uri (cele care schimba o regula veche sunt in `JURNAL.md`, 2026-12-16:
+K-CORE-14 vs C2, `cargo deny`, testele in release in CI). **Urmatorul
+pas:** dupa unire, probele din PR-uri; apoi pasul 5 din plan. **Capcane:**
+CI-ul ruleaza testele si in release: ce cere `file://` sau cheia de proba
+merge doar sub `#[cfg(debug_assertions)]`. `cargo test --release` local:
+`-j 2` (altfel SIGKILL, memorie). **Alte capcane:** SHA-ul lui
 `actions/download-artifact` (doar in jobul de publicare, pe `main`) nu se
 verifica pe PR: daca publicarea cade la „Unable to resolve action", SHA-ul e
 gresit. `unelte/api-hash.sh` sterge tot ce e intre un `/*` si urmatorul `*/`
@@ -148,6 +146,9 @@ au primit raspuns pe 2026-11-19: vezi `JURNAL.md`.
 ## Capcane active
 
 Lucruri care te-ar face sa gresesti chiar acum, daca nu le stii:
+
+- **`cargo deny` instalat = poarta rosie (2026-12-16)** pana se decide ce
+  se actualizeaza si ce se accepta (PR #13, K-LIVRARE-19).
 
 - **Doua sesiuni pe aceeasi gasire (2026-12-15).** api-hash si K-CLI-02 au
   fost reparate de doua ori in paralel (PR #5 unit, PR #6 inchis). Inainte

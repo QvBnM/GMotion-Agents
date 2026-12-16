@@ -38,6 +38,11 @@ pub struct Segment {
     pub fel: Fel,
     pub start: usize,
     pub sfarsit: usize,
+    /// Sirul, identificatorul sau comentariul bloc are delimitatorul de
+    /// inchidere (codul si comentariul `--` sunt mereu inchise). Spus de
+    /// lexer, nu ghicit din ultimul caracter: `'abc''` se termina in `'` si
+    /// totusi nu se inchide (K-CORE-12).
+    pub inchis: bool,
 }
 
 /// La `b[j]` incepe un capat de linie fara `\n`: CR singur, NEL (U+0085),
@@ -68,6 +73,7 @@ pub fn segmente(text: &str) -> Vec<Segment> {
                 fel: Fel::Cod,
                 start: cod_start,
                 sfarsit: pana_la,
+                inchis: true,
             });
         }
     }
@@ -75,7 +81,7 @@ pub fn segmente(text: &str) -> Vec<Segment> {
     // Toate delimitatorii sunt ASCII, deci cautarea pe octeti e sigura:
     // un octet ASCII nu poate aparea in interiorul unui caracter UTF-8.
     while i < n {
-        let (fel, sfarsit) = match b[i] {
+        let (fel, (sfarsit, inchis)) = match b[i] {
             b'-' if i + 1 < n && b[i + 1] == b'-' => {
                 // si la capetele de linie fara `\n` (CR singur, NEL, U+2028,
                 // U+2029), ca `GO` in `linii_go`: inchis doar la `\n`,
@@ -85,10 +91,10 @@ pub fn segmente(text: &str) -> Vec<Segment> {
                 while j < n && b[j] != b'\n' && !capat_fara_lf(b, j) {
                     j += 1;
                 }
-                (Fel::ComentariuLinie, j)
+                (Fel::ComentariuLinie, (j, true))
             }
             b'/' if i + 1 < n && b[i + 1] == b'*' => {
-                (Fel::ComentariuBloc, sfarsit_comentariu_bloc(b, i).0)
+                (Fel::ComentariuBloc, sfarsit_comentariu_bloc(b, i))
             }
             b'\'' => (Fel::Sir, pana_la_inchidere(b, i + 1, b'\'')),
             b'[' => (
@@ -109,6 +115,7 @@ pub fn segmente(text: &str) -> Vec<Segment> {
             fel,
             start: i,
             sfarsit,
+            inchis,
         });
         i = sfarsit;
         cod_start = sfarsit;
@@ -138,40 +145,50 @@ fn sfarsit_comentariu_bloc(b: &[u8], i: usize) -> (usize, bool) {
 }
 
 /// Linia (de la 1) pe care incepe un comentariu bloc care nu se mai inchide,
-/// sau `None`. `sqlcmd` si SSMS nu taie batch-ul pe un `GO` din comentariu,
-/// deci un comentariu bloc neinchis intr-un obiect inghite tot ce urmeaza:
-/// `GO`-ul lui, garzile, obiectele de dupa (K-DEPLOY-3).
+/// sau `None`. Daca `sqlcmd` si SSMS nu taie batch-ul pe un `GO` din
+/// comentariu, un comentariu bloc neinchis intr-un obiect inghite tot ce
+/// urmeaza: `GO`-ul lui, garzile, obiectele de dupa (K-DEPLOY-3); daca taie
+/// (neverificat, K-CORE-19), batch-ul se rupe in mijlocul comentariului.
+/// Refuzat oricum.
 pub fn comentariu_neinchis(text: &str) -> Option<usize> {
     let ultim = segmente(text).pop()?;
-    if ultim.fel != Fel::ComentariuBloc || sfarsit_comentariu_bloc(text.as_bytes(), ultim.start).1 {
+    if ultim.fel != Fel::ComentariuBloc || ultim.inchis {
         return None;
     }
     Some(text[..ultim.start].matches('\n').count() + 1)
 }
 
-/// Pozitia de dupa delimitatorul de inchidere; delimitatorul dublat e caracter
-/// in interior (`''`, `]]`, `""`).
-fn pana_la_inchidere(b: &[u8], mut j: usize, inchidere: u8) -> usize {
+/// Pozitia de dupa delimitatorul de inchidere, si daca s-a gasit;
+/// delimitatorul dublat e caracter in interior (`''`, `]]`, `""`).
+fn pana_la_inchidere(b: &[u8], mut j: usize, inchidere: u8) -> (usize, bool) {
     while j < b.len() {
         if b[j] == inchidere {
             if j + 1 < b.len() && b[j + 1] == inchidere {
                 j += 2;
                 continue;
             }
-            return j + 1;
+            return (j + 1, true);
         }
         j += 1;
     }
-    b.len()
+    (b.len(), false)
 }
 
 /// Liniile care contin doar separatorul de batch `GO` (optional cu un numar si
-/// un comentariu: `GO -- gata`), in afara comentariilor bloc — exact ce taie `sqlcmd` si SSMS. Atentie:
-/// `sqlcmd` taie pe `GO` **si in interiorul unui string** care se intinde pe
-/// mai multe linii, deci aici se raporteaza orice linie `GO`, indiferent de
-/// context, cu exceptia comentariilor bloc. Numerele de linie sunt 1-based.
+/// un comentariu: `GO -- gata`), oriunde ar fi. Atentie: `sqlcmd` taie pe
+/// `GO` **si in interiorul unui string** care se intinde pe mai multe linii.
+/// Si intr-un comentariu bloc, SSMS si `sqlcmd` pot sa taie („Missing end
+/// comment mark", neverificat): garzile care folosesc lista asta (deploy-ul,
+/// `structura`) aleg partea sigura si il raporteaza si acolo (K-CORE-19).
+/// Batch-urile din `script` se taie in continuare doar in afara
+/// comentariilor bloc ([`bucati_go`]). Numerele de linie sunt 1-based.
 pub fn linii_go(text: &str) -> Vec<usize> {
-    linii_unde(text, e_linie_go)
+    let mut rez: Vec<usize> = bucati_cu(text, e_linie_go, false)
+        .into_iter()
+        .map(|(_, _, linie)| linie)
+        .collect();
+    rez.dedup();
+    rez
 }
 
 /// Liniile (de la 1) pe care `sqlcmd` le-ar lua drept comanda (`:r`, `:!!`,
@@ -222,8 +239,8 @@ fn linii_unde(text: &str, potrivire: fn(&str) -> bool) -> Vec<usize> {
 }
 
 /// Bucatile `GO` ca intervale `[start, sfarsit)` in octeti, in ordine: o
-/// bucata e o linie taiata si pe CR singur, NEL, U+2028 / U+2029, exact cum
-/// le vede [`linii_go`]. `script` taie batch-urile pe ele, nu pe linia
+/// bucata e o linie taiata si pe CR singur, NEL, U+2028 / U+2029, ca in
+/// [`linii_go`], dar fara cele din comentariile bloc (K-CORE-19). `script` taie batch-urile pe ele, nu pe linia
 /// fizica: altfel tot ce era pe linie langa un `GO` despartit cu CR disparea
 /// din analiza (K-CORE-3).
 pub(crate) fn bucati_go(text: &str) -> Vec<(usize, usize)> {
@@ -236,6 +253,16 @@ pub(crate) fn bucati_go(text: &str) -> Vec<(usize, usize)> {
 /// Bucatile care satisfac `potrivire`, in afara comentariilor bloc:
 /// `(start, sfarsit, linie)`, cu linia (de la 1) numarata pe `\n`.
 fn bucati_unde(text: &str, potrivire: fn(&str) -> bool) -> Vec<(usize, usize, usize)> {
+    bucati_cu(text, potrivire, true)
+}
+
+/// Ca [`bucati_unde`]; cu `sari_comentarii = false`, si cele din
+/// comentariile bloc.
+fn bucati_cu(
+    text: &str,
+    potrivire: fn(&str) -> bool,
+    sari_comentarii: bool,
+) -> Vec<(usize, usize, usize)> {
     // comentariile bloc, in ordine: pozitiile liniilor cresc, deci un cursor
     // le parcurge o singura data (inainte, `any` pe toate la fiecare linie:
     // 1,1 s pe 50.000 de linii, P7 din auditul QA)
@@ -272,7 +299,7 @@ fn bucati_unde(text: &str, potrivire: fn(&str) -> bool) -> Vec<(usize, usize, us
                     .map_or(1, char::len_utf8);
                 poz_bucata += dinainte;
             }
-            if potrivire(bucata) && !in_comentariu_bloc(poz_bucata) {
+            if potrivire(bucata) && !(sari_comentarii && in_comentariu_bloc(poz_bucata)) {
                 rez.push((poz_bucata, poz_bucata + bucata.len(), nr + 1));
             }
             poz_bucata += bucata.len();
@@ -349,10 +376,6 @@ mod teste {
         }
         // si intr-un sir: sqlcmd taie batch-ul oriunde (vezi GM-MOD-009)
         assert_eq!(linii_go("SELECT 'a\rGO\rb'"), [1]);
-        assert!(
-            linii_go("/* \rGO\r */ SELECT 1").is_empty(),
-            "in comentariu bloc nu"
-        );
         assert_eq!(linii_go("SELECT 1\r\nGO\r\nSELECT 2"), [2]);
     }
 
@@ -431,6 +454,23 @@ mod teste {
     }
 
     #[test]
+    fn segmentul_spune_daca_s_a_inchis() {
+        // K-CORE-12: delimitatorul final dublat nu inchide
+        let inchis = |t: &str| segmente(t).last().map(|s| (s.fel, s.inchis));
+        assert_eq!(inchis("'abc''"), Some((Fel::Sir, false)));
+        assert_eq!(inchis("'abc'''"), Some((Fel::Sir, true)));
+        assert_eq!(inchis("[a]]"), Some((Fel::IdentificatorParanteze, false)));
+        assert_eq!(
+            inchis("\"a\"\""),
+            Some((Fel::IdentificatorGhilimele, false))
+        );
+        assert_eq!(inchis("/* a /* b */"), Some((Fel::ComentariuBloc, false)));
+        assert_eq!(inchis("/* a /* b */ */"), Some((Fel::ComentariuBloc, true)));
+        assert_eq!(inchis("-- x"), Some((Fel::ComentariuLinie, true)));
+        assert_eq!(inchis("SELECT 1"), Some((Fel::Cod, true)));
+    }
+
+    #[test]
     fn comentariul_bloc_neinchis_se_vede_cu_linia() {
         assert_eq!(comentariu_neinchis("SELECT 1\n/* x"), Some(2));
         assert_eq!(comentariu_neinchis("/* a /* b */\nGO"), Some(1));
@@ -454,7 +494,18 @@ mod teste {
     #[test]
     fn go_pe_linie_proprie_inclusiv_in_string() {
         let t = "SELECT 'a\nGO\nb'\n  go 5 \r\n/* \nGO\n */\nGOTO x\nGO";
-        assert_eq!(linii_go(t), vec![2, 4, 9]);
+        // K-CORE-19: si `GO`-ul din comentariul bloc (linia 6)
+        assert_eq!(linii_go(t), vec![2, 4, 6, 9]);
+    }
+
+    /// K-CORE-19: daca SSMS / `sqlcmd` taie pe un `GO` dintr-un comentariu
+    /// bloc (neverificat; din memorie, „Missing end comment mark"), un
+    /// `DROP` din comentariu ar rula ca batch separat. Partea sigura: garda
+    /// il vede, deci deploy-ul refuza (GM-MOD-009).
+    #[test]
+    fn go_din_comentariu_bloc_e_raportat() {
+        assert_eq!(linii_go("/*\nGO\nDROP TABLE dbo.A\nGO\n*/"), vec![2, 4]);
+        assert_eq!(linii_go("/* \rGO\r */ SELECT 1"), vec![1]);
     }
 
     /// C7 din `cercetare/audit-qa-2026-11-18.md`: `GO` urmat de un comentariu
@@ -468,8 +519,9 @@ mod teste {
         assert_eq!(linii_go("SELECT 42\ngo 3 --x\nSELECT 43"), vec![2]);
         assert_eq!(linii_go("SELECT 42\n  GO\t/*x*/  \nSELECT 43"), vec![2]);
         // ce nu e separator ramane asa: GO cu cod dupa comentariu e oricum
-        // refuzat, dar GOTO si GO dintr-un comentariu bloc nu sunt GO
+        // refuzat, dar GOTO nu e GO; GO dintr-un comentariu bloc se
+        // raporteaza (K-CORE-19)
         assert!(linii_go("GOTO x -- GO").is_empty());
-        assert!(linii_go("/*\nGO -- x\n*/").is_empty());
+        assert_eq!(linii_go("/*\nGO -- x\n*/"), vec![2]);
     }
 }

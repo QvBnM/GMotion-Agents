@@ -152,8 +152,10 @@ pub struct Instructiune {
     /// da explicit inainte de instructiune.
     pub ansi_nulls: Option<bool>,
     pub quoted_identifier: Option<bool>,
-    /// Sub un `IF` / `WHILE` in batch-ul ei: poate sa nu ruleze, deci o
-    /// comanda care ar cadea „neconditionat" nu se semnaleaza.
+    /// In corpul unui `IF` / `WHILE` / `ELSE` (instructiunea de dupa
+    /// conditie sau blocul `BEGIN ... END`): poate sa nu ruleze, deci o
+    /// comanda care ar cadea „neconditionat" nu se semnaleaza. Ce vine dupa
+    /// corp nu mai e conditionat (K-CORE-17).
     pub conditionat: bool,
     /// Numele indexului, numele nou (`sp_rename`), coloana redenumita.
     pub detaliu: Option<String>,
@@ -528,14 +530,312 @@ fn e_cte(j: &[Jeton], i: usize) -> Option<String> {
         .filter(|t| matches!(t.fel, FelJeton::Cuvant | FelJeton::Identificator))?;
     let mut k = i + 1;
     if e_semn(j.get(k), "(") {
-        // lista de coloane
-        while k < j.len() && !e_semn(j.get(k), ")") {
+        // lista de coloane: doar nume si virgule pana la `)`. Altceva
+        // inseamna ca nu e o lista de coloane; cautarea `)`-ului pana la
+        // capatul batch-ului era patratica pe `, nume (` neinchise (K-CORE-16)
+        k += 1;
+        while j.get(k).is_some_and(|t| {
+            matches!(t.fel, FelJeton::Cuvant | FelJeton::Identificator) || e_semn(Some(t), ",")
+        }) {
             k += 1;
+        }
+        if !e_semn(j.get(k), ")") {
+            return None;
         }
         k += 1;
     }
     (e_cuvant(j.get(k), "as") && e_semn(j.get(k + 1), "(")).then(|| t.text.to_ascii_lowercase())
 }
+
+/// Pentru fiecare jeton `(`, indicele de dupa `)`-ul lui; `j.len()` daca nu
+/// se inchide. Calculat o data pe batch: cautat de la fiecare `WITH`, era
+/// patratic pe paranteze neinchise (K-CORE-16).
+fn dupa_paranteze(j: &[Jeton]) -> Vec<usize> {
+    let mut dupa = vec![j.len(); j.len()];
+    let mut deschise: Vec<usize> = Vec::new();
+    for (k, t) in j.iter().enumerate() {
+        if e_semn(Some(t), "(") {
+            deschise.push(k);
+        } else if e_semn(Some(t), ")") {
+            if let Some(d) = deschise.pop() {
+                dupa[d] = k + 1;
+            }
+        }
+    }
+    dupa
+}
+
+/// Granitele unui batch de care are nevoie corpul unui `IF` / `WHILE` /
+/// `ELSE`, calculate o data pe batch: cautate de la fiecare `IF`, ar fi
+/// patratice pe blocuri neinchise (ca K-CORE-16).
+struct Corpuri<'a> {
+    j: &'a [Jeton],
+    /// [`dupa_paranteze`].
+    paranteze: &'a [usize],
+    /// Pentru un `BEGIN` de bloc (nu `BEGIN TRAN` & co) sau un `CASE`,
+    /// indicele de dupa `END`-ul lui (si de dupa `TRY` / `CATCH` din
+    /// `END TRY` / `END CATCH`); `j.len()` daca nu se inchide.
+    blocuri: Vec<usize>,
+    /// Jetonul e primul de pe randul lui.
+    la_inceput_de_rand: Vec<bool>,
+    /// Pentru un `IF` / `WHILE`, capatul (exclus) instructiunii lui
+    /// ([`Corpuri::sfarsit_if`]). Calculate de la coada batch-ului spre cap:
+    /// un `IF` pus in corpul altuia e mai la dreapta, deci e deja calculat,
+    /// fara recursie si fara sa-l calculeze fiecare `IF` dinaintea lui.
+    ifuri: Vec<usize>,
+}
+
+impl<'a> Corpuri<'a> {
+    fn new(batch: &str, j: &'a [Jeton], paranteze: &'a [usize]) -> Self {
+        let mut blocuri = vec![j.len(); j.len()];
+        let mut deschise: Vec<usize> = Vec::new();
+        for (k, t) in j.iter().enumerate() {
+            if e_bloc_begin(j, k) || e_cuvant(Some(t), "case") {
+                deschise.push(k);
+            } else if e_cuvant(Some(t), "end") && !e_cuvant(j.get(k + 1), "conversation") {
+                if let Some(d) = deschise.pop() {
+                    let dupa = if e_unul(j.get(k + 1), &["try", "catch"]) {
+                        k + 2
+                    } else {
+                        k + 1
+                    };
+                    blocuri[d] = dupa;
+                }
+            }
+        }
+        let la_inceput_de_rand = j
+            .iter()
+            .enumerate()
+            .map(|(k, t)| {
+                k == 0
+                    || batch
+                        .get(j[k - 1].sfarsit..t.start)
+                        .is_some_and(|intre| intre.contains(['\n', '\r']))
+            })
+            .collect();
+        let mut c = Corpuri {
+            j,
+            paranteze,
+            blocuri,
+            la_inceput_de_rand,
+            ifuri: vec![j.len(); j.len()],
+        };
+        for k in (0..j.len()).rev() {
+            if e_unul(j.get(k), &["if", "while"]) {
+                c.ifuri[k] = c.sfarsit_if(k);
+            }
+        }
+        c
+    }
+
+    /// Sare peste paranteza sau blocul `CASE` / `BEGIN` care incepe la `k`.
+    fn peste(&self, k: usize) -> usize {
+        if e_semn(self.j.get(k), "(") {
+            self.paranteze.get(k).copied().unwrap_or(self.j.len())
+        } else if e_cuvant(self.j.get(k), "case") || e_bloc_begin(self.j, k) {
+            self.blocuri.get(k).copied().unwrap_or(self.j.len())
+        } else {
+            k + 1
+        }
+    }
+
+    /// Capatul (exclus) instructiunii `IF` / `WHILE` de la `i`: conditia,
+    /// corpul si, la `IF`, ramura `ELSE`.
+    fn sfarsit_if(&self, i: usize) -> usize {
+        // conditia tine pana la primul cuvant care incepe o instructiune, in
+        // afara parantezelor; `UPDATE(col)` dintr-un trigger e functie
+        let mut k = i + 1;
+        while k < self.j.len() {
+            let t = self.j.get(k);
+            if e_unul(t, INCEPUT_CORP) && !(e_cuvant(t, "update") && e_semn(self.j.get(k + 1), "("))
+            {
+                break;
+            }
+            k = self.peste(k);
+        }
+        let mut e = self.sfarsit_corp(k);
+        if e_cuvant(self.j.get(i), "if") && e_cuvant(self.j.get(e), "else") {
+            e = self.sfarsit_corp(e + 1);
+        }
+        e
+    }
+
+    /// Capatul (exclus) corpului care incepe la `k`: un bloc `BEGIN ... END`
+    /// (cu `BEGIN CATCH`-ul de dupa un `END TRY`), un `IF` / `WHILE` intreg
+    /// sau o singura instructiune.
+    fn sfarsit_corp(&self, k: usize) -> usize {
+        let j = self.j;
+        if k >= j.len() {
+            return j.len();
+        }
+        if e_bloc_begin(j, k) {
+            let e = self.peste(k);
+            if e_cuvant(j.get(k + 1), "try")
+                && e_bloc_begin(j, e)
+                && e_cuvant(j.get(e + 1), "catch")
+            {
+                return self.peste(e);
+            }
+            return e;
+        }
+        if e_unul(j.get(k), &["if", "while"]) {
+            return self.ifuri.get(k).copied().unwrap_or(j.len());
+        }
+        // o singura instructiune: pana la `;`, la `ELSE`, la `END`-ul
+        // blocului care o cuprinde, la un cuvant care nu poate fi decat
+        // inceput de instructiune, sau la unul care de obicei incepe o
+        // instructiune, pus la inceput de rand. `SET` dupa `UPDATE`, `SELECT`
+        // / `EXEC` dupa `INSERT` si ramurile unui `MERGE` (care se termina
+        // doar la `;`) sunt ale ei.
+        let prim = j.get(k);
+        let merge = e_cuvant(prim, "merge");
+        let mut p = self.peste(k);
+        while p < j.len() {
+            let t = j.get(p);
+            if e_semn(t, ";") || e_unul(t, &["else", "end"]) {
+                return p;
+            }
+            if !merge {
+                if e_unul(t, INCEPUT_SIGUR) {
+                    return p;
+                }
+                let continuare = (e_cuvant(t, "set") && e_cuvant(prim, "update"))
+                    || (e_unul(t, &["select", "exec", "execute", "with"])
+                        && e_cuvant(prim, "insert"))
+                    || (e_cuvant(t, "select")
+                        && e_unul(j.get(p - 1), &["union", "all", "except", "intersect"]))
+                    || (e_cuvant(t, "with") && e_semn(j.get(p + 1), "("));
+                if self.la_inceput_de_rand[p] && e_unul(t, INCEPUT_DE_RAND) && !continuare {
+                    return p;
+                }
+            }
+            p = self.peste(p);
+        }
+        j.len()
+    }
+}
+
+/// `j[k]` e un `BEGIN` de bloc (`BEGIN`, `BEGIN TRY`, `BEGIN CATCH`), nu o
+/// instructiune (`BEGIN TRAN`, `BEGIN DIALOG`...).
+fn e_bloc_begin(j: &[Jeton], k: usize) -> bool {
+    e_cuvant(j.get(k), "begin")
+        && !e_unul(
+            j.get(k + 1),
+            &[
+                "tran",
+                "transaction",
+                "distributed",
+                "dialog",
+                "conversation",
+            ],
+        )
+}
+
+/// Cuvintele care incep corpul unui `IF` / `WHILE` (sfarsitul conditiei).
+const INCEPUT_CORP: &[&str] = &[
+    "begin",
+    "if",
+    "while",
+    "select",
+    "set",
+    "insert",
+    "update",
+    "delete",
+    "merge",
+    "drop",
+    "create",
+    "alter",
+    "truncate",
+    "exec",
+    "execute",
+    "declare",
+    "print",
+    "return",
+    "raiserror",
+    "throw",
+    "goto",
+    "break",
+    "continue",
+    "commit",
+    "rollback",
+    "save",
+    "grant",
+    "revoke",
+    "deny",
+    "open",
+    "close",
+    "fetch",
+    "deallocate",
+    "waitfor",
+    "use",
+    "dbcc",
+    "with",
+    "bulk",
+    "enable",
+    "disable",
+    "kill",
+    "checkpoint",
+    "reconfigure",
+    "backup",
+    "restore",
+    "readtext",
+    "writetext",
+    "updatetext",
+    "receive",
+    "send",
+    "move",
+    "get",
+];
+
+/// Cuvintele care nu pot continua o instructiune: oriunde ar fi, incep alta.
+const INCEPUT_SIGUR: &[&str] = &[
+    "if",
+    "while",
+    "begin",
+    "declare",
+    "print",
+    "return",
+    "raiserror",
+    "throw",
+    "goto",
+    "break",
+    "continue",
+    "use",
+];
+
+/// Cuvintele care de obicei incep o instructiune, dar pot fi si in
+/// interiorul uneia (`ALTER TABLE t DROP ...`, `INSERT ... SELECT`): o
+/// termina doar la inceput de rand.
+const INCEPUT_DE_RAND: &[&str] = &[
+    "select",
+    "set",
+    "insert",
+    "update",
+    "delete",
+    "merge",
+    "drop",
+    "create",
+    "alter",
+    "truncate",
+    "exec",
+    "execute",
+    "grant",
+    "revoke",
+    "deny",
+    "commit",
+    "rollback",
+    "save",
+    "open",
+    "close",
+    "fetch",
+    "deallocate",
+    "waitfor",
+    "dbcc",
+    "with",
+    "bulk",
+    "enable",
+    "disable",
+];
 
 /// Unde se termina instructiunea unui `WITH`, de la numele primului CTE
 /// (`i`): dupa definitii (`c AS (...)`, despartite prin virgula) vine
@@ -544,30 +844,23 @@ fn e_cte(j: &[Jeton], i: usize) -> Option<String> {
 /// doar la `;` (il cere T-SQL): ramurile lui (`THEN DELETE`) sunt tot ale
 /// lui. Fara capat, sfarsitul batch-ului. Inainte, CTE-ul traia pana la
 /// `GO` si ascundea tabelul real cu acelasi nume (K-CORE-5).
-fn sfarsit_cte(j: &[Jeton], i: usize) -> usize {
-    // sare peste o paranteza echilibrata care incepe la `k`
-    let peste = |mut k: usize| {
-        let mut adancime = 0usize;
-        while k < j.len() {
-            if e_semn(j.get(k), "(") {
-                adancime += 1;
-            } else if e_semn(j.get(k), ")") {
-                adancime = adancime.saturating_sub(1);
-                if adancime == 0 {
-                    return k + 1;
-                }
-            }
-            k += 1;
+///
+/// `dupa` e [`dupa_paranteze`] pe acelasi `j`: parantezele se sar dintr-un
+/// pas, deci fiecare `WITH` costa doar jetoanele de nivel 0 pana la capatul
+/// instructiunii lui.
+fn sfarsit_cte(j: &[Jeton], dupa: &[usize], i: usize) -> usize {
+    // sare peste paranteza care incepe la `k`, daca e una
+    let peste = |k: usize| -> usize {
+        if e_semn(j.get(k), "(") {
+            dupa.get(k).copied().unwrap_or(j.len())
+        } else {
+            k
         }
-        k
     };
     // definitiile: nume [(coloane)] AS (...) [, ...]
     let mut k = i;
     loop {
-        k += 1;
-        if e_semn(j.get(k), "(") {
-            k = peste(k);
-        }
+        k = peste(k + 1);
         if !e_cuvant(j.get(k), "as") {
             return j.len();
         }
@@ -580,27 +873,27 @@ fn sfarsit_cte(j: &[Jeton], i: usize) -> usize {
     }
     // instructiunea care le foloseste
     let merge = e_cuvant(j.get(k), "merge");
-    let mut adancime = 0usize;
-    for (p, t) in j.iter().enumerate().skip(k + 1) {
+    let mut p = k + 1;
+    while p < j.len() {
+        let t = &j[p];
         if e_semn(Some(t), "(") {
-            adancime += 1;
-        } else if e_semn(Some(t), ")") {
-            adancime = adancime.saturating_sub(1);
-        } else if adancime == 0 {
-            if e_semn(Some(t), ";") {
-                return p;
-            }
-            let incepe = e_unul(
-                Some(t),
-                &[
-                    "insert", "update", "delete", "merge", "drop", "create", "alter", "truncate",
-                    "exec", "execute", "declare", "if", "while", "begin", "end", "print", "return",
-                ],
-            ) || (e_cuvant(Some(t), "with") && !e_semn(j.get(p + 1), "("));
-            if incepe && !merge {
-                return p;
-            }
+            p = peste(p);
+            continue;
         }
+        if e_semn(Some(t), ";") {
+            return p;
+        }
+        let incepe = e_unul(
+            Some(t),
+            &[
+                "insert", "update", "delete", "merge", "drop", "create", "alter", "truncate",
+                "exec", "execute", "declare", "if", "while", "begin", "end", "print", "return",
+            ],
+        ) || (e_cuvant(Some(t), "with") && !e_semn(j.get(p + 1), "("));
+        if incepe && !merge {
+            return p;
+        }
+        p += 1;
     }
     j.len()
 }
@@ -725,7 +1018,22 @@ impl Cititor<'_> {
         let mut start = 0usize;
         // pe bucatile `GO` (si cele despartite cu CR singur), nu pe linia
         // fizica: ce sta langa `GO` pe aceeasi linie ramane in analiza (K-CORE-3)
-        for (st, sf) in bucati_go(text) {
+        let bucati = bucati_go(text);
+        // un `GO` din comentariu bloc nu taie aici, dar SSMS / `sqlcmd` pot
+        // sa-l taie (neverificat): ce urmeaza ar rula ca batch separat,
+        // nevazut de analiza (K-CORE-19)
+        let taiate: Vec<usize> = bucati.iter().map(|&(st, _)| linia(&nl, st)).collect();
+        for l in crate::lexer::linii_go(text) {
+            if taiate.binary_search(&l).is_err() {
+                self.rez.avertizari.push((
+                    linie_baza + l - 1,
+                    "GO intr-un comentariu bloc: SSMS sau sqlcmd pot taia batch-ul aici, \
+                     iar ce urmeaza ar rula separat, neanalizat"
+                        .into(),
+                ));
+            }
+        }
+        for (st, sf) in bucati {
             self.batch(text, &nl, start, st, linie_baza, conditionat);
             start = sf;
         }
@@ -771,19 +1079,32 @@ impl Cititor<'_> {
     ) {
         let batch = &text[start..sfarsit];
         let j = jetoane(batch);
+        let paranteze = dupa_paranteze(&j);
+        let corpuri = Corpuri::new(batch, &j, &paranteze);
         let linie_de = |k: usize| linie_baza + linia(nl, start + j[k].start) - 1;
         let mut i = 0usize;
-        let mut conditionat = conditionat_extern;
+        // jetoanele dinainte de `conditionat_pana` sunt in corpul unui `IF` /
+        // `WHILE` / `ELSE`; dupa el, instructiunile ruleaza iar sigur.
+        // Inainte, primul `IF` facea conditionat tot restul batch-ului
+        // (K-CORE-17)
+        let mut conditionat_pana = 0usize;
         self.cte.clear();
         self.dupa_set = None;
         while i < j.len() {
             let t = &j[i];
             // ce urmeaza dupa un `IF` / `WHILE` poate sa nu ruleze
             if e_unul(Some(t), &["if", "while"]) {
-                conditionat = true;
+                conditionat_pana = conditionat_pana.max(corpuri.ifuri[i]);
                 i += 1;
                 continue;
             }
+            // un `ELSE` ramas fara `IF`-ul lui (corpul citit prea scurt)
+            if e_cuvant(Some(t), "else") {
+                conditionat_pana = conditionat_pana.max(corpuri.sfarsit_corp(i + 1));
+                i += 1;
+                continue;
+            }
+            let conditionat = conditionat_extern || i < conditionat_pana;
             self.comanda_periculoasa(&j, i, linie_de(i));
             // un CTE traieste doar in instructiunea lui (K-CORE-5)
             if i >= self.cte_pana {
@@ -792,7 +1113,7 @@ impl Cititor<'_> {
             if let Some(nume) = e_cte(&j, i) {
                 if e_cuvant(i.checked_sub(1).and_then(|p| j.get(p)), "with") {
                     self.cte.clear();
-                    self.cte_pana = sfarsit_cte(&j, i);
+                    self.cte_pana = sfarsit_cte(&j, &paranteze, i);
                 }
                 self.cte.insert(nume);
             }
@@ -1801,14 +2122,68 @@ mod teste {
         assert_eq!(
             scurt,
             vec![
+                // doar corpul `IF`-ului e conditionat (K-CORE-17)
                 ("INSERT", "Property", true),
-                ("UPDATE", "Property", true),
-                ("DELETE", "Param", true),
-                ("DELETE", "Jurnal", true),
-                ("MERGE", "Curs", true),
-                ("TRUNCATE", "Temp", true),
-                ("ALTER", "F", true),
+                ("UPDATE", "Property", false),
+                ("DELETE", "Param", false),
+                ("DELETE", "Jurnal", false),
+                ("MERGE", "Curs", false),
+                ("TRUNCATE", "Temp", false),
+                ("ALTER", "F", false),
             ]
+        );
+    }
+
+    /// K-CORE-17: conditionat e doar corpul `IF`-ului (instructiunea de dupa
+    /// conditie, blocul `BEGIN ... END`, ramura `ELSE`), nu tot restul
+    /// batch-ului.
+    #[test]
+    fn doar_corpul_if_ului_e_conditionat() {
+        let cond = |s: &str| -> Vec<(String, bool)> {
+            instructiuni(s)
+                .iter()
+                .map(|i| (i.nume.clone(), i.conditionat))
+                .collect()
+        };
+        let v = |x: &[(&str, bool)]| -> Vec<(String, bool)> {
+            x.iter().map(|(n, c)| (n.to_string(), *c)).collect()
+        };
+        assert_eq!(
+            cond("IF 1=1 PRINT 1\nDELETE FROM dbo.Clienti"),
+            v(&[("Clienti", false)])
+        );
+        assert_eq!(
+            cond("IF OBJECT_ID('dbo.A') IS NOT NULL\n    DROP TABLE dbo.A\nCREATE TABLE dbo.A (x int)"),
+            v(&[("A", true), ("A", false)])
+        );
+        // blocul `BEGIN ... END`, cu `CASE ... END` si `BEGIN TRAN` in el
+        assert_eq!(
+            cond("IF NOT EXISTS (SELECT 1 FROM t)\nBEGIN\n  BEGIN TRAN\n  UPDATE dbo.A SET x = CASE WHEN y = 1 THEN 2 END\n  DELETE FROM dbo.B\n  COMMIT\nEND\nTRUNCATE TABLE dbo.C"),
+            v(&[("A", true), ("B", true), ("C", false)])
+        );
+        // ramura `ELSE` e si ea conditionata; ce vine dupa, nu
+        assert_eq!(
+            cond("IF @a = 1\n  DELETE FROM dbo.A\nELSE\n  DELETE FROM dbo.B\nDELETE FROM dbo.C"),
+            v(&[("A", true), ("B", true), ("C", false)])
+        );
+        // `IF` in `IF`, `WHILE`, `BEGIN TRY ... END TRY BEGIN CATCH ... END CATCH`
+        assert_eq!(
+            cond("WHILE @i < 3\nBEGIN\n  IF @i = 1 DELETE FROM dbo.A\n  SET @i += 1\nEND\nIF @x = 1\n  IF @y = 2\n    DELETE FROM dbo.B\n  ELSE\n    DELETE FROM dbo.C\nDELETE FROM dbo.D\nIF @z = 1\nBEGIN TRY\n  DELETE FROM dbo.E\nEND TRY\nBEGIN CATCH\n  DELETE FROM dbo.F\nEND CATCH\nDELETE FROM dbo.G"),
+            v(&[
+                ("A", true),
+                ("B", true),
+                ("C", true),
+                ("D", false),
+                ("E", true),
+                ("F", true),
+                ("G", false)
+            ])
+        );
+        // `UPDATE ... SET` si `INSERT ... SELECT` pe randuri separate raman o
+        // instructiune; `IF UPDATE(col)` dintr-un trigger e conditie
+        assert_eq!(
+            cond("IF @a = 1\n  UPDATE dbo.A\n  SET x = 1\n  WHERE y = 2\nIF UPDATE(x)\n  INSERT INTO dbo.B (a)\n  SELECT a FROM t\nDELETE FROM dbo.C"),
+            v(&[("A", true), ("B", true), ("C", false)])
         );
     }
 
@@ -1966,6 +2341,18 @@ mod teste {
         let linii: Vec<usize> = r.avertizari.iter().map(|(l, _)| *l).collect();
         assert_eq!(linii, vec![2, 4]);
         assert!(r.avertizari[1].1.contains("alt.sql"));
+    }
+
+    /// K-CORE-19: un `GO` dintr-un comentariu bloc nu taie batch-ul aici,
+    /// dar SSMS / `sqlcmd` pot sa-l taie (neverificat): se spune, cu linia.
+    #[test]
+    fn go_din_comentariu_bloc_e_avertizare() {
+        let r = analizeaza("/*\nGO\nDROP TABLE dbo.A\nGO\n*/\nSELECT 1");
+        assert!(r.instructiuni.is_empty());
+        let linii: Vec<usize> = r.avertizari.iter().map(|(l, _)| *l).collect();
+        assert_eq!(linii, vec![2, 4]);
+        assert!(r.avertizari[0].1.contains("comentariu"));
+        assert!(analizeaza("SELECT 1\nGO\nSELECT 2").avertizari.is_empty());
     }
 
     #[test]

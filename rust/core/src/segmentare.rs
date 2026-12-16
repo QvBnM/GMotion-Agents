@@ -791,18 +791,23 @@ pub fn segmenteaza(cod: &str, uneste_cursor: bool) -> Segmentare {
 /// din 2026-11-17 erau 32 de biti de MD5 (ca in JS): o coliziune s-a gasit in
 /// 0,1 s, iar editorul arata „egal" la o modificare reala.
 pub fn cheie_bloc(bloc: &str) -> String {
+    cheie_din_norm(&norm(bloc))
+}
+
+/// [`cheie_bloc`] din forma deja normalizata (`norm(bloc)`): cine are nevoie
+/// si de alte lucruri din ea nu normalizeaza de doua ori (K-CORE-20).
+pub(crate) fn cheie_din_norm(n: &str) -> String {
     const CUVINTE: [&str; 14] = [
         "select", "insert", "update", "delete", "set", "exec", "if", "while", "return", "create",
         "begin", "end", "declare", "union",
     ];
-    let n = norm(bloc);
     let tip = CUVINTE
         .iter()
         .find(|kw| n.starts_with(**kw))
         .copied()
         .unwrap_or("other");
     let prefix: String = n.chars().take(40).collect();
-    let h = crate::calc_hash(&n);
+    let h = crate::calc_hash(n);
     format!("{}:{}:{}", tip, prefix, &h[..32])
 }
 
@@ -1254,5 +1259,40 @@ mod teste {
         let r = crate::diff_aliniat(antet, &cu_corp);
         assert_eq!(r[0].tip, crate::TipDiferenta::Egal, "{r:?}");
         assert!(r[1..].iter().all(|x| x.tip == crate::TipDiferenta::Adaugat));
+    }
+
+    /// K-CORE-13: invarianta 1b promitea si „aceeasi segmentare" pentru
+    /// aceeasi forma normalizata. E adevarat doar pentru antet: blocurile se
+    /// taie pe linii, iar normalizarea strange capetele de linie, deci doua
+    /// instructiuni lipite pe o linie sunt un bloc, despartite sunt doua.
+    /// Verdictul „identic" vine din hash, nu din segmentare.
+    #[test]
+    fn aceeasi_forma_normalizata_poate_avea_alta_segmentare() {
+        use crate::normalizare::{calc_hash, normalizeaza};
+        for (a, b) in [
+            (
+                "CREATE PROC dbo.p AS\nSELECT 1\nSELECT 2",
+                "CREATE PROC dbo.p AS\nSELECT 1 SELECT 2",
+            ),
+            (
+                "CREATE PROC dbo.p AS\nSELECT 1\n;WITH c AS (SELECT 1 x) SELECT x FROM c",
+                "CREATE PROC dbo.p AS\nSELECT 1;WITH c AS (SELECT 1 x) SELECT x FROM c",
+            ),
+        ] {
+            assert_eq!(
+                calc_hash(&normalizeaza(a)),
+                calc_hash(&normalizeaza(b)),
+                "{a:?}"
+            );
+            assert_ne!(
+                segmenteaza(a, false).blocuri.len(),
+                segmenteaza(b, false).blocuri.len(),
+                "{a:?}"
+            );
+        }
+        // antetul, in schimb, nu se desparte pana la `AS` (B-4)
+        let a = segmenteaza("CREATE PROC dbo.p\n@a int\nAS\nSELECT 1", false);
+        let b = segmenteaza("CREATE PROC dbo.p @a int AS\nSELECT 1", false);
+        assert_eq!(a.blocuri.len(), b.blocuri.len());
     }
 }
