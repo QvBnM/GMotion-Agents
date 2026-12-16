@@ -5,7 +5,11 @@
 # (`.github/workflows/echipa.yml`) pe un SQL Server din container, si oricine
 # local, pe orice server de proba.
 #
-#   GMOTION_PAROLA=... unelte/proba-sql.sh --server localhost --utilizator sa
+#   GMOTION_PAROLA=... unelte/proba-sql.sh --server localhost --utilizator sa [--port 14333]
+#
+# `--port` (optional) ajunge doar la gmotion: cand sqlcmd ruleaza in
+# containerul serverului (`docker exec`), el vede serverul pe portul lui
+# intern, iar gmotion, de pe masina, pe portul publicat.
 #
 # `SQLCMD` e comanda sqlcmd (implicit `sqlcmd -C`); in CI e
 # `docker exec -i <container> /opt/mssql-tools18/bin/sqlcmd -C`. Scripturile
@@ -23,10 +27,11 @@
 
 set -uo pipefail
 
-SERVER=""; UTILIZATOR=""
+SERVER=""; UTILIZATOR=""; PORT=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --server) SERVER="$2"; shift 2 ;;
+    --port) PORT=(--port "$2"); shift 2 ;;
     --utilizator) UTILIZATOR="$2"; shift 2 ;;
     *) echo "argument necunoscut: $1" >&2; exit 2 ;;
   esac
@@ -52,7 +57,7 @@ sql() { "${SQLCMD[@]}" -S "$SERVER" -U "$UTILIZATOR" -P "$GMOTION_PAROLA" -b "$@
 # un fisier scris de GMotion: incepe cu BOM, pe care sqlcmd il recunoaste la
 # `-i fisier` (cum il ruleaza omul), dar nu pe intrarea standard
 sql_fisier() { sed '1s/^\xEF\xBB\xBF//' "$1" | sql; }
-gm() { "$GMOTION" "$@" --server "$SERVER" --utilizator "$UTILIZATOR"; }
+gm() { "$GMOTION" "$@" --server "$SERVER" "${PORT[@]}" --utilizator "$UTILIZATOR"; }
 
 rezultat() { # nume, ok|CADE, detaliu
   if [ "$2" = ok ]; then TRECUTE=$((TRECUTE + 1)); else CAZUTE=$((CAZUTE + 1)); fi
@@ -75,6 +80,9 @@ EOF
 
 # OBJECT_DEFINITION citeste din baza curenta: altfel un id din alta baza da NULL
 definitia() { sql -d "$1" -h -1 -W -Q "SET NOCOUNT ON; SELECT OBJECT_DEFINITION(OBJECT_ID(N'$2'))" | tr -d '\r' | sed '/^$/d' | tr '\n' ' '; }
+
+# o valoare dintr-o interogare (primul rand, spatiile de la capete scoase)
+valoare() { sql -d "$1" -h -1 -W -Q "SET NOCOUNT ON; $2" | tr -d '\r' | sed '/^$/d' | head -1; }
 
 echo "== probe pe $SERVER ($("$GMOTION" --version 2>/dev/null))"
 
@@ -209,11 +217,237 @@ EOF
   fi
 }
 
+# --- 6. obiect nou de fiecare fel: ciotul (IF OBJECT_ID ... EXEC) si ALTER
+# merg pe orice versiune (forma de 2008, Mihai 2026-12-16); scriptul rulat a
+# doua oara trece (garda recunoaste ce a deployat)
+proba_obiecte_noi() {
+  local n="6 obiect nou de fiecare fel"
+  baze_noi gmproba_6_ref gmproba_6_c || { rezultat "$n" CADE "nu pot crea bazele"; return; }
+  local tabele='CREATE TABLE dbo.T (a INT);
+GO
+CREATE VIEW dbo.vT AS SELECT a FROM dbo.T;
+GO'
+  sql <<SQL >/dev/null
+USE gmproba_6_ref;
+GO
+$tabele
+CREATE PROCEDURE dbo.p AS SELECT 1 AS martor_p
+GO
+CREATE VIEW dbo.v AS SELECT 1 AS martor_v
+GO
+CREATE FUNCTION dbo.fn() RETURNS INT AS BEGIN RETURN 1 /* martor_fn */ END
+GO
+CREATE FUNCTION dbo.fi(@x INT) RETURNS TABLE AS RETURN SELECT @x AS martor_fi
+GO
+CREATE FUNCTION dbo.ft() RETURNS @t TABLE (martor_ft INT) AS BEGIN INSERT @t VALUES (1) RETURN END
+GO
+CREATE TRIGGER dbo.tr ON dbo.T AFTER INSERT, DELETE AS SET NOCOUNT ON /* martor_tr */
+GO
+CREATE TRIGGER dbo.ti ON dbo.vT INSTEAD OF INSERT AS INSERT dbo.T SELECT a FROM inserted /* martor_ti */
+GO
+USE gmproba_6_c;
+GO
+$tabele
+SQL
+  gm deploy --referinta gmproba_6_ref --baze gmproba_6_c --mod-fisiere unul -d "$LUCRU/d6" >"$LUCRU/d6.log" 2>&1 \
+    || { rezultat "$n" CADE "gmotion deploy: $(tail -1 "$LUCRU/d6.log")"; return; }
+  local f; f=$(ls "$LUCRU"/d6/*.sql | head -1)
+  if grep -qi "OR ALTER\|SHA2_256" "$f"; then rezultat "$n" CADE "scriptul are CREATE OR ALTER / SHA2_256"; return; fi
+  local i
+  for i in 1 2; do
+    if ! sql_fisier "$f" >"$LUCRU/d6.sql.$i.log" 2>&1; then
+      rezultat "$n" CADE "rularea $i: $(grep -m1 -i 'msg\|GMotion' "$LUCRU/d6.sql.$i.log")"; return
+    fi
+  done
+  local o tip asteptat def
+  for o in p:P v:V fn:FN fi:IF ft:TF tr:TR ti:TR; do
+    asteptat=${o#*:}; o=${o%%:*}
+    tip=$(valoare gmproba_6_c "SELECT RTRIM(type) FROM sys.objects WHERE object_id = OBJECT_ID(N'dbo.$o')")
+    def=$(definitia gmproba_6_c "dbo.$o")
+    if [ "$tip" != "$asteptat" ]; then rezultat "$n" CADE "dbo.$o are tipul [$tip], nu $asteptat"; return; fi
+    case "$def" in
+      *"martor_$o"*) ;;
+      *) rezultat "$n" CADE "dbo.$o nu are codul martorului: [$def]"; return ;;
+    esac
+  done
+  # triggerele chiar lucreaza: INSTEAD OF pe view scrie in tabel
+  sql -d gmproba_6_c -Q "INSERT dbo.vT VALUES (7)" >/dev/null 2>&1
+  if [ "$(valoare gmproba_6_c "SELECT COUNT(*) FROM dbo.T WHERE a = 7")" != 1 ]; then
+    rezultat "$n" CADE "triggerul INSTEAD OF nu a scris in dbo.T"; return
+  fi
+  rezultat "$n" ok "P, V, FN, IF, TF, TR (AFTER, INSTEAD OF); rulat de doua ori"
+}
+
+# --- 7. drepturile date pe un obiect existent raman dupa deploy (ALTER, nu DROP)
+proba_drepturi() {
+  local n="7 drepturile (GRANT) raman"
+  baze_noi gmproba_7_ref gmproba_7_c || { rezultat "$n" CADE "nu pot crea bazele"; return; }
+  sql <<'SQL' >/dev/null
+USE gmproba_7_ref;
+GO
+CREATE PROCEDURE dbo.p AS SELECT 1 AS martor
+GO
+USE gmproba_7_c;
+GO
+CREATE PROCEDURE dbo.p AS SELECT 2 AS vechi
+GO
+CREATE USER gmproba_u WITHOUT LOGIN;
+GRANT EXECUTE ON dbo.p TO gmproba_u;
+GO
+SQL
+  gm deploy --referinta gmproba_7_ref --baze gmproba_7_c --mod-fisiere unul -d "$LUCRU/d7" >"$LUCRU/d7.log" 2>&1 \
+    || { rezultat "$n" CADE "gmotion deploy: $(tail -1 "$LUCRU/d7.log")"; return; }
+  local f; f=$(ls "$LUCRU"/d7/*.sql | head -1)
+  if ! sql_fisier "$f" >"$LUCRU/d7.sql.log" 2>&1; then
+    rezultat "$n" CADE "sqlcmd: $(grep -m1 -i 'msg\|GMotion' "$LUCRU/d7.sql.log")"; return
+  fi
+  case "$(definitia gmproba_7_c dbo.p)" in
+    *"SELECT 1 AS martor"*) ;;
+    *) rezultat "$n" CADE "dbo.p nu are codul martorului"; return ;;
+  esac
+  local drept
+  drept=$(valoare gmproba_7_c "SELECT COUNT(*) FROM sys.database_permissions WHERE major_id = OBJECT_ID(N'dbo.p') AND permission_name = 'EXECUTE' AND state = 'G' AND grantee_principal_id = USER_ID(N'gmproba_u')")
+  if [ "$drept" = 1 ]; then rezultat "$n" ok "GRANT EXECUTE pastrat"
+  else rezultat "$n" CADE "GRANT EXECUTE pierdut ($drept)"; fi
+}
+
+# --- 8. revenirea: obiectul existent revine la codul vechi, cel nou dispare
+proba_revenire() {
+  local n="8 revenirea reface si sterge"
+  baze_noi gmproba_8_ref gmproba_8_c || { rezultat "$n" CADE "nu pot crea bazele"; return; }
+  sql <<'SQL' >/dev/null
+USE gmproba_8_ref;
+GO
+CREATE PROCEDURE dbo.p AS SELECT 1 AS martor
+GO
+CREATE FUNCTION dbo.f() RETURNS TABLE AS RETURN SELECT 1 AS nou
+GO
+USE gmproba_8_c;
+GO
+CREATE PROCEDURE dbo.p AS SELECT 2 AS vechi
+GO
+SQL
+  gm deploy --referinta gmproba_8_ref --baze gmproba_8_c --mod-fisiere unul -d "$LUCRU/d8" >"$LUCRU/d8.log" 2>&1 \
+    || { rezultat "$n" CADE "gmotion deploy: $(tail -1 "$LUCRU/d8.log")"; return; }
+  local f r; f=$(ls "$LUCRU"/d8/*.sql | head -1); r=$(ls "$LUCRU"/d8/revenire/*.sql | head -1)
+  if ! sql_fisier "$f" >"$LUCRU/d8.sql.log" 2>&1; then
+    rezultat "$n" CADE "deploy: $(grep -m1 -i 'msg\|GMotion' "$LUCRU/d8.sql.log")"; return
+  fi
+  if [ "$(valoare gmproba_8_c "SELECT OBJECT_ID(N'dbo.f')")" = NULL ]; then
+    rezultat "$n" CADE "deploy-ul n-a creat dbo.f"; return
+  fi
+  if ! sql_fisier "$r" >"$LUCRU/d8.rev.log" 2>&1; then
+    rezultat "$n" CADE "revenire: $(grep -m1 -i 'msg\|GMotion' "$LUCRU/d8.rev.log")"; return
+  fi
+  case "$(definitia gmproba_8_c dbo.p)" in
+    *"SELECT 2 AS vechi"*) ;;
+    *) rezultat "$n" CADE "dbo.p nu are codul vechi dupa revenire"; return ;;
+  esac
+  if [ "$(valoare gmproba_8_c "SELECT OBJECT_ID(N'dbo.f')")" != NULL ]; then
+    rezultat "$n" CADE "dbo.f a ramas dupa revenire"; return
+  fi
+  rezultat "$n" ok "dbo.p refacut, dbo.f sters"
+}
+
+# --- 9. obiect peste 8000 de octeti: garda (HASHBYTES pe bucati) il recunoaste
+proba_obiect_mare() {
+  local n="9 obiect mai mare de 8000 de octeti"
+  baze_noi gmproba_9_ref gmproba_9_c || { rezultat "$n" CADE "nu pot crea bazele"; return; }
+  local umplutura; umplutura=$(printf -- '-- %0100d\n' $(seq 1 90))
+  { echo "USE gmproba_9_ref;"; echo "GO"
+    echo "CREATE PROCEDURE dbo.p AS"; echo "$umplutura"; echo "SELECT 1 AS martor"; echo "GO"
+    echo "USE gmproba_9_c;"; echo "GO"
+    echo "CREATE PROCEDURE dbo.p AS"; echo "$umplutura"; echo "SELECT 2 AS vechi"; echo "GO"
+  } | sql >/dev/null
+  local marime; marime=$(valoare gmproba_9_c "SELECT DATALENGTH(OBJECT_DEFINITION(OBJECT_ID(N'dbo.p')))")
+  [ "${marime:-0}" -gt 8000 ] || { rezultat "$n" CADE "obiectul are doar $marime octeti"; return; }
+  gm deploy --referinta gmproba_9_ref --baze gmproba_9_c --mod-fisiere unul -d "$LUCRU/d9" >"$LUCRU/d9.log" 2>&1 \
+    || { rezultat "$n" CADE "gmotion deploy: $(tail -1 "$LUCRU/d9.log")"; return; }
+  local f i; f=$(ls "$LUCRU"/d9/*.sql | head -1)
+  for i in 1 2; do
+    if ! sql_fisier "$f" >"$LUCRU/d9.sql.$i.log" 2>&1; then
+      rezultat "$n" CADE "rularea $i: $(grep -m1 -i 'msg\|GMotion' "$LUCRU/d9.sql.$i.log")"; return
+    fi
+  done
+  # sqlcmd taie la afisare textele lungi: comparatia se face pe server
+  if [ "$(valoare gmproba_9_c "SELECT CASE WHEN OBJECT_DEFINITION(OBJECT_ID(N'dbo.p')) LIKE N'%SELECT 1 AS martor%' THEN 1 ELSE 0 END")" = 1 ]; then
+    rezultat "$n" ok "$marime octeti; trecut de garda de doua ori"
+  else
+    rezultat "$n" CADE "dbo.p nu are codul martorului"
+  fi
+}
+
+# --- 10. garda declansata opreste si ciotul (EXEC sub SET NOEXEC ON nu ruleaza)
+proba_garda_opreste_ciotul() {
+  local n="10 garda opreste si ciotul"
+  baze_noi gmproba_10_ref gmproba_10_c || { rezultat "$n" CADE "nu pot crea bazele"; return; }
+  sql <<'SQL' >/dev/null
+USE gmproba_10_ref;
+GO
+CREATE PROCEDURE dbo.a AS SELECT 1 AS martor
+GO
+CREATE PROCEDURE dbo.z AS EXEC dbo.a
+GO
+USE gmproba_10_c;
+GO
+CREATE PROCEDURE dbo.a AS SELECT 2 AS vechi
+GO
+SQL
+  gm deploy --referinta gmproba_10_ref --baze gmproba_10_c --mod-fisiere unul -d "$LUCRU/d10" >"$LUCRU/d10.log" 2>&1 \
+    || { rezultat "$n" CADE "gmotion deploy: $(tail -1 "$LUCRU/d10.log")"; return; }
+  sql -d gmproba_10_c -Q "ALTER PROCEDURE dbo.a AS SELECT 3 AS de_mana" >/dev/null
+  local f; f=$(ls "$LUCRU"/d10/*.sql | head -1)
+  if sql_fisier "$f" >"$LUCRU/d10.sql.log" 2>&1; then
+    rezultat "$n" CADE "sqlcmd -b a iesit cu 0"; return
+  fi
+  if [ "$(valoare gmproba_10_c "SELECT OBJECT_ID(N'dbo.z')")" != NULL ]; then
+    rezultat "$n" CADE "dbo.z (ciot sau cod) a aparut dupa garda"; return
+  fi
+  rezultat "$n" ok "oprit la dbo.a, dbo.z necreat"
+}
+
+# --- 11. ciot ramas (ALTER cazut): deploy-ul se opreste, revenirea il sterge
+proba_ciot_ramas() {
+  local n="11 ciot ramas, sters de revenire"
+  baze_noi gmproba_11_ref gmproba_11_c || { rezultat "$n" CADE "nu pot crea bazele"; return; }
+  sql <<'SQL' >/dev/null
+USE gmproba_11_ref;
+GO
+CREATE TABLE dbo.T2 (a INT);
+GO
+CREATE VIEW dbo.v AS SELECT a AS martor FROM dbo.T2
+GO
+SQL
+  gm deploy --referinta gmproba_11_ref --baze gmproba_11_c --mod-fisiere unul -d "$LUCRU/d11" >"$LUCRU/d11.log" 2>&1 \
+    || { rezultat "$n" CADE "gmotion deploy: $(tail -1 "$LUCRU/d11.log")"; return; }
+  local f r; f=$(ls "$LUCRU"/d11/*.sql | head -1); r=$(ls "$LUCRU"/d11/revenire/*.sql | head -1)
+  if sql_fisier "$f" >"$LUCRU/d11.sql.log" 2>&1; then
+    rezultat "$n" CADE "deploy-ul a trecut fara dbo.T2"; return
+  fi
+  case "$(definitia gmproba_11_c dbo.v)" in
+    *gmotion_ciot*) ;;
+    *) rezultat "$n" CADE "nu a ramas ciotul: [$(definitia gmproba_11_c dbo.v)]"; return ;;
+  esac
+  if ! sql_fisier "$r" >"$LUCRU/d11.rev.log" 2>&1; then
+    rezultat "$n" CADE "revenire: $(grep -m1 -i 'msg\|GMotion' "$LUCRU/d11.rev.log")"; return
+  fi
+  if [ "$(valoare gmproba_11_c "SELECT OBJECT_ID(N'dbo.v')")" != NULL ]; then
+    rezultat "$n" CADE "ciotul a ramas dupa revenire"; return
+  fi
+  rezultat "$n" ok "deploy oprit, ciotul sters de revenire"
+}
+
 proba_deploy_trece
 proba_garda
 proba_crlf
 proba_semnata
 proba_majuscule
+proba_obiecte_noi
+proba_drepturi
+proba_revenire
+proba_obiect_mare
+proba_garda_opreste_ciotul
+proba_ciot_ramas
 
 echo "== $TRECUTE trecute, $CAZUTE cazute"
 if [ -n "${RAPORT:-}" ]; then

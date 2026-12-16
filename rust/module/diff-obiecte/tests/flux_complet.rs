@@ -134,7 +134,7 @@ fn comparare_diff_deploy_export() {
     assert!(diferente.iter().any(|d| d.fel == modul::Fel::Modificat));
     assert!(!rezumat.is_empty());
 
-    // --- deploy: codul din referinta, cu CREATE OR ALTER ---
+    // --- deploy: codul din referinta, cu ciot si ALTER ---
     let mut pe_baza: BTreeMap<String, Vec<DeDeployat>> = BTreeMap::new();
     let mut sarite = 0usize;
     for r in &c.randuri {
@@ -143,7 +143,7 @@ fn comparare_diff_deploy_export() {
             sarite += 1;
             continue;
         }
-        let cod = modul::aplica_create_or_alter(&referinta[&r.obiect].definitie, &r.obiect);
+        let cod = modul::aplica_alter(&referinta[&r.obiect].definitie, &r.obiect);
         pe_baza.entry(r.baza.clone()).or_default().push(DeDeployat {
             obiect: r.obiect.clone(),
             tip: r.tip.clone(),
@@ -171,10 +171,13 @@ fn comparare_diff_deploy_export() {
     assert_eq!(raport.obiecte, 2, "pModificat si pLipsa");
     let sql = std::fs::read_to_string(&raport.fisiere[0]).unwrap();
     assert!(sql.contains("USE [Client1];"));
+    // fiecare obiect trebuie rulabil pe o baza care il are sau nu: ciotul
+    // (daca lipseste), apoi `ALTER`
+    assert_eq!(sql.matches("\r\nALTER PROCEDURE").count(), 2, "{sql}");
     assert_eq!(
-        sql.matches("CREATE OR ALTER PROCEDURE").count(),
+        sql.matches("IS NULL EXEC(N'CREATE PROCEDURE").count(),
         2,
-        "fiecare obiect trebuie rulabil pe o baza care il are sau nu:\n{sql}"
+        "{sql}"
     );
     assert!(sql.contains("dbo.pModificat") && sql.contains("dbo.pLipsa"));
     // codul deployat e cel din REFERINTA, nu din tinta

@@ -103,6 +103,7 @@ se testeaza fara SQL Server.
    ca in v3.4, cu avertisment in jurnal), `Sistem`, `Autoritate(cale)`.
 11. **Un instantaneu e intrare nesigura:** se refuza baze invalide sau
    repetate, obiecte duplicate, server cu caractere ascunse.
+12. **Interogarile merg de la SQL Server 2008** (`gmotion_core::compatibilitate`).
 
 ## Erori tipice
 
@@ -138,14 +139,12 @@ UDP 1434 blocat de firewall, subnet traversat fara IP helper, `Hide Instance =
 Yes`, sau SQL Browser oprit. Se verifica intai asta, apoi
 `parseaza_raspuns`.
 
-### Capcane (mutate din `STARE.md` pe 2026-12-14, ca atare)
+### Capcane
 
-- **Un tip care tine acreditari nu are `Debug` derivat.** Ar tipari parola la
-  primul `dbg!` sau in orice mesaj de panica. Se scrie de mana, cu redactare.
-  Vezi `rust/db/src/sqlserver.rs`.
+- **Un tip care tine acreditari nu are `Debug` derivat** (invarianta 1).
 - **O conectare care merge pe Linux nu dovedeste nimic despre Windows.**
   Furnizorul de TLS difera intre tinte (`rustls` vs SChannel), si auth integrata
-  nu exista pe Linux deloc.
+  nu exista pe Linux deloc. Un SQL Server 2008 fara TLS 1.2 pica la TLS.
 
 ## Testare
 

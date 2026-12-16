@@ -1422,7 +1422,7 @@ mod teste {
         assert_eq!(t[2].tabel, "DocumentDetail");
     }
 
-    /// K-DEPLOY-13: `CREATE OR ALTER` scoate semnatura unui modul semnat
+    /// K-DEPLOY-13: `ALTER` (si `CREATE OR ALTER`) scoate semnatura unui modul semnat
     /// (`ADD SIGNATURE`), iar revenirea n-o reface. Interogarea spune care
     /// obiecte sunt semnate, ca deploy-ul sa avertizeze.
     #[test]
@@ -1560,5 +1560,39 @@ mod teste {
         let e = SursaSqlServer::nou(Tinta::noua("SRV01", None), Autentificare::Integrata);
         // Pe Linux nu e disponibila: se afla la construire, nu la conectare.
         assert!(e.is_err() || !auth_integrata_disponibila());
+    }
+
+    /// Tot ce citeste GMotion merge de la SQL Server 2008 (Mihai,
+    /// 2026-12-16): nicio constructie mai noua in interogari. Interogarea
+    /// din `EXEC(N'...')` a evenimentelor DDL e sir, deci se verifica si
+    /// interiorul ei.
+    #[test]
+    fn interogarile_sunt_de_sql_server_2008() {
+        let evenimente = INTEROGARE_EVENIMENTE_DDL;
+        let dinamic = evenimente
+            .split_once("EXEC(N'")
+            .and_then(|(_, r)| r.split_once("')"))
+            .map(|(d, _)| d.replace("''", "'"))
+            .expect("EXEC(N'...')");
+        for (nume, q) in [
+            ("obiecte", interogare_obiecte()),
+            ("evenimente", evenimente.to_string()),
+            ("evenimente, EXEC", dinamic),
+            ("stare", INTEROGARE_STARE_BAZA.to_string()),
+            ("triggere", INTEROGARE_TRIGGERE.to_string()),
+            ("baze", INTEROGARE_BAZE.to_string()),
+            ("info", INTEROGARE_INFO.to_string()),
+            ("tabele", crate::tabele::INTEROGARE_TABELE.to_string()),
+            // ce trimite `verifica_cod` in jurul codului
+            (
+                "verificare",
+                "SET ANSI_NULLS ON; SET QUOTED_IDENTIFIER OFF; SET PARSEONLY ON; \
+                 SET NOEXEC ON; SELECT 1 AS gmotion_proba; SET NOEXEC OFF"
+                    .to_string(),
+            ),
+        ] {
+            let gasite = gmotion_core::compatibilitate::constructii_dupa_2008(&q);
+            assert!(gasite.is_empty(), "{nume}: {gasite:?}\n{q}");
+        }
     }
 }

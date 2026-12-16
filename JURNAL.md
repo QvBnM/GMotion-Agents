@@ -4485,3 +4485,33 @@ Agentii (testerul si managerul) consuma din abonamentul lui Mihai, prin
 `CLAUDE_CODE_OAUTH_TOKEN`.
 Probele pe care le facea Mihai pe SQL Server intra in `unelte/proba-sql.sh`;
 ce cere Windows sau fereastra ramane la el.
+
+## 2026-12-16 — Deploy pe forma de SQL Server 2008
+
+**Context.** Mihai: compatibil de la SQL Server 2008 incoace, aceeasi forma de
+script pe toate versiunile (etapa 51). Scriptul cerea 2016 SP1 (`CREATE OR
+ALTER`), iar garda folosea `HASHBYTES('SHA2_256')` (din 2012, limitat la 8000
+de octeti pana in 2016).
+
+**Alternative.** Pentru garda: (a) hash pe bucati; (b) comparatia textului
+pus in script; (c) forme diferite pe versiune. Pentru hash: SHA1 (`sha1`,
+RustCrypto), MD5 (tot o dependinta), o implementare scrisa de mana.
+
+**Decizie (echipa, de confirmat la final).** O singura forma: ciot creat prin
+`EXEC` daca obiectul lipseste, apoi `ALTER`. Garda: `HASHBYTES('SHA1')` pe
+bucati de 8000 de octeti din `varbinary` (colatia `_SC` nu le schimba),
+hash-urile lipite. (b) ar fi pus codul in literale, unde sqlcmd interpreteaza
+`$(..)` si `GO`, si ar fi facut scriptul de 3-4 ori mai mare. Dependinta noua
+`sha1 = "0.10"` in `diff-obiecte` (aceeasi familie ca `sha2`), nu in `core`.
+Ciotul e de acelasi fel ca obiectul (trigger pe acelasi parinte, cu acelasi
+moment si evenimente); ciotul unei proceduri si al unui INSTEAD OF da eroare
+daca e chemat, ca sa nu inghita scrieri; al unui AFTER e gol. Garda accepta
+si amprenta ciotului, ca o rulare repetata si revenirea sa mearga dupa un
+`ALTER` cazut. Garda de versiune refuza doar sub 10.0, scrisa sa opreasca si
+pe 2000/2005. `core::hashbytes_sha256` scos.
+
+**Consecinte.** SHA1 e aici amprenta, nu securitate: garda prinde o schimbare
+facuta de mana, nu un atacator. Semnaturile se pierd tot la `ALTER`
+(K-DEPLOY-13, avertismentul ramane). Un test refuza constructiile de dupa
+2008 in tot ce trimitem serverului. 2008 / 2012 reale le probeaza Mihai cu
+`unelte/proba-sql.sh`.

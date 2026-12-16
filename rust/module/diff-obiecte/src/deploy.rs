@@ -6,8 +6,10 @@
 //!
 //! Portat din `genereaza_deployer`, `_scrie_deployer` si
 //! `_aplica_create_or_alter` din `mostenire/app.py`. Deciziile pastrate:
-//! obiectele `extra` nu se pot deploia (nu exista cod in referinta de adus),
-//! iar primul `CREATE`/`ALTER` devine `CREATE OR ALTER`.
+//! obiectele `extra` nu se pot deploia (nu exista cod in referinta de adus).
+//! Spre deosebire de v3.4, primul `CREATE`/`ALTER` devine `ALTER`, precedat
+//! de un ciot creat prin `EXEC` daca obiectul lipseste: scriptul merge de la
+//! SQL Server 2008 (Mihai, 2026-12-16; `tests/compatibilitate.rs`).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -42,12 +44,13 @@ pub struct DeDeployat {
     /// Setarile cu care a fost creat obiectul in referinta. `None`: necunoscute
     /// (instantaneu vechi) — se scrie `ON`/`ON`, ca SSMS.
     pub setari: Option<gmotion_db::Setari>,
-    /// `HASHBYTES('SHA2_256', ...)` al definitiei din tinta, neatinse
-    /// ([`gmotion_core::hashbytes_sha256`]); doar la [`PasRevenire::Reface`].
+    /// Amprenta definitiei din tinta, neatinse, cum o calculeaza garda pe
+    /// server (`HASHBYTES('SHA1')` pe bucati, [`amprenta_server`]); doar la
+    /// [`PasRevenire::Reface`].
     /// Din ea, scriptul verifica la rulare ca obiectul e cel de la plan.
     pub amprenta_server: Option<String>,
     /// Obiectul din tinta e semnat (`ADD SIGNATURE`); doar la
-    /// [`PasRevenire::Reface`]. `CREATE OR ALTER` scoate semnatura, iar
+    /// [`PasRevenire::Reface`]. `ALTER` scoate semnatura, iar
     /// scriptul nu o poate reface (cere cheia certificatului): avertisment
     /// [`Avertisment::SemnaturaPierduta`] (K-DEPLOY-13).
     pub semnat: bool,
@@ -81,7 +84,8 @@ pub struct Raport {
     pub avertismente: Vec<Avertisment>,
 }
 
-/// Ceva ce `CREATE OR ALTER` pierde in tinta si scriptul nu poate reface.
+/// Ceva ce `ALTER` pierde in tinta si scriptul nu poate reface. Drepturile
+/// (`GRANT`) raman: `ALTER` nu sterge obiectul.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Avertisment {
     /// View existent cu `SCHEMABINDING`: poate avea indecsi, iar `CREATE OR
@@ -92,7 +96,7 @@ pub enum Avertisment {
     /// `ALTER TRIGGER`.
     OrdineTrigger { baza: String, obiect: String },
     /// Modul semnat in tinta (`ADD SIGNATURE`, citit din
-    /// `sys.crypt_properties`): `CREATE OR ALTER` scoate semnatura, iar nici
+    /// `sys.crypt_properties`): `ALTER` scoate semnatura, iar nici
     /// revenirea nu o reface. Drepturile date prin semnatura se pierd
     /// (K-DEPLOY-13).
     SemnaturaPierduta { baza: String, obiect: String },
@@ -405,7 +409,7 @@ fn parti_nume(text: &str) -> Vec<String> {
     parti.iter().map(|p| p.to_lowercase()).collect()
 }
 
-/// Partile numelui pe care il creeaza efectiv codul (dupa `CREATE OR ALTER
+/// Partile numelui pe care il creeaza efectiv codul (dupa `CREATE` / `ALTER
 /// <tip>`), daca se poate citi. O singura parte inseamna fara schema — adica
 /// obiectul ar ajunge in schema implicita a celui care ruleaza scriptul, nu
 /// neaparat cea din plan.
@@ -452,7 +456,7 @@ fn capul(cod: &str) -> Option<(Cap, usize)> {
             Cap {
                 start: c.start,
                 tip: mare,
-                deja,
+                e_alter: !e_create,
             },
             tip.sfarsit,
         ));
@@ -463,18 +467,19 @@ fn capul(cod: &str) -> Option<(Cap, usize)> {
 struct Cap {
     start: usize,
     tip: &'static str,
-    /// Codul e deja `CREATE OR ALTER`: capul ramane neatins
-    /// (`deja_create_or_alter_nu_se_atinge`).
-    deja: bool,
+    /// Cuvantul de la `start` e `ALTER` (nu `CREATE [OR ALTER]`).
+    e_alter: bool,
 }
 
-/// Transforma primul `CREATE` sau `ALTER <tip>` in `CREATE OR ALTER`, si
-/// rescrie numele din definitie la `obiect` (`schema.nume` din plan).
+/// Transforma primul `CREATE [OR ALTER]` sau `ALTER <tip>` in `ALTER <TIP>`,
+/// si rescrie numele din definitie la `obiect` (`schema.nume` din plan).
 ///
-/// Un script care face `CREATE` pe un obiect existent esueaza; unul care face
-/// `ALTER` pe un obiect inexistent, la fel. `CREATE OR ALTER` merge in ambele
-/// cazuri, deci acelasi script poate fi rulat si pe o baza careia lipseste
-/// obiectul si pe una care il are intr-o versiune veche.
+/// Scriptul trebuie sa mearga de la SQL Server 2008, unde `CREATE OR ALTER`
+/// nu exista (Mihai, 2026-12-16). Deci codul vine mereu cu `ALTER`, iar un
+/// obiect care lipseste din tinta primeste inainte un ciot de acelasi fel
+/// ([`ciot`]). Acelasi script merge si pe o baza careia ii lipseste obiectul,
+/// si pe una care il are intr-o versiune veche; `ALTER` pastreaza drepturile
+/// date pe obiect.
 ///
 /// Numele din `definition` nu e numele obiectului: dupa `sp_rename` sau
 /// `ALTER SCHEMA TRANSFER`, SQL Server pastreaza textul original. Deploy-ul
@@ -487,8 +492,8 @@ struct Cap {
 /// PROCEDURE ...`) sau dintr-un string nu se atinge. Pana la audit, regula
 /// lovea primul `CREATE` din text, deci rescria comentariul si lasa `CREATE`-ul
 /// adevarat, iar scriptul cadea pe orice baza care avea deja obiectul.
-/// `CREATE TABLE` nu intra: `CREATE OR ALTER TABLE` nu exista in T-SQL.
-pub fn aplica_create_or_alter(cod: &str, obiect: &str) -> String {
+/// `CREATE TABLE` nu intra: tabelele nu se deployeaza.
+pub fn aplica_alter(cod: &str, obiect: &str) -> String {
     let Some((cap, tip_sfarsit)) = capul(cod) else {
         return cod.to_string();
     };
@@ -503,15 +508,29 @@ pub fn aplica_create_or_alter(cod: &str, obiect: &str) -> String {
             }
         }
     }
-    if !cap.deja {
-        rez = format!(
-            "{}CREATE OR ALTER {}{}",
-            &rez[..cap.start],
-            cap.tip,
-            &rez[tip_sfarsit..]
-        );
+    format!(
+        "{}ALTER {}{}",
+        &rez[..cap.start],
+        cap.tip,
+        &rez[tip_sfarsit..]
+    )
+}
+
+/// Textul pe care il pastreaza SQL Server in `OBJECT_DEFINITION` dupa ce
+/// ruleaza `cod` (in forma [`aplica_alter`]): cuvantul `ALTER` din antet
+/// devine `CREATE`, restul ramane cum a fost trimis, comentariile dinainte
+/// si spatiile dupa cuvant incluse. Vazut pe SQL Server 2017 si 2022:
+/// `/* c */ ALTER   proc` ramane `/* c */ CREATE   proc`. Din el garda
+/// recunoaste versiunea deja deployata, ca scriptul sa se poata relua.
+fn forma_pe_server(cod: &str) -> String {
+    match capul(cod) {
+        Some((cap, _)) if cap.e_alter => format!(
+            "{}CREATE{}",
+            &cod[..cap.start],
+            &cod[cap.start + "ALTER".len()..]
+        ),
+        _ => cod.to_string(),
     }
-    rez
 }
 
 /// `]` dublat: singurul caracter care poate iesi dintr-un `[identificator]`.
@@ -588,8 +607,8 @@ fn verifica_capul(o: &DeDeployat) -> Rezultat<()> {
         _ => false,
     };
     if bun {
-        // o procedura numerotata (`dbo.p;2`): `CREATE OR ALTER` n-o accepta,
-        // deci scriptul ar cadea abia la rulare. Se refuza aici, la editare,
+        // o procedura numerotata (`dbo.p;2`): ciotul, garda si stergerea
+        // lucreaza pe numele intreg, deci scriptul ar gresi abia la rulare. Se refuza aici, la editare,
         // ca numele numerotat din plan (F-D10, K-DEPLOY-15)
         let dupa_tip = pozitie_tip.and_then(|k| cuv.get(k)).map(|c| c.sfarsit);
         if let Some((s, f)) = dupa_tip.and_then(|d| span_nume(&o.cod, d)) {
@@ -690,15 +709,15 @@ pub fn problema(o: &DeDeployat) -> Option<Eroare> {
                 obiect: o.obiect.clone(),
             });
         }
-        // `dbo.p;1` e o procedura numerotata: `CREATE OR ALTER` nu le
-        // accepta, deci scriptul ar cadea la rulare (F-D10)
+        // `dbo.p;1` e o procedura numerotata: deploy-ul nu le suporta
+        // (ciotul, garda si stergerea lucreaza pe numele intreg; F-D10)
         if o.obiect.contains(';') {
             return Err(Eroare::NumeNesigur {
                 nume: o.obiect.clone(),
             });
         }
         verifica_capul(o)?;
-        // ultima garda pentru F-D4: `aplica_create_or_alter` rescrie
+        // ultima garda pentru F-D4: `aplica_alter` rescrie
         // numele, dar un `DeDeployat` construit altfel (plan `.json` scris
         // de mana, alt apelant al modulului) poate avea in cod un nume pe
         // care nu l-a vazut nimeni. Un cod fara `CREATE <tip>` nu se
@@ -745,11 +764,12 @@ pub struct TextPas {
 pub fn text_pas(o: &DeDeployat) -> TextPas {
     let text = bloc(o);
     // codul incepe dupa antetul blocului; liniile lui `GO` se muta cu el
+    let cod = aplica_alter(&o.cod, &o.obiect);
     let inainte = text
-        .find(o.cod.as_str())
+        .rfind(cod.as_str())
         .map_or(0, |i| text[..i].matches('\n').count());
     TextPas {
-        linii_problema: gmotion_core::lexer::linii_go(&o.cod)
+        linii_problema: gmotion_core::lexer::linii_go(&cod)
             .into_iter()
             .map(|l| l + inainte)
             .collect(),
@@ -795,21 +815,24 @@ fn verifica_inainte(referinta: &str, pe_baza: &BTreeMap<String, Vec<DeDeployat>>
 
 /// Garda de versiune, primul lucru din fiecare script.
 ///
-/// `CREATE OR ALTER` exista de la SQL Server 2016 SP1 (13.0.4001). Pe un
-/// server mai vechi fiecare batch cadea cu o eroare de sintaxa greu de inteles;
-/// garda opreste executia inainte de orice `USE` si spune de ce. `SET NOEXEC
-/// ON` face ca restul batch-urilor sa fie doar compilate, si in `sqlcmd` si in
-/// SSMS (care altfel continua dupa o eroare). Azure SQL Database si Managed
-/// Instance (`EngineEdition` 5 si 8) raporteaza versiunea 12.x, dar au
-/// `CREATE OR ALTER`, deci sunt exceptate. Gasit la audit.
+/// Scriptul foloseste doar ce exista de la SQL Server 2008 (10.0): `ALTER`
+/// dupa un ciot creat prin `EXEC`, `HASHBYTES('SHA1')` pe bucati, `IF
+/// OBJECT_ID(...)` in loc de `DROP ... IF EXISTS` (Mihai, 2026-12-16;
+/// `tests/compatibilitate.rs`). Pe un server mai vechi garda opreste executia
+/// inainte de orice `USE` si spune de ce. `SET NOEXEC ON` face ca restul
+/// batch-urilor sa fie doar compilate, si in `sqlcmd` si in SSMS (care altfel
+/// continua dupa o eroare).
+///
+/// Garda insasi e scrisa sa se compileze si pe 2000/2005: `DECLARE` fara
+/// initializare (aceea e de la 2008), iar versiunea majora se ia pana la
+/// primul punct, fiindca 2000 raporteaza trei parti (`8.00.2039`) si
+/// `PARSENAME(..., 4)` ar da `NULL`, adica nicio oprire.
 const GARDA_VERSIUNE: &str = "\
-DECLARE @gmotion_versiune NVARCHAR(128) = CAST(SERVERPROPERTY('ProductVersion') AS NVARCHAR(128));
-IF CAST(SERVERPROPERTY('EngineEdition') AS INT) NOT IN (5, 8)
-   AND (CAST(PARSENAME(@gmotion_versiune, 4) AS INT) < 13
-        OR (CAST(PARSENAME(@gmotion_versiune, 4) AS INT) = 13
-            AND CAST(PARSENAME(@gmotion_versiune, 2) AS INT) < 4001))
+DECLARE @gmotion_versiune NVARCHAR(128);
+SET @gmotion_versiune = CAST(SERVERPROPERTY('ProductVersion') AS NVARCHAR(128));
+IF CAST(LEFT(@gmotion_versiune, CHARINDEX('.', @gmotion_versiune) - 1) AS INT) < 10
 BEGIN
-    RAISERROR(N'GMotion: scriptul foloseste CREATE OR ALTER, care cere SQL Server 2016 SP1 (13.0.4001) sau mai nou; serverul are %s. Nu se executa nimic.', 16, 1, @gmotion_versiune);
+    RAISERROR(N'GMotion: scriptul cere SQL Server 2008 (10.0) sau mai nou; serverul are %s. Nu se executa nimic.', 16, 1, @gmotion_versiune);
     SET NOEXEC ON;
 END
 GO
@@ -862,7 +885,7 @@ fn scrie_script(cale: &Path, continut: &str) -> Rezultat<()> {
 ///
 /// Daca `USE` cade (baza offline, redenumita, fara drept), eroarea 911
 /// opreste doar batch-ul lui: SSMS si `sqlcmd` fara `-b` ruleaza apoi toate
-/// `CREATE OR ALTER` pe baza **curenta** — master, referinta, sau, cu „un
+/// obiectele pe baza **curenta** — master, referinta, sau, cu „un
 /// singur fisier", baza anterioara. Deci se verifica explicit (F-D1 din
 /// auditul QA).
 ///
@@ -912,7 +935,8 @@ fn antet(baza: &str, referinta: &str, acum: &str, mai_multe_fisiere: bool) -> St
     ))
 }
 
-/// Un obiect in script: setarile de sesiune intr-un batch propriu, apoi codul.
+/// Un obiect in script: setarile de sesiune intr-un batch propriu, ciotul,
+/// apoi codul cu `ALTER`.
 ///
 /// `SET ANSI_NULLS` si `SET QUOTED_IDENTIFIER` se aplica la **compilarea**
 /// obiectului si raman legate de el: `sqlcmd` porneste cu `QUOTED_IDENTIFIER
@@ -938,11 +962,146 @@ fn bloc(o: &DeDeployat) -> String {
         on(qi),
         nota,
     ));
-    text.push_str(&o.cod);
+    let cod = aplica_alter(&o.cod, &o.obiect);
+    text.push_str(&batch_ciot(o, &cod));
+    text.push_str(&cod);
     text.push_str(&crlf("\nGO\n"));
     text.push_str(&opreste_daca_a_cazut(&o.obiect));
     text
 }
+
+/// Batch-ul care creeaza ciotul cand obiectul lipseste:
+/// `IF OBJECT_ID(N'..') IS NULL EXEC(N'CREATE ..');`. Prin `EXEC`, fiindca
+/// `CREATE PROCEDURE` trebuie sa fie singur in batch; sub `SET NOEXEC ON`
+/// (o garda declansata) `EXEC` nu ruleaza, deci nici ciotul nu apare (vazut
+/// pe SQL Server 2017 si 2022). Fara ciot posibil (un trigger al carui antet
+/// nu se citeste), obiectul lipsa opreste scriptul in loc sa cada la `ALTER`.
+fn batch_ciot(o: &DeDeployat, cod: &str) -> String {
+    let nume = nume_calificat_din_cod(cod, &o.obiect).replace('\'', "''");
+    match ciot(&o.tip, cod, &o.obiect) {
+        // textul ciotului nu trece prin `crlf`: e exact ce ajunge in
+        // `OBJECT_DEFINITION`, iar garda il recunoaste dupa amprenta
+        Some(c) => format!(
+            "IF OBJECT_ID(N'{nume}') IS NULL EXEC(N'{}');\r\nGO\r\n",
+            c.replace('\'', "''")
+        ),
+        None => crlf(&format!(
+            "IF OBJECT_ID(N'{nume}') IS NULL\n\
+             BEGIN\n    \
+                 RAISERROR(N'GMotion: %s lipseste si nu pot crea ciotul pentru ALTER; creeaza-l de mana. Restul scriptului nu se mai executa.', 16, 1, N'{}');\n    \
+                 SET NOEXEC ON;\n\
+             END\nGO\n",
+            o.obiect.replace('\'', "''")
+        )),
+    }
+}
+
+/// Ciotul unui obiect nou: cel mai mic modul **de acelasi fel** peste care
+/// `ALTER` aduce codul. `ALTER FUNCTION` nu schimba felul functiei (scalara
+/// `FN`, inline `IF`, cu tabel `TF`: eroarea 2010), deci ciotul il urmeaza pe
+/// cel din plan. Un trigger cere tabelul (sau view-ul) si evenimentele: le ia
+/// din antetul codului, ca ciotul sa se poata crea exact cand se poate crea
+/// si triggerul (`INSTEAD OF` e unul pe actiune).
+///
+/// Ciotul ramane in baza doar daca `ALTER`-ul de dupa el cade, si atunci
+/// scriptul se opreste. Ca un obiect neterminat sa nu para reusit, procedura
+/// si triggerul `INSTEAD OF` dau eroare daca sunt chemate (un `INSTEAD OF`
+/// gol ar inghiti in tacere `INSERT`-urile); un trigger `AFTER` gol e ca
+/// lipsa lui. Revenirea il sterge: garda il recunoaste.
+fn ciot(tip: &str, cod: &str, obiect: &str) -> Option<String> {
+    let nume = nume_calificat_din_cod(cod, obiect);
+    let eroare = "RAISERROR(N'GMotion: ciot de deploy, codul nu a ajuns inca pe server.', 16, 1)";
+    Some(match tip.trim().to_ascii_uppercase().as_str() {
+        "P" => format!("CREATE PROCEDURE {nume} AS {eroare}"),
+        "V" => format!("CREATE VIEW {nume} AS SELECT 1 AS gmotion_ciot"),
+        "FN" => format!("CREATE FUNCTION {nume}() RETURNS INT AS BEGIN RETURN NULL END"),
+        "IF" => format!("CREATE FUNCTION {nume}() RETURNS TABLE AS RETURN SELECT 1 AS gmotion_ciot"),
+        "TF" => format!(
+            "CREATE FUNCTION {nume}() RETURNS @gmotion_ciot TABLE (gmotion_ciot INT) AS BEGIN RETURN END"
+        ),
+        "TR" => {
+            let (parinte, in_loc, evenimente) = antet_trigger(cod)?;
+            if in_loc {
+                format!(
+                    "CREATE TRIGGER {nume} ON {parinte} INSTEAD OF {evenimente} AS BEGIN {eroare}; ROLLBACK TRANSACTION; END"
+                )
+            } else {
+                format!("CREATE TRIGGER {nume} ON {parinte} AFTER {evenimente} AS RETURN")
+            }
+        }
+        _ => return None,
+    })
+}
+
+/// Din antetul unui trigger DML (`CREATE TRIGGER n ON parinte [WITH ..]
+/// {FOR | AFTER | INSTEAD OF} INSERT, UPDATE ...`): parintele exact cum e
+/// scris, daca e `INSTEAD OF`, si evenimentele. Doar pe cod (`lexer`); `None`
+/// pe un trigger DDL (`ON DATABASE`) sau pe un antet care nu se citeste.
+fn antet_trigger(cod: &str) -> Option<(String, bool, String)> {
+    let (_, tip_sfarsit) = capul(cod)?;
+    let (_, nume_sfarsit) = span_nume(cod, tip_sfarsit)?;
+    let cuv = cuvinte_de_cod(cod);
+    let mut it = cuv.iter().skip_while(|c| c.start < nume_sfarsit);
+    let on = it.next().filter(|c| c.text.eq_ignore_ascii_case("on"))?;
+    let (ps, pf) = span_nume(cod, on.sfarsit)?;
+    let parinte = cod[ps..pf].trim();
+    let rand_nou = |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}' | '\u{85}');
+    if parinte.chars().any(rand_nou)
+        || parinte.eq_ignore_ascii_case("database")
+        || parinte.eq_ignore_ascii_case("all")
+    {
+        return None;
+    }
+    let mut dupa = cuv.iter().skip_while(|c| c.start < pf);
+    let moment = dupa.find(|c| {
+        ["for", "after", "instead"]
+            .iter()
+            .any(|m| c.text.eq_ignore_ascii_case(m))
+    })?;
+    let in_loc = moment.text.eq_ignore_ascii_case("instead");
+    if in_loc
+        && !dupa
+            .next()
+            .is_some_and(|c| c.text.eq_ignore_ascii_case("of"))
+    {
+        return None;
+    }
+    let evenimente: Vec<String> = dupa
+        .map_while(|c| {
+            ["insert", "update", "delete"]
+                .iter()
+                .find(|e| c.text.eq_ignore_ascii_case(e))
+                .map(|e| e.to_ascii_uppercase())
+        })
+        .collect();
+    if evenimente.is_empty() {
+        return None;
+    }
+    Some((parinte.to_string(), in_loc, evenimente.join(", ")))
+}
+
+/// Amprenta unei definitii cum o calculeaza garda pe server: `HASHBYTES
+/// ('SHA1', ...)` pe bucati de 8000 de octeti din UTF-16LE (`nvarchar`),
+/// lipite, ca hex cu majuscule. SHA1 si bucatile fiindca scriptul merge de la
+/// SQL Server 2008: `SHA2_256` exista abia de la 2012, iar pana la 2016
+/// `HASHBYTES` primeste cel mult 8000 de octeti (o procedura mai mare dadea
+/// eroare). Bucatile se taie pe octeti (`varbinary`), nu pe caractere: o
+/// colatie `_SC` ar numara altfel perechile surogat. Text gol: `""`, ca un
+/// obiect lipsa (`0x`).
+pub(crate) fn amprenta_server(text: &str) -> String {
+    use sha1::{Digest, Sha1};
+    let octeti: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let mut rez = String::with_capacity(octeti.len() / 200 + 40);
+    for bucata in octeti.chunks(BUCATA_HASH) {
+        for b in Sha1::digest(bucata) {
+            rez.push_str(&format!("{b:02X}"));
+        }
+    }
+    rez
+}
+
+/// Cat primeste `HASHBYTES` pe SQL Server 2008-2014.
+const BUCATA_HASH: usize = 8000;
 
 /// Blocul unui obiect de deploy, precedat de garda de rulare cand se stie
 /// ce e in tinta (`revenire`).
@@ -960,43 +1119,59 @@ fn bloc_pazit(
         Some(PasRevenire::Reface(t)) => t
             .amprenta_server
             .as_deref()
-            .map(|h| garda_pe_server(&o.obiect, Some(h), &o.cod)),
-        Some(PasRevenire::Sterge(_)) => Some(garda_pe_server(&o.obiect, None, &o.cod)),
+            .map(|h| garda_pe_server(o, Some(h))),
+        Some(PasRevenire::Sterge(_)) => Some(garda_pe_server(o, None)),
         None => None,
     };
     format!("{}{}", garda.unwrap_or_default(), bloc(o))
 }
 
 /// Inainte de un obiect: pe server trebuie sa fie versiunea de la plan
-/// (`la_plan`, amprenta `HASHBYTES`; `None`: obiectul lipsea) sau cea pe care
-/// o scrie deploy-ul (`deployat`, cu sau fara capat de linie inainte de
-/// `GO`), altfel scriptul se opreste ca la [`opreste_daca_a_cazut`].
+/// (`la_plan`, [`amprenta_server`]; `None`: obiectul lipsea, si atunci si
+/// ciotul lui) sau cea pe care o scrie deploy-ul (`deployat` in forma
+/// [`forma_pe_server`], cu sau fara capat de linie inainte de `GO`), altfel
+/// scriptul se opreste ca la [`opreste_daca_a_cazut`].
 ///
 /// Garda pe amprenta din plan ruleaza cand se **scrie** fisierul; scriptul
 /// poate rula zile mai tarziu, iar un hotfix facut intre timp era suprascris
 /// fara semn, si revenirea il pierdea si ea (K-DEPLOY-1). Versiunea deployata
 /// e acceptata ca scriptul sa se poata relua dupa o oprire, iar revenirea sa
-/// mearga si dupa un deploy partial. Un obiect lipsa da `0x` (din `ISNULL`).
-/// **Neprobat inca pe SQL Server.**
-fn garda_pe_server(obiect: &str, la_plan: Option<&str>, deployat: &str) -> String {
-    let h = gmotion_core::hashbytes_sha256;
-    let acceptate = [
+/// mearga si dupa un deploy partial. Un obiect lipsa da `0x`. Numai constructii
+/// de SQL Server 2008: variabile initializate la `DECLARE`, `WHILE`,
+/// `HASHBYTES('SHA1')` pe cel mult 8000 de octeti.
+fn garda_pe_server(deployat: &DeDeployat, la_plan: Option<&str>) -> String {
+    let cod = aplica_alter(&deployat.cod, &deployat.obiect);
+    let pe_server = forma_pe_server(&cod);
+    let mut acceptate = vec![
         la_plan.unwrap_or("").to_string(),
-        h(deployat),
-        h(&format!("{deployat}\r\n")),
-    ]
-    .iter()
-    .map(|a| format!("0x{a}"))
-    .collect::<Vec<_>>()
-    .join(", ");
+        amprenta_server(&pe_server),
+        amprenta_server(&format!("{pe_server}\r\n")),
+    ];
+    if la_plan.is_none() {
+        if let Some(c) = ciot(&deployat.tip, &cod, &deployat.obiect) {
+            acceptate.push(amprenta_server(&c));
+        }
+    }
+    let acceptate = acceptate
+        .iter()
+        .map(|a| format!("0x{a}"))
+        .collect::<Vec<_>>()
+        .join(", ");
     crlf(&format!(
-        "IF ISNULL(HASHBYTES('SHA2_256', OBJECT_DEFINITION(OBJECT_ID(N'{}'))), 0x) NOT IN ({acceptate})\n\
+        "DECLARE @gmotion_def VARBINARY(MAX) = CAST(OBJECT_DEFINITION(OBJECT_ID(N'{}')) AS VARBINARY(MAX)),\n        \
+         @gmotion_amprenta VARBINARY(MAX) = 0x, @gmotion_i INT = 1;\n\
+         WHILE @gmotion_i <= ISNULL(DATALENGTH(@gmotion_def), 0)\n\
+         BEGIN\n    \
+             SET @gmotion_amprenta = @gmotion_amprenta + HASHBYTES('SHA1', CAST(SUBSTRING(@gmotion_def, @gmotion_i, {BUCATA_HASH}) AS VARBINARY({BUCATA_HASH})));\n    \
+             SET @gmotion_i = @gmotion_i + {BUCATA_HASH};\n\
+         END\n\
+         IF @gmotion_amprenta NOT IN ({acceptate})\n\
          BEGIN\n    \
              RAISERROR(N'GMotion: %s s-a schimbat pe server de la plan; restul scriptului nu se mai executa. Compara din nou.', 16, 1, N'{}');\n    \
              SET NOEXEC ON;\n\
          END\nGO\n",
-        nume_calificat_din_cod(deployat, obiect).replace('\'', "''"),
-        obiect.replace('\'', "''")
+        nume_calificat_din_cod(&cod, &deployat.obiect).replace('\'', "''"),
+        deployat.obiect.replace('\'', "''")
     ))
 }
 
@@ -1551,7 +1726,8 @@ fn nume_calificat(obiect: &str) -> String {
     }
 }
 
-/// `DROP ... IF EXISTS` pentru un obiect creat de deploy.
+/// `IF OBJECT_ID(..) IS NOT NULL DROP ..` pentru un obiect creat de deploy.
+/// Nu `DROP ... IF EXISTS`: acela e de la SQL Server 2016.
 fn sterge(o: &DeDeployat) -> String {
     let fel = match o.tip.trim() {
         "P" => "PROCEDURE",
@@ -1571,10 +1747,11 @@ fn sterge(o: &DeDeployat) -> String {
             ));
         }
     };
+    let nume = nume_calificat_din_cod(&o.cod, &o.obiect);
     let mut text = crlf(&format!(
-        "-- ═══ {} ═══ (creat de deploy)\nDROP {fel} IF EXISTS {};\nGO\n",
+        "-- ═══ {} ═══ (creat de deploy)\nIF OBJECT_ID(N'{}') IS NOT NULL DROP {fel} {nume};\nGO\n",
         o.obiect,
-        nume_calificat_din_cod(&o.cod, &o.obiect)
+        nume.replace('\'', "''"),
     ));
     text.push_str(&opreste_daca_a_cazut(&o.obiect));
     text
@@ -1612,22 +1789,17 @@ fn text_revenire(
     ));
     // pe server e atunci codul deployat (sau, dupa un deploy oprit la
     // jumatate, cel de dinainte): altceva opreste revenirea (K-DEPLOY-1)
-    let deployat = |o: &DeDeployat| {
-        deployate
-            .iter()
-            .find(|d| d.obiect == o.obiect)
-            .map(|d| d.cod.as_str())
-    };
+    let deployat = |o: &DeDeployat| deployate.iter().find(|d| d.obiect == o.obiect);
     for i in ordine_dupa_dependente(&sterse, &[]).into_iter().rev() {
-        if let Some(cod) = deployat(&sterse[i]) {
-            text.push_str(&garda_pe_server(&sterse[i].obiect, None, cod));
+        if let Some(d) = deployat(&sterse[i]) {
+            text.push_str(&garda_pe_server(d, None));
         }
         text.push_str(&sterge(&sterse[i]));
     }
     for i in ordine_dupa_dependente(&reface, deployate) {
         let o = &reface[i];
-        if let (Some(h), Some(cod)) = (o.amprenta_server.as_deref(), deployat(o)) {
-            text.push_str(&garda_pe_server(&o.obiect, Some(h), cod));
+        if let (Some(h), Some(d)) = (o.amprenta_server.as_deref(), deployat(o)) {
+            text.push_str(&garda_pe_server(d, Some(h)));
         }
         text.push_str(&bloc(o));
     }
@@ -1829,76 +2001,218 @@ fn scrie_deploy(
 mod teste {
     use super::*;
 
+    /// Valorile vin de pe SQL Server 2022, cu bucla din garda:
+    /// `HASHBYTES('SHA1', N'abc')`, si un text de 4002 caractere (8004
+    /// octeti, deci doua bucati), cu un caracter non-ASCII la capat.
     #[test]
-    fn create_devine_create_or_alter() {
+    fn amprenta_e_cea_calculata_de_server_pe_bucati() {
+        assert_eq!(
+            amprenta_server("abc"),
+            "9F04F41A848514162050E3D68C1A7ABB441DC2B5"
+        );
+        let lung = format!("{}\u{103}", "a".repeat(4001));
+        assert_eq!(
+            amprenta_server(&lung),
+            "3861D78896C474EA0C0A289E67BB9ABE0F6537132D1F5E920B1810ED7F4C4F63BC900B08B28F9308"
+        );
+        // obiect lipsa: `0x`
+        assert_eq!(amprenta_server(""), "");
+        // UTF-16: un caracter din afara BMP intra ca pereche surogat
+        assert_ne!(amprenta_server("\u{1F600}"), amprenta_server("?"));
+    }
+
+    /// Ce ramane in `OBJECT_DEFINITION` dupa `ALTER`, vazut pe SQL Server
+    /// 2017 si 2022: doar cuvantul `ALTER` devine `CREATE`.
+    #[test]
+    fn forma_pe_server_inlocuieste_doar_cuvantul_alter() {
+        for (trimis, pastrat) in [
+            (
+                "ALTER PROCEDURE dbo.p AS SELECT 1",
+                "CREATE PROCEDURE dbo.p AS SELECT 1",
+            ),
+            (
+                "/* c */ alter   proc dbo.p AS SELECT 'ALTER'",
+                "/* c */ CREATE   proc dbo.p AS SELECT 'ALTER'",
+            ),
+            (
+                "-- ALTER\nALTER VIEW v AS SELECT 1",
+                "-- ALTER\nCREATE VIEW v AS SELECT 1",
+            ),
+            (
+                "CREATE PROCEDURE dbo.p AS SELECT 1",
+                "CREATE PROCEDURE dbo.p AS SELECT 1",
+            ),
+        ] {
+            assert_eq!(forma_pe_server(trimis), pastrat, "{trimis:?}");
+        }
+    }
+
+    /// `ALTER FUNCTION` nu schimba felul functiei, iar `ALTER TRIGGER` cere
+    /// un trigger pe acelasi parinte: ciotul e de acelasi fel ca obiectul.
+    #[test]
+    fn ciotul_e_de_acelasi_fel_ca_obiectul() {
+        let c = |tip: &str, cod: &str| ciot(tip, cod, "dbo.x").unwrap_or_default();
+        assert!(c("P", "ALTER PROCEDURE dbo.x AS SELECT 1")
+            .starts_with("CREATE PROCEDURE [dbo].[x] AS RAISERROR("));
+        assert!(c("V", "ALTER VIEW dbo.x AS SELECT 1 AS a")
+            .starts_with("CREATE VIEW [dbo].[x] AS SELECT"));
+        assert!(c(
+            "FN",
+            "ALTER FUNCTION dbo.x() RETURNS INT AS BEGIN RETURN 1 END"
+        )
+        .contains("RETURNS INT AS BEGIN"));
+        assert!(c(
+            "IF",
+            "ALTER FUNCTION dbo.x() RETURNS TABLE AS RETURN SELECT 1 AS a"
+        )
+        .contains("RETURNS TABLE AS RETURN SELECT"));
+        assert!(c(
+            "TF",
+            "ALTER FUNCTION dbo.x() RETURNS @t TABLE (a INT) AS BEGIN RETURN END"
+        )
+        .contains("RETURNS @gmotion_ciot TABLE (gmotion_ciot INT)"));
+        assert_eq!(
+            c(
+                "TR",
+                "ALTER TRIGGER dbo.x ON [dbo].[Facturi] WITH EXECUTE AS OWNER /* x */ FOR insert,update AS SELECT 1"
+            ),
+            "CREATE TRIGGER [dbo].[x] ON [dbo].[Facturi] AFTER INSERT, UPDATE AS RETURN"
+        );
+        // `INSTEAD OF` gol ar inghiti in tacere scrierile: ciotul da eroare
+        let in_loc = c(
+            "TR",
+            "ALTER TRIGGER dbo.x ON dbo.vFacturi INSTEAD OF DELETE AS SELECT 1",
+        );
+        assert!(
+            in_loc.starts_with(
+                "CREATE TRIGGER [dbo].[x] ON dbo.vFacturi INSTEAD OF DELETE AS BEGIN RAISERROR("
+            ),
+            "{in_loc}"
+        );
+        assert!(in_loc.contains("ROLLBACK TRANSACTION"), "{in_loc}");
+        // fara ciot: trigger de baza, antet necitit, tip necunoscut
+        for (tip, cod) in [
+            (
+                "TR",
+                "ALTER TRIGGER x ON DATABASE FOR CREATE_TABLE AS SELECT 1",
+            ),
+            ("TR", "ALTER TRIGGER dbo.x ON dbo.T AS SELECT 1"),
+            ("PC", "ALTER PROCEDURE dbo.x AS EXTERNAL NAME a.b.c"),
+        ] {
+            assert_eq!(ciot(tip, cod, "dbo.x"), None, "{cod}");
+        }
+    }
+
+    /// Obiectul lipsa primeste ciotul inainte de `ALTER`, in batch propriu, prin
+    /// `EXEC` (deci nu sub `SET NOEXEC ON`); fara ciot posibil, scriptul se
+    /// opreste in loc sa cada la `ALTER`.
+    #[test]
+    fn blocul_are_ciotul_inaintea_codului() {
+        let b = bloc(&o("dbo.p", "CREATE PROC dbo.p AS SELECT 'x'"));
+        let ciot = b
+            .find("IF OBJECT_ID(N'[dbo].[p]') IS NULL EXEC(N'CREATE PROCEDURE [dbo].[p] AS RAISERROR(N''GMotion:")
+            .expect(&b);
+        let cod = b
+            .find("GO\r\nALTER PROCEDURE dbo.p AS SELECT 'x'")
+            .expect(&b);
+        assert!(ciot < cod, "{b}");
+        let fara = bloc(&DeDeployat {
+            tip: "TR".into(),
+            ..o(
+                "dbo.t",
+                "CREATE TRIGGER dbo.t ON DATABASE FOR CREATE_TABLE AS SELECT 1",
+            )
+        });
+        assert!(
+            fara.contains("IF OBJECT_ID(N'[dbo].[t]') IS NULL\r\nBEGIN"),
+            "{fara}"
+        );
+        assert!(fara.contains("nu pot crea ciotul"), "{fara}");
+    }
+
+    #[test]
+    fn create_si_alter_devin_alter() {
         for (intrare, obiect, asteptat) in [
             (
                 "CREATE PROCEDURE dbo.p AS SELECT 1",
                 "dbo.p",
-                "CREATE OR ALTER PROCEDURE dbo.p AS SELECT 1",
+                "ALTER PROCEDURE dbo.p AS SELECT 1",
             ),
             (
                 "CREATE PROC dbo.p AS SELECT 1",
                 "dbo.p",
-                "CREATE OR ALTER PROCEDURE dbo.p AS SELECT 1",
+                "ALTER PROCEDURE dbo.p AS SELECT 1",
             ),
             (
                 "ALTER PROCEDURE dbo.p AS SELECT 1",
                 "dbo.p",
-                "CREATE OR ALTER PROCEDURE dbo.p AS SELECT 1",
+                "ALTER PROCEDURE dbo.p AS SELECT 1",
             ),
             (
                 "create view dbo.v as select 1",
                 "dbo.v",
-                "CREATE OR ALTER VIEW dbo.v as select 1",
+                "ALTER VIEW dbo.v as select 1",
             ),
             (
                 "ALTER FUNCTION dbo.f() RETURNS INT AS BEGIN RETURN 1 END",
                 "dbo.f",
-                "CREATE OR ALTER FUNCTION dbo.f() RETURNS INT AS BEGIN RETURN 1 END",
+                "ALTER FUNCTION dbo.f() RETURNS INT AS BEGIN RETURN 1 END",
             ),
             (
                 "CREATE TRIGGER dbo.t ON tab AFTER INSERT AS SELECT 1",
                 "dbo.t",
-                "CREATE OR ALTER TRIGGER dbo.t ON tab AFTER INSERT AS SELECT 1",
+                "ALTER TRIGGER dbo.t ON tab AFTER INSERT AS SELECT 1",
             ),
         ] {
-            assert_eq!(
-                aplica_create_or_alter(intrare, obiect),
-                asteptat,
-                "pe {intrare:?}"
-            );
+            assert_eq!(aplica_alter(intrare, obiect), asteptat, "pe {intrare:?}");
         }
     }
 
     #[test]
     fn spatii_si_comentarii_inainte_nu_incurca() {
         let cod = "-- comentariu\n/* bloc */\n\n   CREATE   PROCEDURE  dbo.p AS SELECT 1";
-        let rez = aplica_create_or_alter(cod, "dbo.p");
+        let rez = aplica_alter(cod, "dbo.p");
         assert!(
             rez.starts_with("-- comentariu"),
             "antetul trebuie pastrat: {rez}"
         );
-        assert!(rez.contains("CREATE OR ALTER PROCEDURE"));
+        assert!(rez.contains("ALTER PROCEDURE"));
         assert!(!rez.contains("CREATE   PROCEDURE"));
     }
 
     #[test]
-    fn deja_create_or_alter_nu_se_atinge() {
-        for (cod, obiect) in [
-            ("CREATE OR ALTER PROCEDURE dbo.p AS SELECT 1", "dbo.p"),
-            ("create or alter view dbo.v as select 1", "dbo.v"),
-            ("CREATE\n  OR\n  ALTER PROCEDURE dbo.p AS SELECT 1", "dbo.p"),
+    fn create_or_alter_devine_alter() {
+        // `CREATE OR ALTER` nu exista pe SQL Server 2008-2016 RTM: si un cod
+        // deja scris asa pleaca cu `ALTER` (Mihai, 2026-12-16)
+        for (cod, obiect, asteptat) in [
+            (
+                "CREATE OR ALTER PROCEDURE dbo.p AS SELECT 1",
+                "dbo.p",
+                "ALTER PROCEDURE dbo.p AS SELECT 1",
+            ),
+            (
+                "create or alter view dbo.v as select 1",
+                "dbo.v",
+                "ALTER VIEW dbo.v as select 1",
+            ),
+            (
+                "CREATE\n  OR\n  ALTER PROCEDURE dbo.p AS SELECT 1",
+                "dbo.p",
+                "ALTER PROCEDURE dbo.p AS SELECT 1",
+            ),
         ] {
-            assert_eq!(aplica_create_or_alter(cod, obiect), cod, "pe {cod:?}");
+            assert_eq!(aplica_alter(cod, obiect), asteptat, "pe {cod:?}");
+            // si se aplica a doua oara fara efect
+            assert_eq!(aplica_alter(asteptat, obiect), asteptat);
         }
     }
 
     #[test]
     fn doar_prima_aparitie_se_schimba() {
         let cod = "CREATE PROCEDURE dbo.p AS\n-- CREATE PROCEDURE dbo.altceva\nEXEC('CREATE VIEW v AS SELECT 1')";
-        let rez = aplica_create_or_alter(cod, "dbo.p");
-        assert_eq!(rez.matches("CREATE OR ALTER").count(), 1);
+        let rez = aplica_alter(cod, "dbo.p");
+        assert!(rez.starts_with("ALTER PROCEDURE dbo.p AS"), "{rez}");
+        assert_eq!(rez.matches("ALTER").count(), 1);
         assert!(
             rez.contains("-- CREATE PROCEDURE dbo.altceva"),
             "comentariul nu se atinge"
@@ -1917,15 +2231,15 @@ mod teste {
             "-- doar un comentariu",
             "CREATED PROCEDURE x",
         ] {
-            assert_eq!(aplica_create_or_alter(cod, "dbo.x"), cod, "pe {cod:?}");
+            assert_eq!(aplica_alter(cod, "dbo.x"), cod, "pe {cod:?}");
         }
     }
 
     #[test]
     fn create_table_nu_se_atinge() {
-        // Nu e un tip pe care-l comparam, si `CREATE OR ALTER TABLE` nu exista.
+        // Nu e un tip pe care-l comparam, iar tabelele nu se deployeaza.
         let cod = "CREATE TABLE t (a INT)";
-        assert_eq!(aplica_create_or_alter(cod, "dbo.t"), cod);
+        assert_eq!(aplica_alter(cod, "dbo.t"), cod);
     }
 
     /// F-D4 din `cercetare/audit-qa-2026-11-18.md`: dupa `sp_rename` sau
@@ -1939,35 +2253,35 @@ mod teste {
             (
                 "CREATE PROCEDURE dbo.pVechi AS SELECT 1",
                 "dbo.pNou",
-                "CREATE OR ALTER PROCEDURE [dbo].[pNou] AS SELECT 1",
+                "ALTER PROCEDURE [dbo].[pNou] AS SELECT 1",
             ),
             // mutat in alta schema
             (
                 "CREATE OR ALTER VIEW [dbo].[v] AS SELECT 1",
                 "raport.v",
-                "CREATE OR ALTER VIEW [raport].[v] AS SELECT 1",
+                "ALTER VIEW [raport].[v] AS SELECT 1",
             ),
             // fara schema: ar ajunge in schema implicita a celui care ruleaza
             (
                 "CREATE PROC p AS SELECT 1",
                 "dbo.p",
-                "CREATE OR ALTER PROCEDURE [dbo].[p] AS SELECT 1",
+                "ALTER PROCEDURE [dbo].[p] AS SELECT 1",
             ),
             // comentariu intre tip si nume
             (
                 "CREATE PROC /* x */ dbo.pVechi AS SELECT 1",
                 "dbo.pNou",
-                "CREATE OR ALTER PROCEDURE /* x */ [dbo].[pNou] AS SELECT 1",
+                "ALTER PROCEDURE /* x */ [dbo].[pNou] AS SELECT 1",
             ),
             // acelasi nume scris altfel nu se atinge: colatia e
             // case-insensitive, iar parantezele nu schimba obiectul
             (
                 "CREATE OR ALTER PROCEDURE [DBO].[P] AS SELECT 1",
                 "dbo.p",
-                "CREATE OR ALTER PROCEDURE [DBO].[P] AS SELECT 1",
+                "ALTER PROCEDURE [DBO].[P] AS SELECT 1",
             ),
         ] {
-            assert_eq!(aplica_create_or_alter(cod, obiect), asteptat, "{cod:?}");
+            assert_eq!(aplica_alter(cod, obiect), asteptat, "{cod:?}");
         }
     }
 
@@ -2082,29 +2396,25 @@ mod teste {
             (
                 "-- vechi: CREATE PROCEDURE dbo.pCom_old\nCREATE PROCEDURE dbo.pCom AS SELECT 1",
                 "dbo.pCom",
-                "-- vechi: CREATE PROCEDURE dbo.pCom_old\nCREATE OR ALTER PROCEDURE dbo.pCom AS SELECT 1",
+                "-- vechi: CREATE PROCEDURE dbo.pCom_old\nALTER PROCEDURE dbo.pCom AS SELECT 1",
             ),
             (
                 "/* exemplu: ALTER VIEW dbo.v */ CREATE PROCEDURE dbo.p AS SELECT 1",
                 "dbo.p",
-                "/* exemplu: ALTER VIEW dbo.v */ CREATE OR ALTER PROCEDURE dbo.p AS SELECT 1",
+                "/* exemplu: ALTER VIEW dbo.v */ ALTER PROCEDURE dbo.p AS SELECT 1",
             ),
             (
                 "/* use CREATE OR ALTER next time */\nCREATE PROCEDURE dbo.pStr AS SELECT 1",
                 "dbo.pStr",
-                "/* use CREATE OR ALTER next time */\nCREATE OR ALTER PROCEDURE dbo.pStr AS SELECT 1",
+                "/* use CREATE OR ALTER next time */\nALTER PROCEDURE dbo.pStr AS SELECT 1",
             ),
             (
                 "CREATE PROC /* x */ dbo.p AS SELECT 'ALTER VIEW v'",
                 "dbo.p",
-                "CREATE OR ALTER PROCEDURE /* x */ dbo.p AS SELECT 'ALTER VIEW v'",
+                "ALTER PROCEDURE /* x */ dbo.p AS SELECT 'ALTER VIEW v'",
             ),
         ] {
-            assert_eq!(
-                aplica_create_or_alter(intrare, obiect),
-                asteptat,
-                "{intrare:?}"
-            );
+            assert_eq!(aplica_alter(intrare, obiect), asteptat, "{intrare:?}");
         }
     }
 
@@ -2113,15 +2423,15 @@ mod teste {
         // `K` (semnul Kelvin) si `İ`: minusculele au alta lungime in octeti. (diacritice-permise)
         // Inainte: panica, respectiv `CCREATE OR ALTER PROCEDUREdbo...`.
         assert_eq!(
-            aplica_create_or_alter("-- 5\u{212A}\nCREATE PROCEDURE dbo.p AS SELECT 1", "dbo.p"),
-            "-- 5\u{212A}\nCREATE OR ALTER PROCEDURE dbo.p AS SELECT 1"
+            aplica_alter("-- 5\u{212A}\nCREATE PROCEDURE dbo.p AS SELECT 1", "dbo.p"),
+            "-- 5\u{212A}\nALTER PROCEDURE dbo.p AS SELECT 1"
         );
         assert_eq!(
-            aplica_create_or_alter(
+            aplica_alter(
                 "-- İstanbul\nCREATE PROCEDURE dbo.pTurc AS SELECT 1", // diacritice-permise: date de test
                 "dbo.pTurc"
             ),
-            "-- İstanbul\nCREATE OR ALTER PROCEDURE dbo.pTurc AS SELECT 1" // diacritice-permise: date de test
+            "-- İstanbul\nALTER PROCEDURE dbo.pTurc AS SELECT 1" // diacritice-permise: date de test
         );
     }
 
@@ -2257,7 +2567,7 @@ mod teste {
         }));
     }
 
-    /// Garda pentru F-D4 cand codul nu vine prin `aplica_create_or_alter`:
+    /// Garda pentru F-D4 cand codul nu vine prin `aplica_alter`:
     /// un plan `.json` scris de mana, sau alt apelant al modulului.
     #[test]
     fn un_cod_care_creeaza_alt_obiect_e_refuzat_inainte_de_orice_scriere() {
@@ -2296,7 +2606,8 @@ mod teste {
         let r = scrie(&d, "Ref", &o_baza("B", ob), ModImpartire::Unul, 0, "t").unwrap();
         let t = std::fs::read_to_string(&r.fisiere[0]).unwrap();
         assert!(
-            t.contains("SET ANSI_NULLS OFF;\r\nSET QUOTED_IDENTIFIER ON;\r\nGO\r\nCREATE OR ALTER PROC dbo.pVechi"),
+            t.contains("SET ANSI_NULLS OFF;\r\nSET QUOTED_IDENTIFIER ON;\r\nGO\r\nIF OBJECT_ID(N'[dbo].[pVechi]') IS NULL EXEC(")
+                && t.contains("GO\r\nALTER PROCEDURE dbo.pVechi"),
             "{t}"
         );
         // necunoscute: ON / ON, cu explicatie
@@ -2461,13 +2772,10 @@ mod teste {
             let t = std::fs::read_to_string(f).unwrap();
             let garda = t.find("SET NOEXEC ON").expect("garda lipseste");
             let poz_use = t.find("USE [").unwrap();
-            // mesajul garzii contine si el „CREATE OR ALTER"; codul incepe cu tipul
-            let primul_create = t
-                .find("CREATE OR ALTER PROC")
-                .or_else(|| t.find("CREATE OR ALTER VIEW"))
-                .unwrap();
+            // codul incepe cu `ALTER` la inceput de linie, dupa ciot
+            let primul_create = t.find("\nALTER ").unwrap();
             assert!(garda < poz_use && poz_use < primul_create, "{t}");
-            assert!(t.contains("< 4001"), "{t}");
+            assert!(t.contains("AS INT) < 10\r\n"), "{t}");
             // la capat si setarile de sesiune se redau, ca SSMS sa nu ramana
             // cu cele ale ultimului obiect deployat
             assert!(
@@ -2479,7 +2787,7 @@ mod teste {
 
     /// F-D1 din `cercetare/audit-qa-2026-11-18.md`: daca `USE [baza]` cade
     /// (baza offline, redenumita, fara drept), doar batch-ul ala se opreste.
-    /// SSMS si `sqlcmd` fara `-b` ruleaza apoi toate `CREATE OR ALTER` pe
+    /// SSMS si `sqlcmd` fara `-b` ruleaza apoi toate obiectele pe
     /// baza curenta — master, referinta, sau, cu „un singur fisier", baza
     /// anterioara. Dupa `USE` trebuie sa urmeze o verificare care opreste tot.
     #[test]
@@ -2492,9 +2800,7 @@ mod teste {
             let verificare = t[poz_use..]
                 .find("DB_NAME()")
                 .expect("verificarea bazei lipseste");
-            let primul_create = t[poz_use..]
-                .find("CREATE OR ALTER")
-                .expect("obiectele bazei");
+            let primul_create = t[poz_use..].find("\nALTER ").expect("obiectele bazei");
             assert!(
                 verificare < primul_create,
                 "verificarea vine inainte de orice obiect:\n{}",
@@ -2583,8 +2889,9 @@ mod teste {
         assert_eq!(t.matches("-- ═══").count(), 3);
         assert_eq!(
             t.matches("\r\nGO\r\n").count(),
-            14,
-            "garda, USE, verificarea bazei, trei per obiect (setarile, codul, oprirea), \
+            17,
+            "garda, USE, verificarea bazei, patru per obiect (setarile, ciotul, codul, \
+             oprirea), \
              si doua la sfarsit (NOEXEC OFF, setarile redate)"
         );
         std::fs::remove_dir_all(&d).ok();
@@ -2859,8 +3166,8 @@ mod teste {
             sql.contains("SET QUOTED_IDENTIFIER OFF;"),
             "setarile tintei, nu ale referintei:\n{sql}"
         );
-        assert!(sql.contains("DROP VIEW IF EXISTS [dbo].[vNou];"), "{sql}");
-        assert!(sql.contains("DROP FUNCTION IF EXISTS [dbo].[fNou];"));
+        assert!(sql.contains("DROP VIEW [dbo].[vNou];"), "{sql}");
+        assert!(sql.contains("DROP FUNCTION [dbo].[fNou];"));
         assert!(sql.contains("SET NOEXEC OFF;\r\nGO"), "{sql}");
         assert!(
             sql.trim_end().ends_with("SET QUOTED_IDENTIFIER ON;\r\nGO"),
@@ -2902,7 +3209,7 @@ mod teste {
             PasRevenire::Sterge(dd("dbo.v", "V", v, true)),
         ];
         let sql = text_revenire("Client1", "Ref", &pasi, &[], "t");
-        let drop = sql.find("DROP VIEW IF EXISTS [dbo].[v]").expect("drop");
+        let drop = sql.find("DROP VIEW [dbo].[v]").expect("drop");
         let reface = sql.find("RETURN 0").expect("reface");
         assert!(drop < reface, "{sql}");
     }
@@ -3078,11 +3385,11 @@ mod teste {
     fn stergerea_pune_numele_intre_paranteze() {
         let s = sterge(&dd("dbo.p]; DROP DATABASE x; --", "P", "", true));
         assert!(
-            s.contains("DROP PROCEDURE IF EXISTS [dbo].[p]]; DROP DATABASE x; --];"),
+            s.contains("DROP PROCEDURE [dbo].[p]]; DROP DATABASE x; --];"),
             "{s}"
         );
         let s = sterge(&dd("dbo.t", "TR", "", true));
-        assert!(s.contains("DROP TRIGGER IF EXISTS [dbo].[t];"));
+        assert!(s.contains("DROP TRIGGER [dbo].[t];"));
         let s = sterge(&dd("dbo.x", "U", "", true));
         assert!(
             s.contains("RAISERROR") && !s.contains("DROP"),
@@ -3137,7 +3444,7 @@ mod teste {
     #[test]
     fn schema_cu_punct_ramane_intreaga() {
         let cod = "CREATE PROCEDURE [my.s].[x] AS SELECT 1";
-        let rez = aplica_create_or_alter(cod, "my.s.x");
+        let rez = aplica_alter(cod, "my.s.x");
         assert!(rez.contains("[my.s].[x]"), "{rez}");
         assert!(!rez.contains("[my].[s.x]"), "{rez}");
         let o = DeDeployat {
@@ -3150,12 +3457,12 @@ mod teste {
         };
         assert!(verifica_capul(&o).is_ok());
         assert!(
-            sterge(&o).contains("DROP PROCEDURE IF EXISTS [my.s].[x]"),
+            sterge(&o).contains("DROP PROCEDURE [my.s].[x]"),
             "{}",
             sterge(&o)
         );
         let mare = "CREATE PROCEDURE [My.S].[X] AS SELECT 1";
-        assert!(aplica_create_or_alter(mare, "My.S.X").contains("[My.S].[X]"));
+        assert!(aplica_alter(mare, "My.S.X").contains("[My.S].[X]"));
         // un tip necunoscut nu trece
         let zz = DeDeployat {
             tip: "ZZ".into(),
@@ -3164,7 +3471,7 @@ mod teste {
         assert_eq!(verifica_capul(&zz).unwrap_err().cod(), "GM-MOD-015");
         // un nume chiar diferit e rescris ca inainte (F-D4)
         assert!(
-            aplica_create_or_alter("CREATE PROCEDURE dbo.vechi AS SELECT 1", "dbo.nou")
+            aplica_alter("CREATE PROCEDURE dbo.vechi AS SELECT 1", "dbo.nou")
                 .contains("[dbo].[nou]")
         );
     }
@@ -3179,7 +3486,7 @@ mod teste {
         let pas = |cod: &str| DeDeployat {
             obiect: "my.s.x".into(),
             tip: "P".into(),
-            cod: aplica_create_or_alter(cod, "my.s.x"),
+            cod: aplica_alter(cod, "my.s.x"),
             setari: None,
             amprenta_server: None,
             semnat: false,
@@ -3189,7 +3496,7 @@ mod teste {
         assert!(o.cod.contains("[my.s].[x]"), "{}", o.cod);
         assert!(!o.cod.contains("[my].[s.x]"), "{}", o.cod);
         assert!(problema(&o).is_none(), "{:?}", problema(&o));
-        assert!(garda_pe_server(&o.obiect, Some("ab"), &o.cod).contains("N'[my.s].[x]'"));
+        assert!(garda_pe_server(&o, Some("ab")).contains("N'[my.s].[x]'"));
         // nimic din definitie nu spune unde e punctul: refuzat, nu ghicit
         for cod in [
             "CREATE PROCEDURE [alta].[vechi] AS SELECT 1",
@@ -3412,7 +3719,7 @@ mod teste {
         let f_vechi = "CREATE FUNCTION dbo.F() RETURNS INT AS BEGIN RETURN 1 END";
         let f_nou = "CREATE OR ALTER FUNCTION dbo.F() RETURNS INT AS BEGIN RETURN 2 END";
         let p_nou = "CREATE OR ALTER PROCEDURE dbo.P AS SELECT 1";
-        let h = gmotion_core::hashbytes_sha256;
+        let h = amprenta_server;
         let deploy = BTreeMap::from([(
             "Client1".to_string(),
             vec![
@@ -3420,12 +3727,7 @@ mod teste {
                 dd("dbo.P", "P", p_nou, true),
             ],
         )]);
-        let mut f_tinta = dd(
-            "dbo.F",
-            "FN",
-            &aplica_create_or_alter(f_vechi, "dbo.F"),
-            true,
-        );
+        let mut f_tinta = dd("dbo.F", "FN", &aplica_alter(f_vechi, "dbo.F"), true);
         f_tinta.amprenta_server = Some(h(f_vechi));
         let rev = BTreeMap::from([(
             "Client1".to_string(),
@@ -3436,31 +3738,42 @@ mod teste {
         )]);
         let d = dir("garda-rulare");
         let r = scrie_cu_revenire(&d, "Ref", &deploy, &rev, ModImpartire::PerBaza, 0, "t").unwrap();
-        let garda_f = format!(
-            "OBJECT_DEFINITION(OBJECT_ID(N'[dbo].[F]'))), 0x) NOT IN (0x{}, 0x{}, 0x{})",
+        // pe server ramane `CREATE`, nu `CREATE OR ALTER` si nici `ALTER`
+        let f_server = "CREATE FUNCTION dbo.F() RETURNS INT AS BEGIN RETURN 2 END";
+        let p_server = "CREATE PROCEDURE dbo.P AS SELECT 1";
+        let garda_f = "OBJECT_DEFINITION(OBJECT_ID(N'[dbo].[F]')) AS VARBINARY(MAX)),".to_string();
+        let accept_f = format!(
+            "NOT IN (0x{}, 0x{}, 0x{})",
             h(f_vechi),
-            h(f_nou),
-            h(&format!("{f_nou}\r\n"))
+            h(f_server),
+            h(&format!("{f_server}\r\n"))
         );
-        let garda_p = format!(
-            "OBJECT_DEFINITION(OBJECT_ID(N'[dbo].[P]'))), 0x) NOT IN (0x, 0x{}, 0x{})",
-            h(p_nou),
-            h(&format!("{p_nou}\r\n"))
+        let ciot_p = ciot("P", "ALTER PROCEDURE dbo.P AS SELECT 1", "dbo.P").unwrap();
+        let accept_p = format!(
+            "NOT IN (0x, 0x{}, 0x{}, 0x{})",
+            h(p_server),
+            h(&format!("{p_server}\r\n")),
+            h(&ciot_p)
         );
+        let garda_p = "OBJECT_DEFINITION(OBJECT_ID(N'[dbo].[P]')) AS VARBINARY(MAX)),".to_string();
         for (fisier, inainte_de) in [
-            (&r.fisiere[0], ["FUNCTION dbo.F", "PROCEDURE dbo.P"]),
             (
-                &r.revenire[0],
-                ["RETURN 1 END", "DROP PROCEDURE IF EXISTS [dbo].[P]"],
+                &r.fisiere[0],
+                ["ALTER FUNCTION dbo.F", "ALTER PROCEDURE dbo.P"],
             ),
+            (&r.revenire[0], ["RETURN 1 END", "DROP PROCEDURE [dbo].[P]"]),
         ] {
             let t = std::fs::read_to_string(fisier).unwrap();
-            for (garda, obiect) in [(&garda_f, inainte_de[0]), (&garda_p, inainte_de[1])] {
+            for (garda, accept, obiect) in [
+                (&garda_f, &accept_f, inainte_de[0]),
+                (&garda_p, &accept_p, inainte_de[1]),
+            ] {
                 let g = t
                     .find(garda.as_str())
                     .unwrap_or_else(|| panic!("{garda}\n{t}"));
                 let o = t.find(obiect).unwrap_or_else(|| panic!("{obiect}\n{t}"));
                 assert!(g < o, "garda inaintea obiectului {obiect}:\n{t}");
+                assert!(t[g..o].contains(accept.as_str()), "{accept}\n{t}");
                 assert!(t[g..o].contains("SET NOEXEC ON"), "{t}");
             }
         }
@@ -3560,20 +3873,20 @@ mod teste {
             (
                 "dbo.my proc",
                 "CREATE PROCEDURE dbo.myproc AS SELECT 1",
-                "CREATE OR ALTER PROCEDURE [dbo].[my proc] AS SELECT 1",
+                "ALTER PROCEDURE [dbo].[my proc] AS SELECT 1",
             ),
             (
                 "dbo.[x]",
                 "CREATE PROCEDURE dbo.x AS SELECT 1",
-                "CREATE OR ALTER PROCEDURE [dbo].[[x]]] AS SELECT 1",
+                "ALTER PROCEDURE [dbo].[[x]]] AS SELECT 1",
             ),
             (
                 "dbo.\"x\"",
                 "CREATE PROCEDURE dbo.x AS SELECT 1",
-                "CREATE OR ALTER PROCEDURE [dbo].[\"x\"] AS SELECT 1",
+                "ALTER PROCEDURE [dbo].[\"x\"] AS SELECT 1",
             ),
         ] {
-            assert_eq!(aplica_create_or_alter(def, obiect), asteptat, "{obiect:?}");
+            assert_eq!(aplica_alter(def, obiect), asteptat, "{obiect:?}");
             // un cod construit altfel, cu numele altui obiect: garda il opreste
             let pas = o(obiect, &def.replacen("CREATE", "CREATE OR ALTER", 1));
             assert_eq!(
@@ -3584,15 +3897,12 @@ mod teste {
         }
         // acelasi obiect, scris cu paranteze sau cu alte majuscule: trece
         for (obiect, def) in [
-            (
-                "dbo.my proc",
-                "CREATE OR ALTER PROCEDURE [dbo].[my proc] AS SELECT 1",
-            ),
-            ("dbo.P", "CREATE OR ALTER PROCEDURE [DBO].p AS SELECT 1"),
-            ("my.s.x", "CREATE OR ALTER PROCEDURE [my.s].[x] AS SELECT 1"),
+            ("dbo.my proc", "ALTER PROCEDURE [dbo].[my proc] AS SELECT 1"),
+            ("dbo.P", "ALTER PROCEDURE [DBO].p AS SELECT 1"),
+            ("my.s.x", "ALTER PROCEDURE [my.s].[x] AS SELECT 1"),
         ] {
             assert!(problema(&o(obiect, def)).is_none(), "{obiect:?}");
-            assert_eq!(aplica_create_or_alter(def, obiect), def, "{obiect:?}");
+            assert_eq!(aplica_alter(def, obiect), def, "{obiect:?}");
         }
     }
 
@@ -3678,7 +3988,7 @@ mod teste {
     fn textul_pasului_e_blocul_din_fisier_cu_liniile_go() {
         let cod = "CREATE OR ALTER PROCEDURE dbo.p AS\nPRINT 'a\nGO\nb'";
         let t = text_pas(&o("dbo.p", cod));
-        assert!(t.text.contains(cod));
+        assert!(t.text.contains(&aplica_alter(cod, "dbo.p")));
         assert!(t.text.starts_with("-- ═══ dbo.p ═══"));
         let linii: Vec<&str> = t.text.lines().collect();
         assert_eq!(t.linii_problema.len(), 1);
@@ -3714,6 +4024,6 @@ mod teste {
         let t = text_pas_revenire(&PasRevenire::Reface(vechi.clone()));
         assert!(t.contains("SELECT 0"));
         let t = text_pas_revenire(&PasRevenire::Sterge(vechi));
-        assert!(t.contains("DROP PROCEDURE IF EXISTS [dbo].[p]"), "{t}");
+        assert!(t.contains("DROP PROCEDURE [dbo].[p]"), "{t}");
     }
 }
