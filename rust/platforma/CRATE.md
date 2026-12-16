@@ -32,7 +32,7 @@ unei unelte sta in crate-ul uneltei.
 | `jurnal` | `porneste_cu_fisier(director)` (jurnalul sesiunii si intr-un fisier `gmotion-<moment>.log`, `gmotion` la debug; se pastreaza `PASTRATE` = 10), `porneste`, `linii(de_la)` (forma unei linii: `[NIVEL] ora tinta mesaj camp=valoare`; panoul de jurnal din fereastra o taie pe coloane), `adauga_linie`, `goleste` (Sterge log: uita liniile fara sa dea indexul inapoi) |
 | `semnatura` | `verifica` (formatul `ssh-keygen -Y sign`, Ed25519, prin `ed25519-compact`), `CHEIE_PUBLICA` (`cheie-actualizare.pub`), `SPATIU`, `semneaza` (doar pentru probe) |
 | `modul` | `Modul`, `CerinteBaze`, `Ecran`, `Registru`, `Ruta`, `METODE_PLATFORMA` |
-| `actualizare` | `Manifest` (`versiune.json` din release-ul `ultima`, `din_json` valideaza), `versiune_curenta` (`GMOTION_*` puse de workflow), `compara` -> `Verdict` (dupa `numar`, nu dupa data) (`LaZi`, `Noua`, `MaiNouaDecatPublicata`, `Local`), `Descarcator` + `Https` (descarcarea din program: rustls cu radacinile Mozilla incluse, TLS 1.2/1.3, doar `https://` si la redirectionari, `file://` pentru probe; `PLAFON_TEXT`, `PLAFON_FISIER`), `url_baza` (`GMOTION_ACTUALIZARE_URL` sau `URL_IMPLICIT`; doar `https://`, `file://` doar la depanare), `citeste_manifest` (cere `versiune.json.sig` valid; `citeste_manifest_semnat` cu alta cheie, `VAR_CHEIE` doar la depanare), `aplica` (descarca si verifica tot, apoi inlocuieste totul sau nimic; ia `descarca`, numele cu numar, cand exista), `aplica_cu_pasi` + `PasActualizare` (acelasi drum, cu progres), `curata` (`*.vechi` / `*.nou` ramase), `amprenta` (SHA-256) |
+| `actualizare` | `Manifest` (`versiune.json` din release-ul `ultima`, `din_json` valideaza), `versiune_curenta` (`GMOTION_*` puse de workflow), `compara` -> `Verdict` (dupa `numar`, nu dupa data) (`LaZi`, `Noua`, `MaiNouaDecatPublicata`, `Local`), `Descarcator` + `Https` (rustls; `PLAFON_TEXT`, `PLAFON_FISIER`), `url_baza` (`GMOTION_ACTUALIZARE_URL` sau `URL_IMPLICIT`; doar `https://`, `file://` doar la depanare), `citeste_manifest` (cere `versiune.json.sig` valid; `citeste_manifest_semnat` cu alta cheie, `VAR_CHEIE` doar la depanare), `aplica` (descarca si verifica tot, apoi inlocuieste totul sau nimic; ia `descarca`, numele cu numar, cand exista), `aplica_cu_pasi` + `PasActualizare` (acelasi drum, cu progres), `curata` (`*.vechi` / `*.nou` ramase), `amprenta` (SHA-256) |
 
 ### Contractul de modul
 
@@ -92,12 +92,8 @@ publica drept `<nume>/<metoda>`.
    pe director opreste a doua actualizare simultana (K-PLATFORMA-7). Un binar compilat local
    (`Verdict::Local`) nu se anunta ca avand actualizare; unul mai nou decat
    ce e publicat nu se „actualizeaza" inapoi.
-10b. **Descarcarea nu depinde de sistem** (`Https`): TLS si radacinile de
-   certificate sunt in exe, fara `curl.exe`, SChannel sau magazinul de
-   certificate al Windows-ului, ca sa mearga si pe Windows 7 / Server 2008 R2
-   (JURNAL 2026-12-16). Pretul: radacinile se innoiesc doar odata cu
-   exe-ul, iar un proxy care intercepteaza TLS cu certificatul firmei e
-   refuzat (GM-PLAT-012).
+10b. **Descarcarea nu depinde de Windows** (`Https`): TLS si radacinile
+   sunt in exe, ca sa mearga pe Windows 7 (JURNAL 2026-12-16).
 10. **Caile din mediu trebuie sa fie absolute** (`GMOTION_DIR_DATE`, `APPDATA`);
    un `XDG_DATA_HOME` relativ se ignora.
 
@@ -114,7 +110,7 @@ publica drept `<nume>/<metoda>`.
 | `GM-PLAT-009` | ruta invalida, sau un modul calca o metoda comuna | `src/modul.rs` |
 | `GM-PLAT-010` | selectia de baze nu satisface cerintele modulului | `src/modul.rs` |
 | `GM-PLAT-011` | configurare stricata sau cu valori absurde | `src/configurare.rs` |
-| `GM-PLAT-012` | actualizarea nu descarca: fara retea, DNS, proxy (doar din `HTTPS_PROXY` / `ALL_PROXY`, nu din setarile Windows), un proxy care intercepteaza TLS (certificatul lui nu e intre radacinile incluse), raspuns peste plafon | `src/actualizare.rs` (`Https`), cauza e in eroare |
+| `GM-PLAT-012` | actualizarea nu descarca: retea, proxy (doar `HTTPS_PROXY`) sau proxy care intercepteaza TLS | `src/actualizare.rs` |
 | `GM-PLAT-013` | `versiune.json` stricat, alt format, sau fara exe-ul care ruleaza | release-ul `ultima` pe GitHub |
 | `GM-PLAT-014` | exe cu alta marime / amprenta, sau `versiune.json` cu semnatura care nu se verifica: nu s-a inlocuit nimic | descarcare intrerupta, proxy; semnatura: secretul `GMOTION_CHEIE_SEMNARE` vs `cheie-actualizare.pub` |
 | `GM-PLAT-015` | exe-ul nu poate fi inlocuit: drepturi pe director, `.vechi` inca in folosinta | directorul aplicatiei |
@@ -158,8 +154,7 @@ nume de baze cu spatii, slash, diacritice si `..`, configurare lipsa / stricata
 / partiala / cu valori absurde, rutare cu prefix si refuzul metodelor comune,
 tamponul de jurnal; actualizarea (`tests/actualizare.rs`): manifest stricat,
 verdictul, exe trunchiat sau altul (nu se inlocuieste nimic), revenirea,
-`Https` pe `file://`, refuzul a orice nu e https, plafonul, un server fara
-TLS (fara reincercari).
+`Https` (http refuzat, plafon, server fara TLS).
 
 **Nu acopera, si nu poate acoperi aici:** DPAPI real. Pe Linux
 `protejare.rs` doar pune un marcaj in clar. Calea de Windows e **verificata la
