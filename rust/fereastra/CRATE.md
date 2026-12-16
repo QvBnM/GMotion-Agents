@@ -1,6 +1,6 @@
 # gmotion-fereastra
 
-<!-- api-hash: ea6072ffcc64380d -->
+<!-- api-hash: ff140d7cd046ad3a -->
 
 ## Rol
 
@@ -72,6 +72,9 @@ metodele unei componente Slint, `din(&aplicatie)`, `new()` si `ECRAN`.
 | `texte::{Limba, Texte, RO, EN, texte, categorie, pas_pornire, ...}`, `aplica_limba`, `limba_curenta`, `cu_textele!` | toate textele, in romana si engleza |
 | `ajutor`, `AJUTOR`, `AJUTOR_EN`, `text_despre`, `text_probleme`, `text_plasat_altundeva` | textele facute in Rust |
 | `cer::*`, `marca::*`, `intro::*`, `glife::*` | cerul, logo-ul D, intro-ul si literele lui, desenate in pixeli |
+| `intro::{DURATA, VITEZA, timpul_machetei}` | cat tine intro-ul pe ceas: povestea e in timpul machetei, ceasul o joaca in `DURATA` secunde |
+| `model_lista::Lista::pune_deploy_multe` | starea de deploy pentru un lot, cu un index construit o data (dupa un deploy de 12.000 de pasi) |
+| `model_lista::Obiect::{cheie_cmp, e_cheia}` | aceeasi ordine si aceeasi egalitate ca `cheie()`, fara sa aloce (sortarea si cautarile din lista) |
 | `scara::*`, `leaga_scara` | scara doar pentru capturi; peste sistem nu se pune niciuna |
 
 `randuri_ui_pentru_test` (ascunsa din documentatie) da randurile asa cum ajung

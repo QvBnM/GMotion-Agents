@@ -4595,3 +4595,31 @@ fiecare PR (K-LIVRARE-20): a treia varianta propusa — profil cu `lto = "thin"`
 pentru teste, sau profilul exact doar pe `main` — nu s-a facut; e singura
 care ar fi scazut acoperirea, si ramane deschisa daca 37 de minute sunt inca
 prea multe.
+
+## 2026-12-16 — Viteza pe masini fara placa video: ce s-a taiat din ce se vede
+
+**Problema.** Mihai, 2026-12-16: pe un Windows Server fara placa video
+imaginea pare sacadata, si cu exe-ul 471 (randarea software aleasa explicit
+din etapa 49). Auditul de viteza (51 de gasiri,
+`cercetare/audit-viteza-2026-12-16/`) a aratat ca un cadru **plin** in
+randarea software costa 12-38 ms chiar pe masina de dezvoltare, deci orice
+lucru care cere cadre pline se vede ca sacadare.
+
+**Decizii (Mihai, aceeasi zi).** Trei reparatii schimba ce se vede:
+
+1. **Intro-ul de la pornire: scurtat.** Tinea 14,95 s, cu 23-26 ms pe cadru
+   masurati inca din etapa 43. Povestea ramane intreaga, dar ceasul
+   inmulteste timpul real cu `intro::VITEZA`, ca sa incapa in
+   `intro::DURATA` = 3 s. Tempoul se schimba dintr-o singura constanta.
+2. **Tranzitia dintre ecrane: taiata** (`DURATA_TRANZITIE_MS` = 0). Cat
+   tinea, ambele ecrane erau vizibile si se desenau complet, cu alfa, la
+   fiecare cadru.
+3. **Rotirea marcii din bara: oprita cand fereastra nu e in fata.** Mergea
+   la 12 cadre/s la nesfarsit, oprita doar de minimizare, deci aplicatia nu
+   statea niciodata linistita, iar pe RDP trimitea cadre fara ca nimeni sa
+   atinga nimic. Acum se uita si la `Focused` / `Occluded` din winit.
+
+**Consecinte.** Repausul adevarat (0 cadre, etapa 33) se intoarce si cand
+fereastra e doar acoperita sau in spate. Intrarea in editor nu mai costa un
+cadru plin de tranzitie. Restul reparatiilor de viteza nu schimba nimic din
+ce se vede.

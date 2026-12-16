@@ -256,6 +256,27 @@ impl Obiect {
         (self.baza.clone(), self.id())
     }
 
+    /// Aceeasi ordine ca `cheie()`, dar fara sa aloce nimic: departajarea
+    /// sortarii o chema de doua ori pe comparatie, adica ~680.000 de
+    /// `String` la fiecare tasta scrisa in cautare, pe 12.000 de randuri
+    /// (audit viteza 2026-12-16, K-VIT-UI-1: 26,5 ms, fata de 2,3 ms asa).
+    #[must_use]
+    pub fn cheie_cmp(&self) -> (&str, &str, &str) {
+        (&self.baza, &self.schema, &self.nume)
+    }
+
+    /// `self.cheie() == *c`, fara sa construiasca cheia. Cautarile de dupa
+    /// sortare treceau prin toate randurile si alocau pentru fiecare.
+    #[must_use]
+    pub fn e_cheia(&self, c: &(String, String)) -> bool {
+        let (s, n) = (self.schema.as_str(), self.nume.as_str());
+        self.baza == c.0
+            && c.1.len() == s.len() + 1 + n.len()
+            && c.1.as_bytes().get(s.len()) == Some(&b'.')
+            && c.1.starts_with(s)
+            && c.1.ends_with(n)
+    }
+
     /// Se poate deploia: are cod in sursa care se poate citi. Un obiect doar
     /// in baza n-are ce scrie, unul criptat n-are cod.
     pub fn se_poate_deploia(&self) -> bool {
@@ -463,12 +484,12 @@ impl Lista {
     /// deschis trebuie sa fie mereu si selectia listei. `false` daca obiectul
     /// nu exista deloc.
     pub fn selecteaza_cheie(&mut self, c: &(String, String)) -> bool {
-        let gaseste = |l: &Lista| l.vizibile.iter().position(|&i| &l.obiecte[i].cheie() == c);
+        let gaseste = |l: &Lista| l.vizibile.iter().position(|&i| l.obiecte[i].e_cheia(c));
         if let Some(p) = gaseste(self) {
             self.selectat = Some(p);
             return true;
         }
-        if !self.obiecte.iter().any(|o| &o.cheie() == c) {
+        if !self.obiecte.iter().any(|o| o.e_cheia(c)) {
             return false;
         }
         self.filtru = Filtru::default();
@@ -510,7 +531,7 @@ impl Lista {
             if let Some(p) = self
                 .vizibile
                 .iter()
-                .position(|&i| self.obiecte[i].cheie() == c)
+                .position(|&i| self.obiecte[i].e_cheia(&c))
             {
                 self.selectat = Some(p);
             }
@@ -614,6 +635,31 @@ impl Lista {
             .filter(|o| o.baza == baza && o.id() == id)
         {
             o.deploy = d;
+        }
+    }
+
+    /// Acelasi lucru pentru un lot intreg, cu un index construit o data.
+    /// Chemat o data pe pas, dupa un deploy de 12.000 de pasi, costa cat
+    /// 144 de milioane de comparatii cu `format!` in ele (audit viteza
+    /// 2026-12-16, K-VIT-UI-4: ~5,5 s, dupa ce fisierele erau deja scrise).
+    pub fn pune_deploy_multe<'a>(
+        &mut self,
+        lot: impl IntoIterator<Item = (&'a str, &'a str)>,
+        d: Deploy,
+    ) {
+        let mut index: std::collections::HashMap<(&str, String), Vec<usize>> =
+            std::collections::HashMap::with_capacity(self.obiecte.len());
+        for (i, o) in self.obiecte.iter().enumerate() {
+            index.entry((o.baza.as_str(), o.id())).or_default().push(i);
+        }
+        let poz: Vec<usize> = lot
+            .into_iter()
+            .filter_map(|(baza, id)| index.get(&(baza, id.to_string())))
+            .flatten()
+            .copied()
+            .collect();
+        for i in poz {
+            self.obiecte[i].deploy = d;
         }
     }
 
@@ -960,7 +1006,7 @@ impl Lista {
             // numele (cu baza) departajeaza mereu crescator, ca ordinea sa fie
             // stabila; `id()` singur nu mai e unic peste mai multe baze
             let c = if self.descrescator { c.reverse() } else { c };
-            c.then_with(|| o[a].cheie().cmp(&o[b].cheie()))
+            c.then_with(|| o[a].cheie_cmp().cmp(&o[b].cheie_cmp()))
         });
         if ordine == Ordine::Nume && self.descrescator {
             v.reverse();
@@ -970,7 +1016,7 @@ impl Lista {
             Some(id) => self
                 .vizibile
                 .iter()
-                .position(|&i| self.obiecte[i].cheie() == id)
+                .position(|&i| self.obiecte[i].e_cheia(&id))
                 .or(if self.vizibile.is_empty() {
                     None
                 } else {
@@ -1806,6 +1852,46 @@ mod teste {
         let o = l.obiect(p).unwrap();
         assert!(o.omis && !o.revizuit && !o.in_plan);
         assert!(l.in_plan().is_empty());
+    }
+
+    #[test]
+    fn e_cheia_si_cheie_cmp_spun_acelasi_lucru_ca_cheie() {
+        let o = obiect("a", "P", Stare::Modificat);
+        let c = o.cheie();
+        assert!(o.e_cheia(&c));
+        assert!(!o.e_cheia(&(c.0.clone(), format!("{}x", c.1))));
+        assert!(!o.e_cheia(&(format!("{}x", c.0), c.1.clone())));
+        // prefix si sufix care se potrivesc, dar lungimea nu
+        assert!(!o.e_cheia(&(c.0.clone(), c.1.replace('.', ".."))));
+        let (b, sc, n) = o.cheie_cmp();
+        assert_eq!((b.to_string(), format!("{sc}.{n}")), c);
+    }
+
+    #[test]
+    fn pune_deploy_multe_pune_aceleasi_stari_ca_pune_deploy() {
+        let obiecte = || {
+            vec![
+                obiect("a", "P", Stare::Modificat),
+                obiect("b", "P", Stare::Modificat),
+                obiect("c", "V", Stare::Modificat),
+            ]
+        };
+        let mut a = Lista::noua(obiecte());
+        let mut b = Lista::noua(obiecte());
+        let chei: Vec<(String, String)> = a.obiecte().iter().map(Obiect::cheie).collect();
+        for (baza, id) in &chei {
+            a.pune_deploy(baza, id, Deploy::Deployat);
+        }
+        b.pune_deploy_multe(
+            chei.iter().map(|(baza, id)| (baza.as_str(), id.as_str())),
+            Deploy::Deployat,
+        );
+        let st = |l: &Lista| l.obiecte().iter().map(|o| o.deploy).collect::<Vec<_>>();
+        assert_eq!(st(&a), st(&b));
+        assert!(st(&b).iter().all(|&d| d == Deploy::Deployat));
+        // o cheie care nu exista nu schimba nimic
+        b.pune_deploy_multe([("zzz", "dbo.nimic")], Deploy::Nu);
+        assert!(st(&b).iter().all(|&d| d == Deploy::Deployat));
     }
 
     #[test]

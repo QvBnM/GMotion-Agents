@@ -15,6 +15,7 @@ use gmotion_fereastra::model_lista::{
 };
 use gmotion_fereastra::model_taburi::{Activ, Cheie, Pas, Refuz, Taburi};
 use gmotion_modul_diff_obiecte::{self as modul, Baza, Editari, Rand, Revizuire, TextFinal};
+use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ecran {
@@ -319,10 +320,13 @@ pub struct Aplicatie {
     revizuire: Revizuire,
     /// Randurile compararii, pe `schema.nume`: de acolo vin amprentele.
     randuri: Vec<Rand>,
-    sursa: Baza,
+    /// `Arc`, ca firul de detalii sa le citeasca fara sa copieze textele
+    /// (audit viteza 2026-12-16, K-VIT-UI-2). Nu se modifica niciodata dupa
+    /// comparare.
+    sursa: Arc<Baza>,
     /// Bazele comparate, pe nume. De cand o referinta se compara cu mai
     /// multe, obiectul se cauta in baza randului lui, nu intr-una singura.
-    tinte: Vec<(String, Baza)>,
+    tinte: Arc<Vec<(String, Baza)>>,
     /// Textele finale (Aplica, Reset, scris de mana), salvate in sesiune.
     editari: Editari,
     /// Pentru Ctrl+Z: obiectul si textul lui final de dinainte de fiecare
@@ -382,19 +386,32 @@ pub struct Aplicatie {
     plasat_altundeva: Option<((String, String), usize, usize)>,
 }
 
-/// Un obiect de calculat pe alt fir: cheia lui si cele doua texte.
+/// Un obiect de calculat pe alt fir: cheia lui si bazele, impartite cu
+/// fereastra. Textele **nu** se copiaza: la 12.000 de obiecte, copia lor era
+/// facuta pe firul ferestrei, inainte de prima desenare de dupa comparare
+/// (audit viteza 2026-12-16, K-VIT-UI-2).
 #[derive(Debug, Clone)]
 pub struct LucruDetalii {
     pub cheie: (String, String),
-    pub a: String,
-    pub b: String,
+    pub sursa: Arc<Baza>,
+    pub tinte: Arc<Vec<(String, Baza)>>,
     pub setari: Vec<&'static str>,
 }
 
 impl LucruDetalii {
     /// „Difera in" si `+N −M`, ca in lista. Fara stare: merge pe orice fir.
     pub fn calculeaza(&self) -> Detalii {
-        let d = modul::detalii_obiect(&self.a, &self.b, &self.setari);
+        let (baza, id) = (&self.cheie.0, &self.cheie.1);
+        let (Some(a), Some(b)) = (
+            self.sursa.get(id),
+            self.tinte
+                .iter()
+                .find(|(n, _)| n == baza)
+                .and_then(|(_, t)| t.get(id)),
+        ) else {
+            return Detalii::default();
+        };
+        let d = modul::detalii_obiect(&a.afisare, &b.afisare, &self.setari);
         Detalii {
             difera_in: d.difera_in,
             linii_plus: d.linii_plus,
@@ -438,6 +455,7 @@ impl Aplicatie {
         // pot calcula lenes, la deschiderea panoului.
         let gata =
             gata.unwrap_or_else(|| crate::pornire::DependenteCalculate::calculeaza(&sursa, &tinte));
+        let (sursa, tinte) = (Arc::new(sursa), Arc::new(tinte));
         let dependente: std::collections::BTreeMap<String, DependenteBaza> = gata
             .tinte
             .into_iter()
@@ -501,8 +519,8 @@ impl Aplicatie {
             .iter()
             .map(|r| (r.baza.as_str(), r.obiect.as_str()))
             .collect();
-        for (nume_baza, tinta) in &tinte {
-            for (id, o) in &sursa {
+        for (nume_baza, tinta) in tinte.iter() {
+            for (id, o) in sursa.iter() {
                 let are_rand = cu_rand.contains(&(nume_baza.as_str(), id.as_str()));
                 if are_rand || !tinta.contains_key(id) {
                     continue;
@@ -969,8 +987,8 @@ impl Aplicatie {
                 let b = self.tinta(&baza).and_then(|t| t.get(&id))?;
                 Some(LucruDetalii {
                     setari: modul::diferente_ascunse(a, b),
-                    a: a.afisare.clone(),
-                    b: b.afisare.clone(),
+                    sursa: Arc::clone(&self.sursa),
+                    tinte: Arc::clone(&self.tinte),
                     cheie: (baza, id),
                 })
             })
@@ -1520,22 +1538,34 @@ impl Aplicatie {
     /// pe server devine singur „versiune noua". Intoarce `true` daca s-a
     /// schimbat ceva, deci sesiunea trebuie salvata.
     pub fn marcheaza_deployate(&mut self, plan: &modul::Plan) -> bool {
-        let mut schimbat = false;
-        for pas in &plan.pasi {
-            let Some(r) = self
-                .randuri
-                .iter()
-                .find(|r| r.baza == pas.baza && r.obiect == pas.obiect)
-                .cloned()
-            else {
-                continue;
-            };
-            self.revizuire.marcheaza_deployat(&r);
-            self.lista
-                .pune_deploy(&pas.baza, &pas.obiect, Deploy::Deployat);
-            schimbat = true;
+        // index peste randuri, construit o data: cautarea liniara per pas,
+        // impreuna cu `pune_deploy` per pas, costa ~5,5 s la 12.000 de pasi
+        // (audit viteza 2026-12-16, K-VIT-UI-4)
+        let index: std::collections::HashMap<(&str, &str), &Rand> = self
+            .randuri
+            .iter()
+            .map(|r| ((r.baza.as_str(), r.obiect.as_str()), r))
+            .collect();
+        let gasite: Vec<Rand> = plan
+            .pasi
+            .iter()
+            .filter_map(|pas| {
+                index
+                    .get(&(pas.baza.as_str(), pas.obiect.as_str()))
+                    .map(|r| (*r).clone())
+            })
+            .collect();
+        if gasite.is_empty() {
+            return false;
         }
-        schimbat
+        for r in &gasite {
+            self.revizuire.marcheaza_deployat(r);
+        }
+        self.lista.pune_deploy_multe(
+            gasite.iter().map(|r| (r.baza.as_str(), r.obiect.as_str())),
+            Deploy::Deployat,
+        );
+        true
     }
 
     #[cfg(test)]
@@ -1665,6 +1695,12 @@ impl Aplicatie {
     /// Obiectele pregatite ale bazelor comparate: de aici se recitesc la garda.
     pub fn tinte(&self) -> &[(String, Baza)] {
         &self.tinte
+    }
+
+    /// Bazele, de impartit fara copie (ecranul de deploy, firul de detalii).
+    #[must_use]
+    pub fn bazele(&self) -> (Arc<Baza>, Arc<Vec<(String, Baza)>>) {
+        (Arc::clone(&self.sursa), Arc::clone(&self.tinte))
     }
 
     /// Obiectele pregatite ale sursei: de aici se scrie codul in deploy.
@@ -3528,7 +3564,7 @@ mod teste {
         assert_eq!(c.len(), 1, "{c:?}");
         let mut st = crate::deploy::StareDeploy::nou(plan);
         st.decizii_cazute = c;
-        st.aplica_verificarea(a.sursa.clone(), a.tinte.clone(), "acum");
+        st.aplica_verificarea((*a.sursa).clone(), (*a.tinte).clone(), "acum");
         assert!(!st.poate_scrie());
     }
 

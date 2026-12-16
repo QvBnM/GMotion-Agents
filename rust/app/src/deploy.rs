@@ -374,27 +374,49 @@ pub fn ecran(
     };
     let de_scris = st.de_scris(sursa, tinte, texte_finale);
     let revenire = st.revenirea();
+    // indexuri construite o data: altfel fiecare pas cauta liniar in plan, in
+    // revenire si in tinte, deci ecranul e patratic in numarul de pasi
+    // (audit viteza 2026-12-16, K-VIT-UI-5)
+    let in_plan: std::collections::HashMap<(&str, &str), bool> = st
+        .plan
+        .pasi
+        .iter()
+        .map(|p| ((p.baza.as_str(), p.obiect.as_str()), p.tinta.is_some()))
+        .collect();
+    let finale: std::collections::HashMap<(&str, &str), &str> = texte_finale
+        .iter()
+        .map(|((b, o), t)| ((b.as_str(), o.as_str()), t.as_str()))
+        .collect();
     let mut pasi: Vec<PasDeploy> = Vec::new();
     match &de_scris {
         Ok(pe_baza) => {
             for (baza, obiecte) in pe_baza {
                 let din_revenire = revenire.as_ref().and_then(|r| r.get(baza));
+                let revenire_pas: std::collections::HashMap<&str, &modul::PasRevenire> =
+                    din_revenire
+                        .map(|v| {
+                            v.iter()
+                                .map(|p| match p {
+                                    modul::PasRevenire::Reface(x)
+                                    | modul::PasRevenire::Sterge(x) => (x.obiect.as_str(), p),
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                let tinta = tinte.iter().find(|(n, _)| n == baza).map(|(_, b)| b);
                 let in_tinta = modul::deploy::refacute(revenire.as_ref(), baza);
                 for i in modul::deploy::ordine_dupa_dependente(obiecte, &in_tinta) {
                     let o = &obiecte[i];
-                    let exista = st
-                        .plan
-                        .pasi
-                        .iter()
-                        .find(|p| &p.baza == baza && p.obiect == o.obiect)
-                        .is_some_and(|p| p.tinta.is_some());
+                    let exista = in_plan
+                        .get(&(baza.as_str(), o.obiect.as_str()))
+                        .copied()
+                        .unwrap_or(false);
                     let text = modul::deploy::text_pas(o);
                     let stare = match modul::deploy::problema(o) {
                         Some(e) => problema_pas(&e, limba),
                         None => stare_garda(st, baza, &o.obiect),
                     };
-                    let (linii_plus, linii_minus) =
-                        linii(sursa, tinte, texte_finale, baza, &o.obiect);
+                    let (linii_plus, linii_minus) = linii(sursa, tinta, &finale, baza, &o.obiect);
                     pasi.push(PasDeploy {
                         creeaza: !exista,
                         baza: baza.clone(),
@@ -405,14 +427,9 @@ pub fn ecran(
                         stare,
                         script: text.text,
                         linii_problema: text.linii_problema,
-                        revenire: din_revenire.and_then(|v| {
-                            v.iter()
-                                .find(|p| match p {
-                                    modul::PasRevenire::Reface(x)
-                                    | modul::PasRevenire::Sterge(x) => x.obiect == o.obiect,
-                                })
-                                .map(modul::deploy::text_pas_revenire)
-                        }),
+                        revenire: revenire_pas
+                            .get(o.obiect.as_str())
+                            .map(|p| modul::deploy::text_pas_revenire(p)),
                     });
                 }
             }
@@ -422,8 +439,8 @@ pub fn ecran(
         Err(e) => {
             let mesaj = e.to_string();
             for p in st.pasi_in_ordine(sursa) {
-                let (linii_plus, linii_minus) =
-                    linii(sursa, tinte, texte_finale, &p.baza, &p.obiect);
+                let tinta = tinte.iter().find(|(n, _)| *n == p.baza).map(|(_, b)| b);
+                let (linii_plus, linii_minus) = linii(sursa, tinta, &finale, &p.baza, &p.obiect);
                 pasi.push(PasDeploy {
                     creeaza: !p.exista_in_baza,
                     stare: if mesaj.contains(&p.obiect) {
@@ -563,20 +580,18 @@ fn problema_pas(
 /// ca lista (`detalii_obiect`).
 fn linii(
     sursa: &Baza,
-    tinte: &[(String, Baza)],
-    texte_finale: &std::collections::BTreeMap<(String, String), String>,
+    tinta: Option<&Baza>,
+    finale: &std::collections::HashMap<(&str, &str), &str>,
     baza: &str,
     obiect: &str,
 ) -> (usize, usize) {
-    let pleaca = texte_finale
-        .get(&(baza.to_string(), obiect.to_string()))
-        .map(String::as_str)
+    let pleaca = finale
+        .get(&(baza, obiect))
+        .copied()
         .or_else(|| sursa.get(obiect).map(|o| o.afisare.as_str()))
         .unwrap_or("");
-    let acum = tinte
-        .iter()
-        .find(|(n, _)| n == baza)
-        .and_then(|(_, b)| b.get(obiect))
+    let acum = tinta
+        .and_then(|b| b.get(obiect))
         .map_or("", |o| o.afisare.as_str());
     let d = modul::detalii_obiect(pleaca, acum, &[]);
     (d.linii_plus, d.linii_minus)

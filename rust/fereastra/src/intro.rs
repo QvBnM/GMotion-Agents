@@ -24,6 +24,26 @@ pub const T_APLICATIE: f32 = DL + 12.95;
 /// Cand logo-ul a iesit de tot in capul barii: intro-ul s-a terminat.
 pub const T_GATA: f32 = DL + 13.55;
 
+/// Cat tine intro-ul pe ceas, in secunde. Povestea ramane intreaga (toate
+/// cifrele de mai jos sunt ale machetei, in timpul ei), dar se joaca mai
+/// repede: pe o masina fara placa video un cadru plin costa 23-26 ms, deci
+/// 14,95 s de intro inseamna ~575 de cadre sacadate la fiecare pornire
+/// (audit viteza 2026-12-16, K-VIT-RANDARE-1; scurtarea e alegerea lui
+/// Mihai, JURNAL 2026-12-16). Se schimba doar aici.
+pub const DURATA: f32 = 3.0;
+
+/// De cate ori mai repede curge timpul machetei fata de ceasul real.
+/// `timpul_machetei(secunde_reale)` il aplica.
+pub const VITEZA: f32 = T_GATA / DURATA;
+
+/// Timpul machetei la care s-a ajuns dupa `secunde` de la prima bataie a
+/// ceasului. Ceasul masoara timp real (nu numara cadre), deci pe o masina
+/// inceata cadrele se sar, nu se intarzie.
+#[must_use]
+pub fn timpul_machetei(secunde: f32) -> f32 {
+    secunde * VITEZA
+}
+
 /// Culorile textelor scrise de fereastra peste intro: Before (chihlimbar),
 /// After (turcoaz) si textul tert. Aceleasi ca in desen.
 pub const CULORI: [[u8; 3]; 3] = [[251, 191, 36], [34, 211, 238], [125, 135, 171]];
@@ -2867,6 +2887,15 @@ mod teste {
         assert!(sc > 1.0, "fara depasire: {sc}");
         assert!(l < 0.5);
         assert_eq!(iesire_in_bara(T_GATA).0, 1.0);
+    }
+
+    #[test]
+    fn intro_se_termina_in_durata_secunde_reale() {
+        // povestea e intreaga, dar incape in `DURATA` secunde de ceas
+        assert!((timpul_machetei(DURATA) - T_GATA).abs() < 0.01);
+        assert!(timpul_machetei(DURATA - 0.1) < T_GATA);
+        assert!(timpul_machetei(DURATA + 0.1) > T_GATA);
+        assert_eq!(timpul_machetei(0.0), 0.0);
         let i = logo_iesind(true, 1.0, 1.0, 0.0, true, true);
         assert_eq!(
             (i.size().width, i.size().height),
