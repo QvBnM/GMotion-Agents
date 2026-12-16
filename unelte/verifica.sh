@@ -172,6 +172,28 @@ fi
 # `#[cfg(windows)]` — DPAPI, auth integrata, apeluri Win32 — nu e nici compilat
 # nici vazut de clippy aici, deci s-ar strica fara sa se observe pana la build
 # pe Windows. `cargo check` pe tinta nu cere linker, doar biblioteca standard.
+#
+# `ring` (TLS-ul actualizarii, JURNAL 2026-12-16) are cod C, compilat de
+# build.rs si la `cargo check`. Pe Linux nu exista `cl.exe` si nici headerele
+# Windows: il compilam cu `clang-cl` in modul fara biblioteca C a lui ring
+# (`RING_CORE_NOSTDLIBINC`), plus un `stdlib.h` de o linie pentru
+# `_byteswap_ulong`. Obiectele astea nu se leaga niciodata (check nu
+# linkeaza); exe-urile adevarate le compileaza CI-ul cu MSVC.
+cc_pentru_msvc() {
+  local cl lib d
+  cl="$(command -v clang-cl || ls /usr/lib/llvm-*/bin/clang-cl 2>/dev/null | sort -V | tail -1)"
+  lib="$(command -v llvm-lib || ls /usr/lib/llvm-*/bin/llvm-lib 2>/dev/null | sort -V | tail -1)"
+  [ -n "$cl" ] && [ -n "$lib" ] || return 1
+  # cale fixa, nu `mktemp`: CFLAGS face parte din amprenta lui ring, deci
+  # o cale noua la fiecare rulare l-ar recompila de fiecare data
+  d="$RADACINA/rust/target/msvc-fara-crt"
+  mkdir -p "$d"
+  printf 'unsigned long _byteswap_ulong(unsigned long);\n' > "$d/stdlib.h"
+  local t
+  for t in x86_64_pc_windows_msvc x86_64_win7_windows_msvc; do
+    export "CC_$t=$cl" "AR_$t=$lib" "CFLAGS_$t=-DRING_CORE_NOSTDLIBINC=1 -I$d"
+  done
+}
 titlu "tinta Windows (codul cfg(windows))"
 if [ "$MOD" = rapid ]; then
   sare "windows-msvc" "mod rapid"
@@ -179,10 +201,38 @@ elif ! command -v cargo >/dev/null; then
   sare "windows-msvc" "cargo nu e instalat"
 elif ! rustup target list --installed 2>/dev/null | grep -qx x86_64-pc-windows-msvc; then
   sare "windows-msvc" "tinta lipseste: rustup target add x86_64-pc-windows-msvc"
+elif ! cc_pentru_msvc; then
+  sare "windows-msvc" "lipseste clang-cl sau llvm-lib (ring are cod C): apt install clang llvm"
 else
   # clippy, nu doar check, si cu -D warnings: codul `cfg(windows)` nu e
   # vazut de nimic altceva pe masina de dezvoltare (auditul 2026-11-23)
   ruleaza "clippy pe windows-msvc" cargo clippy --locked --manifest-path rust/Cargo.toml --all-targets --target x86_64-pc-windows-msvc -- -D warnings
+fi
+
+# Exe-urile publicate sunt compilate pentru `x86_64-win7-windows-msvc`
+# (Windows 7 / Server 2008 R2 si mai noi, JURNAL 2026-12-16), cu nightly-ul
+# prins in `unelte/nightly-win7.txt` si biblioteca standard compilata din
+# surse. O dependinta noua care nu merge acolo cadea abia in CI. Doar
+# `check`: ce importa exe-ul legat verifica CI-ul (`unelte/importuri-win7.py`).
+NIGHTLY_WIN7="$(tr -d '[:space:]' < unelte/nightly-win7.txt 2>/dev/null)"
+titlu "tinta Windows 7 ($NIGHTLY_WIN7)"
+if [ "$MOD" = rapid ]; then
+  sare "win7-windows-msvc" "mod rapid"
+elif ! command -v cargo >/dev/null; then
+  sare "win7-windows-msvc" "cargo nu e instalat"
+elif [ -z "$NIGHTLY_WIN7" ]; then
+  cade "unelte/nightly-win7.txt lipseste sau e gol"
+elif ! rustup run "$NIGHTLY_WIN7" rustc --print sysroot >/dev/null 2>&1 \
+  || [ ! -d "$(rustup run "$NIGHTLY_WIN7" rustc --print sysroot)/lib/rustlib/src/rust/library" ]; then
+  sare "win7-windows-msvc" "lipseste $NIGHTLY_WIN7 cu rust-src: rustup toolchain install $NIGHTLY_WIN7 --profile minimal --component rust-src"
+elif ! cc_pentru_msvc; then
+  sare "win7-windows-msvc" "lipseste clang-cl sau llvm-lib (ring are cod C): apt install clang llvm"
+else
+  # alt director: build-std n-are ce imparti cu tinta stable, si nu-i
+  # invalideaza cache-ul
+  ruleaza "check pe win7-windows-msvc (gmotion, gmotion-ui)" \
+    env CARGO_TARGET_DIR=rust/target/win7 cargo "+$NIGHTLY_WIN7" check --locked -Z build-std \
+      --manifest-path rust/Cargo.toml --target x86_64-win7-windows-msvc -p gmotion-cli -p gmotion-app
 fi
 
 # ---------------------------------------------------------------- 6. dependente
