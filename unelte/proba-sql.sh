@@ -7,6 +7,9 @@
 #
 #   GMOTION_PAROLA=... unelte/proba-sql.sh --server localhost --utilizator sa
 #
+# `--port` (optional) e portul pe care il vede gmotion; sqlcmd primeste doar
+# `--server`, fiindca in CI ruleaza in containerul serverului, pe portul lui.
+#
 # `SQLCMD` e comanda sqlcmd (implicit `sqlcmd -C`); in CI e
 # `docker exec -i <container> /opt/mssql-tools18/bin/sqlcmd -C`. Scripturile
 # i se dau pe intrarea standard, deci merge si cand sqlcmd ruleaza in alt
@@ -23,11 +26,12 @@
 
 set -uo pipefail
 
-SERVER=""; UTILIZATOR=""
+SERVER=""; UTILIZATOR=""; PORT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --server) SERVER="$2"; shift 2 ;;
     --utilizator) UTILIZATOR="$2"; shift 2 ;;
+    --port) PORT="$2"; shift 2 ;;
     *) echo "argument necunoscut: $1" >&2; exit 2 ;;
   esac
 done
@@ -52,7 +56,7 @@ sql() { "${SQLCMD[@]}" -S "$SERVER" -U "$UTILIZATOR" -P "$GMOTION_PAROLA" -b "$@
 # un fisier scris de GMotion: incepe cu BOM, pe care sqlcmd il recunoaste la
 # `-i fisier` (cum il ruleaza omul), dar nu pe intrarea standard
 sql_fisier() { sed '1s/^\xEF\xBB\xBF//' "$1" | sql; }
-gm() { "$GMOTION" "$@" --server "$SERVER" --utilizator "$UTILIZATOR"; }
+gm() { "$GMOTION" "$@" --server "$SERVER" ${PORT:+--port "$PORT"} --utilizator "$UTILIZATOR"; }
 
 rezultat() { # nume, ok|CADE, detaliu
   if [ "$2" = ok ]; then TRECUTE=$((TRECUTE + 1)); else CAZUTE=$((CAZUTE + 1)); fi
