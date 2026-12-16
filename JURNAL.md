@@ -4515,3 +4515,43 @@ facuta de mana, nu un atacator. Semnaturile se pierd tot la `ALTER`
 (K-DEPLOY-13, avertismentul ramane). Un test refuza constructiile de dupa
 2008 in tot ce trimitem serverului. 2008 / 2012 reale le probeaza Mihai cu
 `unelte/proba-sql.sh`.
+
+## 2026-12-16 — Exe pentru Windows 7; actualizarea descarca din program, nu prin curl.exe
+
+**Context.** Mihai vrea aceleasi exe-uri de la Windows 7 / Server 2008 R2
+pana la Windows 11, mai ales pe serverele vechi cu SQL Server (etapa 51).
+Tinta `x86_64-pc-windows-msvc` cere Windows 10. `curl.exe` exista doar de la
+Windows 10 1803 / Server 2019; pe 2008 R2 / 2012, SChannel are TLS 1.2 oprit
+implicit si magazinul de certificate e vechi. `gmotion-ui.exe` lega static
+`GetDpiForMonitor` (`shcore.dll`, Windows 8.1+) si nu pornea pe Windows 7.
+
+**Alternative.** Pentru descarcare: WinHTTP / SChannel (zero dependinte, dar
+acelasi TLS invechit); `ureq` implicit (aduce `aws-lc-rs`: cmake si NASM);
+`rustls-rustcrypto` (0.1.0-pre, neauditat); `rustls-graviola` (cere AVX2,
+lipsa pe procesoarele vechi); `reqwest` (tokio si hyper pentru un GET);
+`ureq` + `rustls` cu `ring`.
+
+**Decizie (echipa, de confirmat la final).** Exe-urile publicate se
+construiesc pentru `x86_64-win7-windows-msvc`, cu nightly-ul prins in
+`unelte/nightly-win7.txt`, `-Z build-std` si `crt-static`; testele raman pe
+stable. CI-ul verifica importurile exe-ului (`unelte/importuri-win7.py`) si
+il porneste. `GetDpiForMonitor` se cauta la rulare. In `platforma`,
+`Https` (`ureq` 3 + `rustls` 0.23 cu `ring` + `webpki-roots`) inlocuieste
+`Curl` sub acelasi `Descarcator`, cu aceleasi garantii (doar `https://`,
+si la redirectionari; timeout-uri si reincercari ca la curl; plafon de
+marime; semnatura, marimea si SHA-256 neschimbate). Dependinte noi: ureq,
+ureq-proto, http, httparse, rustls, rustls-webpki, webpki-roots, ring,
+untrusted, subtle, zeroize, utf8-zero. `ring` are cod C (`cl.exe` pe
+Windows; poarta pe Linux il compileaza cu `clang-cl`, sau sare pasul si o
+spune). Ales conservator: doar radacinile incluse (nu si magazinul Windows),
+proxy doar din `HTTPS_PROXY` / `ALL_PROXY` / `HTTP_PROXY` (nu din setarile
+Windows). `unelte/construieste-win7.bat` scos: CI-ul face acelasi lucru.
+Inlocuieste, partial, decizia din 2026-12-04 (curl).
+
+**Consecinte.** Radacinile se innoiesc doar odata cu exe-ul. Un proxy de
+firma care intercepteaza HTTPS e refuzat, cu mesaj care spune asta.
+Integritatea nu depinde de TLS: manifestul e semnat. `ring::default_provider`
+e marcat depreciat in rustls (lipsa schimbului post-cuantic): `allow` cu
+motivul in cod. Legarea win7 si importurile se vad doar in CI; pornirea pe
+Windows 7 / Server 2008 R2 real o probeaza Mihai. README-ul ramane „Windows
+10/11" pana atunci.

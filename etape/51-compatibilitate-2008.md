@@ -43,5 +43,9 @@ Server 2008+, iar exe-urile publicate pornesc si se actualizeaza pe Windows
   ruleaza; `ALTER FUNCTION` nu schimba felul functiei (eroarea 2010).
   Pe 2008 fara actualizarile TLS 1.2, conectarea poate cadea la handshake:
   e TLS, nu SQL.
+- **2026-12-16** Exe-ul pentru Windows 7 (branch `claude/compat-win7`):
+  `gmotion-ui` lega static `GetDpiForMonitor` (8.1+) si nu pornea pe 7;
+  acum se cauta la rulare. Aici doar `cargo check` pe win7: legarea, lista
+  importurilor si TLS-ul real cu GitHub le vede doar CI-ul.
 
 ## Ce a iesit altfel decat planul
