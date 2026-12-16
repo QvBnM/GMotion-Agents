@@ -15,7 +15,7 @@ use gmotion_core::calc_hash;
 use serde::{Deserialize, Serialize};
 
 use crate::comparare::{Baza, Categorie, Comparare, ObiectPregatit, Rand};
-use crate::deploy::{aplica_create_or_alter, DeDeployat, PasRevenire};
+use crate::deploy::{aplica_alter, DeDeployat, PasRevenire};
 use crate::eroare::{Eroare, Rezultat};
 
 /// Amprenta exacta a unui obiect: definitia neatinsa si setarile de creare.
@@ -433,7 +433,7 @@ impl Plan {
             pe_baza.entry(p.baza.clone()).or_default().push(DeDeployat {
                 obiect: p.obiect.clone(),
                 tip: p.tip.clone(),
-                cod: aplica_create_or_alter(
+                cod: aplica_alter(
                     texte_finale
                         .get(&(p.baza.clone(), p.obiect.clone()))
                         // un text final egal cu **afisarea** referintei nu e
@@ -472,9 +472,9 @@ impl Plan {
                 Some(o) => PasRevenire::Reface(DeDeployat {
                     obiect: p.obiect.clone(),
                     tip: o.tip.clone(),
-                    cod: aplica_create_or_alter(&o.definitie, &p.obiect),
+                    cod: aplica_alter(&o.definitie, &p.obiect),
                     setari: o.setari,
-                    amprenta_server: Some(gmotion_core::hashbytes_sha256(&o.definitie)),
+                    amprenta_server: Some(crate::deploy::amprenta_server(&o.definitie)),
                     semnat: o.semnat,
                 }),
                 None => PasRevenire::Sterge(DeDeployat {
@@ -482,7 +482,7 @@ impl Plan {
                     tip: p.tip.clone(),
                     cod: referinta
                         .get(&p.obiect)
-                        .map(|o| aplica_create_or_alter(&o.definitie, &p.obiect))
+                        .map(|o| aplica_alter(&o.definitie, &p.obiect))
                         .unwrap_or_default(),
                     setari: None,
                     amprenta_server: None,
@@ -758,7 +758,7 @@ mod teste {
         let pe_baza = p.de_deployat_cu(&r, &texte).expect("se poate deploia");
         assert_eq!(
             pe_baza["Tinta"][0].cod,
-            crate::deploy::aplica_create_or_alter(def, "dbo.pA"),
+            crate::deploy::aplica_alter(def, "dbo.pA"),
             "definitia referintei, octet cu octet"
         );
     }
@@ -1015,7 +1015,7 @@ mod teste {
         let d = p.de_deployat(&r).unwrap();
         let t = &d["Tinta"];
         assert_eq!(t.len(), 2);
-        assert_eq!(t[0].cod, "CREATE OR ALTER PROCEDURE dbo.pA AS SELECT 1");
+        assert_eq!(t[0].cod, "ALTER PROCEDURE dbo.pA AS SELECT 1");
         assert!(p.de_deployat(&Baza::new()).is_err());
     }
 
@@ -1107,10 +1107,10 @@ mod teste {
         let d = p.de_deployat_cu(&r, &texte).unwrap();
         assert_eq!(
             d["Tinta"][0].cod,
-            "CREATE OR ALTER PROCEDURE dbo.pA AS SELECT 'final'"
+            "ALTER PROCEDURE dbo.pA AS SELECT 'final'"
         );
         assert_eq!(
-            d["Tinta"][1].cod, "CREATE OR ALTER PROCEDURE dbo.pB AS SELECT 2",
+            d["Tinta"][1].cod, "ALTER PROCEDURE dbo.pB AS SELECT 2",
             "fara text final: codul din referinta"
         );
     }
@@ -1126,7 +1126,7 @@ mod teste {
             PasRevenire::Reface(o) => {
                 assert_eq!(o.obiect, "dbo.pA");
                 assert_eq!(
-                    o.cod, "CREATE OR ALTER PROCEDURE dbo.pA AS SELECT 100",
+                    o.cod, "ALTER PROCEDURE dbo.pA AS SELECT 100",
                     "revenirea e codul din TINTA, nu din referinta"
                 );
             }
@@ -1141,7 +1141,7 @@ mod teste {
     }
 
     /// K-DEPLOY-13: un modul semnat in tinta (`ADD SIGNATURE`) isi pierde
-    /// semnatura la `CREATE OR ALTER`, iar revenirea nu o reface: deploy-ul
+    /// semnatura la `ALTER`, iar revenirea nu o reface: deploy-ul
     /// spune asta, pe nume, ca la ordinea triggerelor.
     #[test]
     fn obiectul_semnat_in_tinta_da_avertisment() {

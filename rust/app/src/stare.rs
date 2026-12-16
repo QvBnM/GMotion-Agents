@@ -1692,13 +1692,13 @@ impl Stare {
     }
 
     /// Ce s-ar trimite la verificarea pe server pentru obiectul deschis:
-    /// cheia, codul in forma care se deployeaza (`CREATE OR ALTER`, numele
+    /// cheia, codul in forma care se deployeaza (`ALTER`, numele
     /// din plan) si setarile lui de creare. `None` fara obiect deschis.
     fn de_verificat(&self) -> Option<(CheieVerificare, Option<gmotion_db::Setari>)> {
         let app = self.app.as_ref()?;
         let cheie = app.obiect()?.cheie();
         let (_, final_) = app.texte_curente()?;
-        let cod = modul::aplica_create_or_alter(&final_, &cheie.1);
+        let cod = modul::aplica_alter(&final_, &cheie.1);
         let setari = app.sursa().get(&cheie.1).and_then(|o| o.setari);
         Some(((cheie, cod), setari))
     }

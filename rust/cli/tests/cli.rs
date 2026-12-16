@@ -212,7 +212,8 @@ fn fluxul_complet_pe_instantaneu() {
     assert!(o.status.success(), "{}", err(&o));
     let sql = std::fs::read_to_string(dep.join("Client1.sql")).unwrap();
     assert!(sql.contains("USE [Client1];"));
-    assert_eq!(sql.matches("CREATE OR ALTER PROCEDURE").count(), 2);
+    assert_eq!(sql.matches("\r\nALTER PROCEDURE").count(), 2, "{sql}");
+    assert!(!sql.contains("CREATE OR ALTER"), "{sql}");
     // codul vine din REFERINTA, nu din tinta
     assert!(
         sql.contains("activ = 1"),
@@ -589,7 +590,7 @@ fn deploy_scrie_definitia_originala_octet_cu_octet() {
     // Numit explicit: in director sta si `revenire/`, iar ordinea din
     // `read_dir` nu e garantata.
     let text = std::fs::read_to_string(iesire.join("T.sql")).unwrap();
-    let asteptat = definitie.replacen("CREATE PROCEDURE", "CREATE OR ALTER PROCEDURE", 1);
+    let asteptat = definitie.replacen("CREATE PROCEDURE", "ALTER PROCEDURE", 1);
     assert!(
         text.contains(&asteptat),
         "definitia s-a schimbat:\n{text:?}"
@@ -850,7 +851,7 @@ fn deploy_scrie_revenirea_din_tinta() {
         "nu codul din referinta:\n{rev}"
     );
     assert!(
-        rev.contains("DROP PROCEDURE IF EXISTS [dbo].[pStoc];"),
+        rev.contains("IF OBJECT_ID(N'[dbo].[pStoc]') IS NOT NULL DROP PROCEDURE [dbo].[pStoc];"),
         "{rev}"
     );
     assert!(

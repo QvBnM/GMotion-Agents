@@ -56,8 +56,8 @@ pub use diff::{
     rezumat_si_masura_rapide, Comparare, FelSchimbare, Masura, RandDiff, Segment, TipDiferenta,
 };
 pub use normalizare::{
-    amprenta_comentarii, calc_hash, hashbytes_sha256, hinturi, norm, normalizeaza,
-    pregateste_afisare, round_py, scor_maxim_posibil, scor_similaritate,
+    amprenta_comentarii, calc_hash, hinturi, norm, normalizeaza, pregateste_afisare, round_py,
+    scor_maxim_posibil, scor_similaritate,
 };
 pub use plasare::{
     grupuri_diferente, plasari, plasari_cu_raport, sugereaza, Plasare, RaportPlasare, Sugestie,

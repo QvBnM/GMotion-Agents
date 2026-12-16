@@ -506,7 +506,7 @@ pub fn compara_cu_oprire(
             }
             let scor = scor_afisat(scor_similaritate(&r.afisare, &c.afisare));
             n.diferite += 1;
-            // procedura in martor, view in modificata: `CREATE OR ALTER` nu
+            // procedura in martor, view in modificata: `ALTER` nu
             // poate trece de la un tip la altul, deci randul trebuie sa spuna
             // asta, nu doar un procent (F-D3)
             let (rezumat_blocuri, masura) =

@@ -36,8 +36,8 @@ pub enum Eroare {
 
     /// Numele nu se poate scrie in script: gol, cu caractere de control (un
     /// rand nou il face cod executabil) sau procedura numerotata `dbo.p;1`,
-    /// pe care `CREATE OR ALTER` n-o accepta (F-D10).
-    #[error("[GM-MOD-008] numele {nume:?} nu se poate scrie intr-un script de deploy: e gol, contine caractere de control (rand nou, tab etc., care l-ar face cod executabil) sau e o procedura numerotata (`;1`), pe care CREATE OR ALTER n-o accepta")]
+    /// pe care deploy-ul nu le suporta (F-D10).
+    #[error("[GM-MOD-008] numele {nume:?} nu se poate scrie intr-un script de deploy: e gol, contine caractere de control (rand nou, tab etc., care l-ar face cod executabil) sau e o procedura numerotata (`;1`), pe care deploy-ul nu le suporta")]
     NumeNesigur { nume: String },
 
     #[error("[GM-MOD-009] definitia lui {obiect} are linia `GO` (liniile {linii}); sqlcmd si SSMS taie batch-ul acolo, chiar si in interiorul unui string, deci restul s-ar executa separat. Obiectul trebuie deployat de mana")]
@@ -69,7 +69,7 @@ pub enum Eroare {
     #[error("[GM-MOD-016] textul final al lui {obiect} e gol; ar sterge codul obiectului. Sterge textul final (Reset) daca vrei codul din martor (Before)")]
     TextFinalGol { obiect: String },
 
-    #[error("[GM-MOD-017] {obiect} e {martor} in martor (Before) si {modificata} in {baza}; `CREATE OR ALTER` nu poate schimba tipul unui obiect, deci scriptul ar cadea. Obiectul se deployeaza de mana (DROP, apoi CREATE)")]
+    #[error("[GM-MOD-017] {obiect} e {martor} in martor (Before) si {modificata} in {baza}; `ALTER` nu poate schimba tipul unui obiect, deci scriptul ar cadea. Obiectul se deployeaza de mana (DROP, apoi CREATE)")]
     TipSchimbat {
         obiect: String,
         baza: String,
@@ -124,7 +124,7 @@ impl Eroare {
             Eroare::RandNecunoscut(id) => format!("the object with id {id} is not in the results"),
             Eroare::Export { cale, detaliu } => format!("cannot export to {cale}: {detaliu}"),
             Eroare::Platforma(m) | Eroare::Date(m) => m.clone(),
-            Eroare::NumeNesigur { nume } => format!("the name {nume:?} cannot be written into a deploy script: it is empty, contains control characters (new line, tab etc., which would make it executable code) or is a numbered procedure (`;1`), which CREATE OR ALTER does not accept"),
+            Eroare::NumeNesigur { nume } => format!("the name {nume:?} cannot be written into a deploy script: it is empty, contains control characters (new line, tab etc., which would make it executable code) or is a numbered procedure (`;1`), which deploy does not support"),
             Eroare::GoInDefinitie { obiect, linii } => format!("the definition of {obiect} has a `GO` line (lines {linii}); sqlcmd and SSMS cut the batch there, even inside a string, so the rest would run separately. The object has to be deployed by hand"),
             Eroare::DirectorNegol { cale } => format!("the folder {cale} is not empty; files from an old run would mix with the new ones. Choose a new or empty folder"),
             Eroare::ObiectCriptat { obiect } => format!("{obiect} is encrypted (WITH ENCRYPTION) in one of the databases; its code cannot be read, so it is neither compared nor deployed"),
@@ -132,7 +132,7 @@ impl Eroare {
             Eroare::NumeDinDefinitie { obiect, gasit } => format!("the definition of {obiect} creates {gasit}, not {obiect}; the script would make a different object than the one in the plan, and the rollback would drop one the deploy did not create. Write the full name, `[schema].[name]`, in the final text"),
             Eroare::CodFaraCreate { obiect, asteptat, gasit } => format!("the deploy code of {obiect} does not start with `CREATE {asteptat}` (found: {gasit}); it would run as plain SQL after `USE` and would not create the object. Fix the final text or clear it (Reset)"),
             Eroare::TextFinalGol { obiect } => format!("the final text of {obiect} is empty; it would delete the code of the object. Clear the final text (Reset) if you want the code from Before"),
-            Eroare::TipSchimbat { obiect, baza, martor, modificata } => format!("{obiect} is {martor} in Before and {modificata} in {baza}; `CREATE OR ALTER` cannot change the type of an object, so the script would fail. The object is deployed by hand (DROP, then CREATE)"),
+            Eroare::TipSchimbat { obiect, baza, martor, modificata } => format!("{obiect} is {martor} in Before and {modificata} in {baza}; `ALTER` cannot change the type of an object, so the script would fail. The object is deployed by hand (DROP, then CREATE)"),
             Eroare::DecizieCazuta { lista } => format!("a saved decision is no longer valid, so the deploy is not written: {lista}. The object changed since you decided (or you skipped it after the plan): review it in the editor (skip it again or undo the skip; redo the final text or Reset) and then deploy"),
             Eroare::ComentariuNeinchis { obiect, linie } => format!("the code of {obiect} has a `/*` comment that is never closed (line {linie}); in the script it would swallow everything after it: the GO of the object, the guard that stops on error and the objects that follow. Close the comment with `*/` in the final text"),
             Eroare::ComandaSqlcmd { obiect, linii } => format!("the code of {obiect} has an sqlcmd command or variable (lines {linii}): `:r`, `:!!`, `!!`, `EXIT`, `QUIT` at the start of a line, or `$(` anywhere. sqlcmd would run the command on the machine running the script, and the variable would be replaced inside strings too. Rewrite the line (a string `'$' + '('` instead of `'$('`) or deploy the object by hand"),
