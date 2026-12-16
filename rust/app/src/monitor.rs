@@ -177,9 +177,57 @@ mod sistem {
         ) -> i32;
         fn GetMonitorInfoW(m: Hmonitor, info: *mut InfoMonitor) -> i32;
     }
-    #[link(name = "shcore")]
+    type DpiMonitor = unsafe extern "system" fn(Hmonitor, i32, *mut u32, *mut u32) -> i32;
+
+    // `shcore.dll` exista doar de la Windows 8.1: legat static, exe-ul nu
+    // pornea deloc pe Windows 7 / Server 2008 R2 („shcore.dll lipseste").
+    // Se cauta la rulare; fara el, DPI-ul sistemului (acelasi pe toate
+    // monitoarele, cum e pe Windows 7).
+    #[link(name = "kernel32")]
     extern "system" {
-        fn GetDpiForMonitor(m: Hmonitor, fel: i32, x: *mut u32, y: *mut u32) -> i32;
+        fn LoadLibraryW(nume: *const u16) -> *mut c_void;
+        fn GetProcAddress(modul: *mut c_void, nume: *const u8) -> *mut c_void;
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetDC(fereastra: *mut c_void) -> *mut c_void;
+        fn ReleaseDC(fereastra: *mut c_void, dc: *mut c_void) -> i32;
+    }
+    #[link(name = "gdi32")]
+    extern "system" {
+        fn GetDeviceCaps(dc: *mut c_void, index: i32) -> i32;
+    }
+
+    fn dpi_monitor() -> Option<DpiMonitor> {
+        static F: std::sync::OnceLock<Option<DpiMonitor>> = std::sync::OnceLock::new();
+        *F.get_or_init(|| {
+            let nume: Vec<u16> = "shcore.dll\0".encode_utf16().collect();
+            // SAFETY: nume terminat cu zero; modulul ramane incarcat cat
+            // traieste procesul, deci pointerul la functie ramane valid
+            unsafe {
+                let m = LoadLibraryW(nume.as_ptr());
+                if m.is_null() {
+                    return None;
+                }
+                let f = GetProcAddress(m, c"GetDpiForMonitor".as_ptr().cast());
+                // SAFETY: semnatura e cea documentata a `GetDpiForMonitor`
+                (!f.is_null()).then(|| std::mem::transmute::<*mut c_void, DpiMonitor>(f))
+            }
+        })
+    }
+
+    /// DPI-ul sistemului (`LOGPIXELSX`), cand nu exista DPI pe monitor.
+    fn dpi_sistem() -> u32 {
+        // SAFETY: DC-ul ecranului, eliberat imediat
+        unsafe {
+            let dc = GetDC(std::ptr::null_mut());
+            if dc.is_null() {
+                return 96;
+            }
+            let d = GetDeviceCaps(dc, 88);
+            ReleaseDC(std::ptr::null_mut(), dc);
+            u32::try_from(d).unwrap_or(96)
+        }
     }
 
     unsafe extern "system" fn unul(m: Hmonitor, _: *mut c_void, _: *mut Rect, date: isize) -> i32 {
@@ -197,9 +245,14 @@ mod sistem {
             return 1;
         }
         let (mut dx, mut dy) = (96u32, 96u32);
-        // 0 = MDT_EFFECTIVE_DPI; la esec ramane 96 (100%)
-        // SAFETY: pointerii sunt la variabile locale
-        let _ = unsafe { GetDpiForMonitor(m, 0, &mut dx, &mut dy) };
+        match dpi_monitor() {
+            // 0 = MDT_EFFECTIVE_DPI; la esec ramane 96 (100%)
+            // SAFETY: pointerii sunt la variabile locale
+            Some(f) => {
+                let _ = unsafe { f(m, 0, &mut dx, &mut dy) };
+            }
+            None => dx = dpi_sistem(),
+        }
         let r = info.rc_work;
         if r.right > r.left && r.bottom > r.top {
             v.push(Monitor {
