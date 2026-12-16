@@ -100,7 +100,7 @@ pub fn curata_la_pornire() {
 /// aceleasi argumente. Se cheama dupa inchiderea obisnuita a ferestrei, dupa
 /// ce salvarile s-au terminat, nu in locul ei.
 pub fn reporneste() -> std::io::Result<()> {
-    let exe = std::env::current_exe()?;
+    let exe = calea_exe()?;
     std::process::Command::new(exe)
         .args(argumente_repornire(std::env::args()))
         .spawn()
@@ -112,8 +112,43 @@ pub fn argumente_repornire(toate: impl Iterator<Item = String>) -> Vec<String> {
     toate.skip(1).collect()
 }
 
+/// Calea exe-ului, retinuta la prima cerere (`retine_calea`, la pornire).
+static CALEA_EXE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Retine calea exe-ului cat inca e cea adevarata. Pe Linux `current_exe`
+/// citeste `/proc/self/exe`, care dupa redenumirea din actualizare arata
+/// `gmotion-ui.vechi`: repornirea pornea versiunea veche, iar `curata` din
+/// ea cauta `*.vechi.vechi` (K-PLATFORMA-7). Se cheama primul lucru in `main`.
+pub fn retine_calea() {
+    let _ = calea_exe();
+}
+
+fn calea_exe() -> std::io::Result<std::path::PathBuf> {
+    if let Some(c) = CALEA_EXE.get() {
+        return Ok(c.clone());
+    }
+    let c = fara_vechi(std::env::current_exe()?);
+    Ok(CALEA_EXE.get_or_init(|| c).clone())
+}
+
+/// Calea fara sufixul pus de actualizare (`.vechi`) si fara ` (deleted)`,
+/// cum arata Linux un exe sters dupa pornire: oricare ar fi momentul in care
+/// s-a cerut, se intoarce drumul la care sta exe-ul curent.
+pub fn fara_vechi(cale: std::path::PathBuf) -> std::path::PathBuf {
+    let Some(nume) = cale.file_name().and_then(|n| n.to_str()) else {
+        return cale;
+    };
+    let curat = nume.strip_suffix(" (deleted)").unwrap_or(nume);
+    // sufixul pus de `platforma::actualizare` vechiului exe
+    let curat = curat.strip_suffix(".vechi").unwrap_or(curat);
+    if curat == nume {
+        return cale;
+    }
+    cale.with_file_name(curat)
+}
+
 fn unde_sunt() -> std::io::Result<(std::path::PathBuf, String)> {
-    let exe = std::env::current_exe()?;
+    let exe = calea_exe()?;
     let nume = exe
         .file_name()
         .and_then(|n| n.to_str())
@@ -161,6 +196,26 @@ mod teste {
             StareActualizare::Eroare("[GM-PLAT-012] fara retea".into())
         );
         assert_eq!(de_aplicat, None);
+    }
+
+    /// K-PLATFORMA-7: dupa redenumire, Linux arata exe-ul ca `.vechi`.
+    #[test]
+    fn calea_exe_nu_e_cea_veche() {
+        use std::path::PathBuf;
+        let p = |s: &str| PathBuf::from(s);
+        assert_eq!(
+            fara_vechi(p("/opt/gm/gmotion-ui.vechi")),
+            p("/opt/gm/gmotion-ui")
+        );
+        assert_eq!(
+            fara_vechi(p("/opt/gm/gmotion-ui.vechi (deleted)")),
+            p("/opt/gm/gmotion-ui")
+        );
+        assert_eq!(
+            fara_vechi(p("C:\\GM\\gmotion-ui.exe")),
+            p("C:\\GM\\gmotion-ui.exe")
+        );
+        assert_eq!(fara_vechi(p("/opt/gm/gmotion-ui")), p("/opt/gm/gmotion-ui"));
     }
 
     #[test]

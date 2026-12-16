@@ -1,6 +1,6 @@
 # gmotion-platforma
 
-<!-- api-hash: d974edbbe074f353 -->
+<!-- api-hash: 615b4c68f9ce0247 -->
 
 ## Rol
 
@@ -24,9 +24,8 @@ unei unelte sta in crate-ul uneltei.
 | Zona | Ce ofera |
 |---|---|
 | `cai` | `director_date`, `director_sesiuni(modul)`, `cale_configurare`, `director_jurnale`; `scrie_atomic` (singurul loc care scrie fisierele GMotion: temporar exclusiv, refuz pe link sau fisier special, K-CLI-03) |
-| `retea` | `port_deschis(gazda, port, timeout) -> bool`: o conexiune TCP pe oricare adresa a gazdei; numele care nu se rezolva e `GM-PLAT-016`, nu „inchis" (etapa 38) |
 | `protejare` | `protejeaza`, `deprotejeaza`, `e_criptat` |
-| `sesiune` | `Sesiune` (`adauga_baze` — bazele comparate se adauga, nu se inlocuiesc), `Sesiuni::pentru_modul(m)` (si `in_director(m, dir)`, pentru teste fara variabile de mediu) cu `salveaza`, `incarca(server, referinta)`, `sterge(server, referinta)`, `redenumeste(server, referinta, nume)` (numele dat de om nu intra in cheie: redenumirea nu muta sesiunea si nu pierde progresul), `pune_deoparte(server, referinta)` (o sesiune ilizibila se muta in `.corupt-<marcaj>.dat.bak`, nu se scrie peste ea, F-A15), `lista`, `blocheaza(server, referinta)` (lacat intre procese, K-CLI-06); `slug`, `slug_sesiune(server, referinta)`, `server_normalizat` (`SRV`, `srv`, `SRV,1433` = acelasi server; o sesiune sub forma exacta veche se muta singura) |
+| `sesiune` | `Sesiune` (`adauga_baze` — bazele comparate se adauga, nu se inlocuiesc), `Sesiuni::pentru_modul(m)` (si `in_director(m, dir)`, pentru teste fara variabile de mediu) cu `salveaza`, `incarca(server, referinta)`, `sterge(server, referinta)`, `redenumeste(server, referinta, nume)` (numele dat de om nu intra in cheie: redenumirea nu muta sesiunea si nu pierde progresul), `pune_deoparte(server, referinta)` (o sesiune ilizibila se muta in `.corupt-<marcaj>.dat.bak`, nu se scrie peste ea, F-A15), `lista`, `blocheaza(server, referinta)` (lacat intre procese, K-CLI-06); `slug`, `slug_sesiune(server, referinta)`, `server_normalizat` (`SRV`, `srv`, `SRV,1433` = acelasi server, `.` = `localhost`, dar `SRV\INST,1433` nu e `SRV\INST`; o sesiune sub forma exacta veche se muta singura) |
 | `configurare` | `Configurare::citeste/scrie`, cu implicite in cod; `tema` tine modul ferestrei ales cu butonul (`intunecat` / `luminos` / gol); `pliaza_identicul` tine comutatorul din editor (implicit oprit: se vede tot codul); `fereastra` (`[x, y, latime, inaltime]` fizici) si `fereastra_maximizata` tin locul ferestrei la inchidere |
 | `csv` | `camp(v)` (ghilimele doar la nevoie, formulele Excel neutralizate cu `'`), `BOM`, `SEPARATOR` `;`: comune exporturilor modulelor |
 | `timp` | `acum()` („2026-11-18 14:52"), `acum_compact()` („20261118_1452"), `ceas()` („14:52:07", ora unei linii de jurnal), `iso_lizibil` scrie un marcaj ISO pentru om: 2026-12-06 17:40 (ce nu arata a ISO se intoarce neatins): marcajul de timp, acelasi in `cli` si in fereastra |
@@ -82,13 +81,15 @@ publica drept `<nume>/<metoda>`.
 8. **Jurnalul nu creste nemarginit:** 2000 de linii in memorie, cele mai vechi
    se arunca, si fiecare linie are cel mult 4096 de caractere. Liniile pastreaza
    campurile evenimentului (`server=... baza=...`), iar caracterele de control
-   devin secvente vizibile (`\n`, `\u{1b}`).
+   si invizibile devin secvente vizibile (`\n`, `\u{1b}`), si in fisier si pe
+   terminal (K-PLATFORMA-12). Fisierul de jurnal e 0600.
 9. **Configurarea si sesiunile se scriu atomic** (temporar + redenumire), iar
    `Configurare::scrie` refuza ce `citeste` n-ar accepta. BOM-ul de la inceputul
    configurarii e acceptat.
 10a. **Actualizarea nu atinge nimic pana nu e totul descarcat si verificat**
    (semnatura manifestului, marime si SHA-256). Inlocuirea e totul sau
-   nimic: un fisier care cade pune inapoi toate cele inlocuite. Un binar compilat local
+   nimic: un fisier care cade pune inapoi toate cele inlocuite. Un lacat
+   pe director opreste a doua actualizare simultana (K-PLATFORMA-7). Un binar compilat local
    (`Verdict::Local`) nu se anunta ca avand actualizare; unul mai nou decat
    ce e publicat nu se „actualizeaza" inapoi.
 10. **Caile din mediu trebuie sa fie absolute** (`GMOTION_DIR_DATE`, `APPDATA`);
@@ -100,7 +101,7 @@ publica drept `<nume>/<metoda>`.
 |---|---|---|
 | `GM-PLAT-001` | nu gaseste directorul de date (serviciu, cont fara profil) | `src/cai.rs` |
 | `GM-PLAT-002/003` | sesiunea nu se scrie / nu se citeste: drepturi, disc | `src/sesiune.rs` |
-| `GM-PLAT-004` | sesiunea nu se decripteaza — **comportament corect** daca fisierul vine de la alt utilizator sau alt calculator | `src/protejare.rs` |
+| `GM-PLAT-004` | sesiunea nu se decripteaza — **corect** daca fisierul e al altui cont Windows; si dupa parola resetata de admin | `src/protejare.rs` |
 | `GM-PLAT-005` | sesiune de alta versiune | `src/sesiune.rs` |
 | `GM-PLAT-006` | identificator de modul sau ecran invalid | `src/eroare.rs` |
 | `GM-PLAT-007/008` | modul necunoscut / deja inregistrat | `src/modul.rs` |
@@ -111,16 +112,14 @@ publica drept `<nume>/<metoda>`.
 | `GM-PLAT-013` | `versiune.json` stricat, alt format, sau fara exe-ul care ruleaza | release-ul `ultima` pe GitHub |
 | `GM-PLAT-014` | exe cu alta marime / amprenta, sau `versiune.json` cu semnatura care nu se verifica: nu s-a inlocuit nimic | descarcare intrerupta, proxy; semnatura: secretul `GMOTION_CHEIE_SEMNARE` vs `cheie-actualizare.pub` |
 | `GM-PLAT-015` | exe-ul nu poate fi inlocuit: drepturi pe director, `.vechi` inca in folosinta | directorul aplicatiei |
-| `GM-PLAT-016` | numele dat la verificarea porturilor nu se rezolva (DNS, greseala de tipar) | `src/retea.rs` |
+| `GM-PLAT-017` | exe-ul are alt nume decat cel publicat (`gmotion-ui (1).exe`) | numele fisierului |
 
 ### Capcane (mutate din `STARE.md` pe 2026-12-14, ca atare)
 
 - **Un fisier temporar de test cu nume previzibil pica poarta aleator.**
-  `platforma/tests/actualizare.rs` numea fisierul dupa lungimea octetilor, iar
-  doua teste paralele cu date de aceeasi marime isi suprascriau datele; poarta
-  cadea o rulare din cateva zeci, niciodata cand rulai testul singur. Reparat
-  cu un contor atomic in nume (2026-12-05). Daca mai vezi un esec „imposibil"
-  care nu se reproduce izolat, caut-o aici intai.
+  `tests/actualizare.rs` cadea o rulare din cateva zeci (nume dupa marimea
+  datelor); reparat cu un contor atomic (2026-12-05). Un esec „imposibil"
+  care nu se reproduce izolat: caut-o aici intai.
 - **Un test care citeste un fisier de sesiune nu-l citeste ca text.** Pe
   Windows e criptat cu DPAPI, deci `read_to_string` cade cu „stream did not
   contain valid UTF-8" — in test, pe o cale care in produs merge. Se trece

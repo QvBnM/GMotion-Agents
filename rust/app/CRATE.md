@@ -1,6 +1,6 @@
 # gmotion-app
 
-<!-- api-hash: ec60b718ce792a6c -->
+<!-- api-hash: 88f4cb4612fb836f -->
 
 ## Rol
 
@@ -60,7 +60,7 @@ contractul.
 | `meniu::{Meniu, Zona, Grup, Bara, Pornire, ID_*, zone_ui, ...}` | zonele aplicatiei (din modulele inregistrate) si starea barii laterale |
 | `marca_bara::MarcaBara` | logo-ul din capul barii; se misca doar la hover |
 | `monitor::*` | unde porneste fereastra; partea Win32; bara de titlu si marginile; eroarea de pornire |
-| `actualizare::*` | verificarea si aplicarea versiunii noi |
+| `actualizare::*` | verificarea si aplicarea versiunii noi; `retine_calea` (la pornire: dupa inlocuire, pe Linux `current_exe` arata `.vechi`) |
 | `cadre::*`, `diagnostic::*` | cadrele, randarea aleasa explicit, sughiturile in jurnal |
 | `memorie::Memorie` | ce s-a aratat ultima data; clona imparte celula |
 

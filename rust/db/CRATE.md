@@ -1,6 +1,6 @@
 # gmotion-db
 
-<!-- api-hash: 27f4b1a6193622db -->
+<!-- api-hash: 37be5dd6bfa5aa15 -->
 
 ## Rol
 
@@ -74,7 +74,7 @@ se testeaza fara SQL Server.
    `SursaSqlServer` (pe `Autentificare` era derivat pana la audit).
 2. **Numele se valideaza inainte de conectare,** nu dupa. Serverul: doar
    litere, cifre, `_ - . \ ,` (`valideaza_nume`). Baza: orice nume valid in
-   SQL Server, fara caractere de control si bidi (`valideaza_baza`) — ajunge doar in
+   SQL Server, fara control, Cf sau `U+2028` (`valideaza_baza`) — ajunge doar in
    login-ul TDS, niciodata in text SQL. Configuratia se construieste pe
    campuri, nu prin text de conexiune cu `;`.
 3. **Obiectele vin brute.** Nicio transformare in afara de `trim()` pe tip.
@@ -93,7 +93,7 @@ se testeaza fara SQL Server.
    definitie goala (`Obiect::criptat`), cu avertisment. Nu se sare: sarit,
    aparea „lipsa" in tinta si deploy-ul l-ar fi suprascris.
 8. **Nicio asteptare fara limita.** Deschiderea (TCP + TLS + login) are
-   `TIMEOUT_CONECTARE`, fiecare interogare `TIMEOUT_INTEROGARE`, SQL Browser
+   `TIMEOUT_CONECTARE`, fiecare interogare `TIMEOUT_INTEROGARE` (lista de baze si verificarea: cel de conectare), SQL Browser
    `TIMEOUT_BROWSER`. Dupa orice eroare conexiunea se arunca.
 9. **Instanta numita se rezolva prin cod propriu** (`rezolva_port_instanta`),
    pe un socket UDP conectat la gazda intrebata, cu parserul validat din
@@ -101,8 +101,8 @@ se testeaza fara SQL Server.
    scurt, accepta raspuns de la oricine).
 10. **Certificatul serverului:** `Tinta::certificat` — `Nevalidat` (implicit,
    ca in v3.4, cu avertisment in jurnal), `Sistem`, `Autoritate(cale)`.
-11. **Un instantaneu e intrare nesigura:** la citire se refuza nume de baze
-   invalide si obiecte duplicate; scrierea e atomica (temporar + redenumire).
+11. **Un instantaneu e intrare nesigura:** se refuza baze invalide sau
+   repetate, obiecte duplicate, server cu caractere ascunse.
 
 ## Erori tipice
 
@@ -119,7 +119,7 @@ Codurile sunt stabile si apar si in jurnal si pe ecran. Registrul e in
 | `GM-DB-002` | autentificare refuzata: parola, utilizator, drepturi pe baza; si cont blocat (18486), parola expirata (18487) sau de schimbat (18488) | `src/sqlserver.rs`, `cod_conectare` |
 | `GM-DB-003` | auth integrata ceruta pe un sistem care nu o are (orice non-Windows) | `src/sqlserver.rs` |
 | `GM-DB-004` | interogarea cade: drepturi lipsa pe `sys.sql_modules`, baza offline | `src/sqlserver.rs` |
-| `GM-DB-011` | nume de baza gol, peste 128 de caractere, sau cu caractere de control | `src/eroare.rs` |
+| `GM-DB-011` | nume de baza gol, doar spatii, peste 128 unitati UTF-16, control sau invizibile | `src/eroare.rs` |
 | `GM-DB-012` | verificarea pe server ceruta pe un instantaneu | `src/sursa.rs` |
 | `GM-DB-013` | serverul n-a confirmat `PARSEONLY` / `NOEXEC` (un `SELECT 1` a intors randuri): codul nu s-a trimis | `src/sqlserver.rs`, `verifica_pe_conexiune` |
 | `GM-DB-005` | baza ceruta nu exista in sursa | `src/sqlserver.rs`, `src/fixture.rs` |
@@ -180,4 +180,4 @@ gmotion compara --sursa bug.json
 ```
 
 Fara pasul asta, un bug de pe un server la care nu avem acces se depaneaza prin
-„incearca si spune-mi ce vezi" — cel mai scump mod de lucru posibil.
+„incearca si spune-mi ce vezi".

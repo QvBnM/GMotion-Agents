@@ -8,6 +8,8 @@ license.workspace = true
 
 [dependencies]
 gmotion-core = { path = "../core" }
+# `caracter_invizibil`: aceeasi regula in jurnal ca in `cli` (K-PLATFORMA-12)
+gmotion-db = { path = "../db" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # amprenta exe-ului descarcat la actualizare (JURNAL.md, 2026-12-04); deja in

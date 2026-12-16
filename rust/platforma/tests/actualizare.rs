@@ -412,6 +412,8 @@ fn un_exe_trunchiat_sau_altul_nu_inlocuieste_nimic() {
         let ramase: Vec<_> = std::fs::read_dir(&d)
             .unwrap()
             .map(|e| e.unwrap().file_name())
+            // lacatul actualizarii ramane, gol (K-PLATFORMA-7)
+            .filter(|n| n != ".gmotion-actualizare.lacat")
             .collect();
         assert_eq!(ramase.len(), 2, "fara .nou ramase: {ramase:?}");
     }
@@ -436,6 +438,54 @@ fn exe_ul_care_ruleaza_trebuie_sa_fie_publicat() {
     let m = manifest(&[("gmotion.exe", b"nou-cli")]);
     let e = aplica(&Fals::default(), BAZA, &m, &d, "gmotion-ui.exe").unwrap_err();
     assert_eq!(e.cod(), "GM-PLAT-013");
+}
+
+/// K-PLATFORMA-6: un exe redenumit de browser (`gmotion-ui (1).exe`) nu e
+/// in manifest; mesajul spune ca numele e de vina, nu release-ul.
+#[test]
+fn exe_ul_redenumit_spune_ca_numele_e_de_vina() {
+    let d = director("redenumit");
+    let m = manifest(&[("gmotion-ui.exe", b"nou-ui")]);
+    let fals = Fals::default().cu("gmotion-ui.exe", b"nou-ui");
+    std::fs::write(d.join("gmotion-ui (1).exe"), b"vechi-ui").unwrap();
+    let e = aplica(&fals, BAZA, &m, &d, "gmotion-ui (1).exe").unwrap_err();
+    assert_eq!(e.cod(), "GM-PLAT-017", "{e}");
+    assert!(fals.cerute.borrow().is_empty(), "nu se descarca nimic");
+    assert_eq!(
+        std::fs::read(d.join("gmotion-ui (1).exe")).unwrap(),
+        b"vechi-ui"
+    );
+}
+
+/// K-PLATFORMA-7: doua instante care actualizeaza deodata scriau in
+/// acelasi `<exe>.nou`. Actualizarea tine un lacat pe director; a doua se
+/// opreste fara sa atinga nimic, iar `curata` nu sterge `.nou`-ul primei.
+#[test]
+fn a_doua_actualizare_simultana_se_opreste() {
+    let d = director("simultan");
+    let m = manifest(&[("gmotion-ui.exe", b"nou-ui")]);
+    let fals = Fals::default().cu("gmotion-ui.exe", b"nou-ui");
+    std::fs::write(d.join("gmotion-ui.exe"), b"vechi-ui").unwrap();
+    std::fs::write(d.join("gmotion-ui.exe.nou"), b"al-primei").unwrap();
+    let lacat = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(d.join(".gmotion-actualizare.lacat"))
+        .unwrap();
+    lacat.try_lock().unwrap();
+    let e = aplica(&fals, BAZA, &m, &d, "gmotion-ui.exe").unwrap_err();
+    assert_eq!(e.cod(), "GM-PLAT-015", "{e}");
+    assert!(fals.cerute.borrow().is_empty(), "nu se descarca nimic");
+    assert_eq!(curata(&d, &["gmotion-ui.exe"]), 0);
+    assert_eq!(
+        std::fs::read(d.join("gmotion-ui.exe.nou")).unwrap(),
+        b"al-primei"
+    );
+    drop(lacat);
+    std::fs::remove_file(d.join("gmotion-ui.exe.nou")).unwrap();
+    aplica(&fals, BAZA, &m, &d, "gmotion-ui.exe").unwrap();
+    assert_eq!(std::fs::read(d.join("gmotion-ui.exe")).unwrap(), b"nou-ui");
 }
 
 #[test]
