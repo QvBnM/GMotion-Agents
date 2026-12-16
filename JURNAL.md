@@ -4431,3 +4431,29 @@ NOEXEC OFF` in el ar rula restul pe server.
 
 **Motiv.** (a): ce recomanda auditul, si nu cere server ca sa fie sigur.
 (b) nu acopera comenzile care nu se pot intoarce (`SHUTDOWN`, `xp_cmdshell`).
+
+## 2026-12-16 — Restul auditului Kamikaze: coduri noi si alegeri de confirmat
+
+**Context.** Gasirile MEDIU, MIC si COSMETIC ramase (PR #13-#17), reparate
+fara Mihai de fata. Unde raportul lasa mai multe variante, s-a ales cea mai
+conservatoare; fiecare e numita in PR-ul ei ca „decizie de confirmat".
+
+**Coduri.** `GM-CLI-011` nou (scrierea pe stdout a esuat; K-CLI-07).
+`GM-PLAT-017` nou (exe-ul are alt nume decat cel publicat; K-PLATFORMA-6).
+`GM-PLAT-016` retras odata cu `retea::port_deschis` (K-PLATFORMA-25); nu se
+refoloseste.
+
+**Alegeri care schimba o decizie mai veche (de confirmat).**
+- K-CORE-14 schimba C2 (2026-11-22): in siruri, capetele de rand conteaza la
+  identitate; scorul nu le vede, deci paritatea ramane.
+- K-LIVRARE-19: `cargo deny` intra in poarta, sarit cand lipseste; nu e in
+  CI. E unealta noua (sectiunea 7): ramane de decis daca intra in CI si ce
+  se face cu rustls 0.21 (prin tiberius), serde_json, url si crate-urile
+  retrase pe care le raporteaza azi.
+- K-LIVRARE-20: testele ruleaza si in profilul release in CI (15-30 min in
+  plus). Testele care cer `file://` si cheia de proba ruleaza doar la
+  depanare; in release, un test cere refuzul lor.
+
+**Motiv.** Mihai a cerut toate gasirile reparate, in PR-uri pe care le
+revizuieste el; alegerea conservatoare se poate intoarce fara pierdere de
+date.
