@@ -45,7 +45,7 @@ pub use comparare::{
     Rand, TexteComparate, NUME_TEXT_LIPIT,
 };
 pub use deploy::{
-    aplica_create_or_alter, verifica_text_final, DeDeployat, ModImpartire, PasRevenire, Raport,
+    aplica_alter, verifica_text_final, DeDeployat, ModImpartire, PasRevenire, Raport,
 };
 pub use diferente::{
     detalii_obiect, diferente_obiect, plasari_obiect, Bucata, Detalii, Diferenta, Fel, Marcaj,

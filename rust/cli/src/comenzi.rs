@@ -1362,7 +1362,7 @@ pub fn editare(
     let server = if pe_server {
         let mut s = args.deschide()?;
         let setari = r.referinta.get(&rand.obiect).and_then(|o| o.setari);
-        let cod = modul::aplica_create_or_alter(&curent, &rand.obiect);
+        let cod = modul::aplica_alter(&curent, &rand.obiect);
         Some(
             s.verifica_cod(baza, &cod, setari)
                 .map_err(|e| e.to_string())?,

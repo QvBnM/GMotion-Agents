@@ -9,7 +9,7 @@
 //! **Un singur motor.** Modulele din script se compara cu baza prin acelasi
 //! [`compara`] ca lista de obiecte: scriptul e martorul, baza e cea
 //! modificata. Singura pregatire in plus e antetul adus la `CREATE <FEL>
-//! [schema].[nume]` pe ambele parti (`deploy::aplica_create_or_alter` si
+//! [schema].[nume]` pe ambele parti (`deploy::aplica_alter` si
 //! `gmotion_core::script::antet_create`), fiindca acelasi corp trimis cu
 //! `ALTER`, `CREATE OR ALTER` sau cu numele scris altfel nu e o modificare.
 //! Setarile `SET ANSI_NULLS` / `QUOTED_IDENTIFIER` date de script intra in
@@ -423,10 +423,7 @@ fn gata_de_comparat(obiecte: &[Obiect]) -> Baza {
     let cu_antet: Vec<Obiect> = obiecte
         .iter()
         .map(|o| Obiect {
-            definitie: antet_create(&crate::deploy::aplica_create_or_alter(
-                &o.definitie,
-                &o.id(),
-            )),
+            definitie: antet_create(&crate::deploy::aplica_alter(&o.definitie, &o.id())),
             ..o.clone()
         })
         .collect();
