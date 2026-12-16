@@ -4566,3 +4566,32 @@ Ales: incarcare intarziata (`rust/app/build.rs`) plus
 cade: `combase.dll` -> `ole32.dll` (aceleasi functii pe 7),
 `RoOriginateErrorW` -> o functie goala. Pe Windows 8+ nu se schimba nimic.
 `importuri-win7.py` accepta doar aceste functii, doar intarziat.
+
+## 2026-12-16 — CI: compilarile in paralel, iar documentatia nu compileaza
+
+**Problema.** Un PR astepta ~54 de minute de runner Windows (masurat pe #20):
+`cargo test --release` 36 min, win7 `build-std` 7,7 min, testele debug 7,4 min
+— toate in serie, intr-un singur job, si la fel si pentru un PR care schimba
+doua fisiere `.md` (#21). Mihai, 2026-12-16: timpul si costul se duc repede.
+
+**Decizie.** Doua schimbari care nu scad acoperirea:
+
+1. Un job `schimbari` compara caile schimbate (fata de baza PR-ului, sau de
+   commit-ul dinainte pe `main`). Daca sunt doar `*.md`, `docs/`, `etape/`
+   sau `cercetare/`, cele trei joburi de compilare se sar. Cand nu se stie
+   fata de ce sa compare (`workflow_dispatch`, un `before` care lipseste),
+   **se compileaza** — a sari din nesiguranta ar lasa cod netestat sa ajunga
+   pe `main`.
+2. Jobul `windows` se desparte in `teste`, `teste-release` si `exe-win7`, pe
+   runnere separate, in paralel. Asteptarea devine cat cel mai lung dintre
+   ele (~37 min); minutele consumate raman cam aceleasi. `publica` cere acum
+   toate trei verzi.
+
+**Consecinte.** Un PR sau un merge doar de documentatie nu mai publica: numarul
+versiunii (commit-urile de pe prima linie a lui `main`) creste, dar release-ul
+ramane cel de dinainte pana la urmatoarea schimbare de cod. Asta e si corect
+— nu are ce sa se schimbe in exe. Profilul exact de livrare ramane probat la
+fiecare PR (K-LIVRARE-20): a treia varianta propusa — profil cu `lto = "thin"`
+pentru teste, sau profilul exact doar pe `main` — nu s-a facut; e singura
+care ar fi scazut acoperirea, si ramane deschisa daca 37 de minute sunt inca
+prea multe.

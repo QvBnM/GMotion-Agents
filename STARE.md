@@ -36,42 +36,19 @@ cd rust && cargo build --release -p gmotion-cli
 
 ## Urmatorul pas concret
 
-**2026-12-14 — etapa 49 (resize fluid).** Cauza sacadarii: aplicatia
-desena pe **OpenGL (femtovg) fara `--gpu`** — cu ambele randari compilate,
-Slint il ia implicit, iar codul alegea doar la `--gpu`. Pe iGPU-ul lui Mihai
-(3 monitoare) fiecare pas de resize tinea ~500 ms si sacada si YouTube-ul.
-Acum randarea se alege mereu explicit (`cadre::randarea`): software, femtovg
-doar la `--gpu`; jurnalul scrie `randarea ferestrei randare=...` la pornire.
-Masurat pe fereastra reala sub Xvfb (`examples/masura_resize_winit.rs`):
-3,5 ms pe cadru software, 31 ms femtovg. Tot in etapa: redimensionarea si
-mutarea le face sistemul (`resize-border-width`, `drag_window` din filtrul
-winit); histerezis de 24 px la pragul barii; lista ascunsa nu mai cere
-redesenari la fiecare pixel. **Astept de la Mihai:** in jurnal
-`randare="software"`; resize de margini si colt, mutare din bara de titlu
-(si marita), dublu-clic pe bara, pe Conectare si Lista, cu YouTube alaturi.
-**Urmatorul pas:** dupa raspuns, etapa se inchide. **Capcane:** orice
-masuratoare de pe Windows dintre etapa 33 si 2026-12-14 a fost pe OpenGL;
-un banc fara ecran (`MinimalSoftwareWindow`) nu vede randarea aleasa de
-binar. Cat sistemul trage fereastra, bucla noastra sta: diagnosticul o scrie
-`Tragere`, nu sughit. `ingusta` din shell are memorie (`ingusta-inainte`).
-Un buton nou in bara de titlu mareste `titlu-butoane`.
+**2026-12-14 — etapa 49 (resize fluid), AMANATA.** Cauza si masuratorile sunt
+in `etape/49-resize-fluid.md`; pe scurt: randarea se alege acum explicit
+(software, femtovg doar la `--gpu`). **Capcane:** orice masuratoare de pe
+Windows dintre etapa 33 si 2026-12-14 a fost pe OpenGL; un banc fara ecran
+(`MinimalSoftwareWindow`) nu vede randarea aleasa de binar. Cat sistemul
+trage fereastra, bucla noastra sta: diagnosticul o scrie `Tragere`, nu
+sughit. `ingusta` din shell are memorie (`ingusta-inainte`). Un buton nou in
+bara de titlu mareste `titlu-butoane`.
 
-**De probat
-pe Windows:** dublu clic pe un obiect din arborele editorului deschide tab
-nou (`DubluClic`).
-Repo-ul `QvBnM/GMotion-Agents` e cel de lucru (public, ruleset pe `main`);
-actualizarile vin de aici.
 Audit Kamikaze (2026-12-14): 115 gasiri, in
 `cercetare/audit-kamikaze-2026-12-14/` (README = sumar si ce s-a reparat).
-Actualizarea e reparata si publicata semnat (PR #2, numar 452; JURNAL,
-2026-12-14).
-K-CLI-01 si K-CLI-02 reparate (2026-12-15, README-ul auditului).
-**2026-12-15 — toate gasirile MARE reparate** (README-ul auditului).
-Coduri noi:
-`GM-MOD-019` (comentariu bloc neinchis), `GM-MOD-020` (comanda / `$(`
-sqlcmd), `GM-CLI-010` (`-o` = intrarea). **Astept de la Mihai:** ecranul Deploy cu o baza cu nume lung, la
-1366x768: „Alege..." se vede. **2026-12-15 — MEDIU din deploy, core, platforma reparate** (README-ul
-auditului). `deploy --plan` cere `--amprenta` (`GM-MOD-021`). **Astept:** in editor, Aplica pe un `END` mutat nu-l
+**2026-12-15 — toate gasirile MARE reparate** (README-ul auditului). **Astept de la Mihai:** ecranul Deploy cu o baza cu nume lung, la
+1366x768: „Alege..." se vede. **2026-12-15 — MEDIU din deploy, core, platforma reparate.** **Astept:** in editor, Aplica pe un `END` mutat nu-l
 dubleaza (tragerea la un loc ales ramane cum era).
 **2026-12-16 — tot restul auditului, in PR #13-#17** (README-ul auditului;
 fiecare PR are deciziile de confirmat si probele pe Windows / SQL Server).
@@ -81,8 +58,7 @@ deciziile din PR-uri, la final.
 **2026-12-16 — etapa 50, echipa de PR-uri** (`echipa.yml`, PR #18): tester
 pe SQL Server 2017 si 2022 (`unelte/proba-sql.sh`) + manager; un PR verde se
 uneste si se publica singur. Deciziile: issue-ul „Decizii pentru revizuirea
-finala". `sqlcmd` nu taie la un `GO` din comentariu bloc (K-CORE-19).
-**Etapa 51:** deploy pe forma de 2008 si exe pentru Windows 7 — unite pe
+finala". **Etapa 51:** deploy pe forma de 2008 si exe pentru Windows 7 — unite pe
 `main` (#19, #20) si publicate: numarul **469** are exe-uri
 `x86_64-win7-windows-msvc`, cu `importuri-win7.py --toate` verde in CI
 (deci `__pfnDliFailureHook2` si `combase.dll` intarziat tin la legare). **Astept de la Mihai:** `proba-sql.sh` pe un 2008 / 2008 R2 real.
@@ -136,7 +112,11 @@ ale clientului in repo-ul public.
 
 **Etapele amanate**, fiecare cu ce asteapta in capul ei si in jurnalul ei:
 
-- 48 (bara si explorer): proba in aplicatie si „da".
+- 49 (resize fluid): in jurnal `randare="software"`; resize de margini si
+  colt, mutare din bara de titlu (si marita), dublu-clic pe bara, pe
+  Conectare si Lista, cu YouTube alaturi.
+- 48 (bara si explorer): proba in aplicatie si „da"; in editor, dublu clic
+  pe un obiect din arbore deschide tab nou (`DubluClic`).
 - 46 (offline in editor): doua perechi, un bloc adus, repornire, tabul
   redeschis din bara cu blocul inca acolo.
 - 45 (offline alaturat): „da"-ul pe logo.
@@ -157,6 +137,12 @@ au primit raspuns pe 2026-11-19: vezi `JURNAL.md`.
 ## Capcane active
 
 Lucruri care te-ar face sa gresesti chiar acum, daca nu le stii:
+
+- **Un PR doar de documentatie nu compileaza si nu publica (2026-12-16).**
+  Jobul `schimbari` sare compilarile cand s-au schimbat numai `*.md`,
+  `docs/`, `etape/` sau `cercetare/`; atunci si `publica` e sarit, deci dupa
+  un merge de felul asta release-ul ramane cel dinainte, cu numar mai mic
+  decat `main`. E voit (JURNAL, 2026-12-16).
 
 - **`cargo deny` instalat = poarta rosie (2026-12-16)** pana se decide ce
   se actualizeaza si ce se accepta (PR #13, K-LIVRARE-19).
