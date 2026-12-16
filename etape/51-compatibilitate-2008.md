@@ -18,11 +18,11 @@ Server 2008+, iar exe-urile publicate pornesc si se actualizeaza pe Windows
 - [x] interogarile din `rust/db` fara constructii de dupa 2008 (test)
 - [x] `unelte/proba-sql.sh` 11/11 pe SQL Server 2017 si 2022
 - [ ] `proba-sql.sh` 11/11 pe un SQL Server 2008 / 2008 R2 real (Mihai)
-- [ ] exe-urile publicate construite pentru Windows 7 (`x86_64-win7-windows-msvc`)
-- [ ] actualizarea nu mai cere `curl.exe`, cu aceleasi garantii
+- [x] exe-urile publicate construite pentru Windows 7 (`x86_64-win7-windows-msvc`)
+- [x] actualizarea nu mai cere `curl.exe`, cu aceleasi garantii
 - [ ] exe-ul porneste si se actualizeaza pe Windows 7 / Server 2008 R2 (Mihai)
-- [ ] poarta verde: `unelte/verifica.sh`
-- [ ] `STARE.md` actualizat
+- [x] poarta verde: `unelte/verifica.sh`
+- [x] `STARE.md` actualizat
 - [x] `JURNAL.md` completat
 
 ## Pasi
@@ -47,5 +47,11 @@ Server 2008+, iar exe-urile publicate pornesc si se actualizeaza pe Windows
   `gmotion-ui` lega static `GetDpiForMonitor` (8.1+) si nu pornea pe 7;
   acum se cauta la rulare. Aici doar `cargo check` pe win7: legarea, lista
   importurilor si TLS-ul real cu GitHub le vede doar CI-ul.
+
+- **2026-12-16** #19 si #20 unite pe `main` (de Mihai, manual) si publicate:
+  numarul 469 are exe-urile construite pe `x86_64-win7-windows-msvc`, cu
+  `importuri-win7.py --toate` verde in CI, deci legarea cu `__pfnDliFailureHook2`
+  si incarcarea intarziata a `combase.dll` tin. Raman doar probele reale ale lui
+  Mihai (SQL Server 2008 / 2008 R2, Windows 7 / Server 2008 R2).
 
 ## Ce a iesit altfel decat planul

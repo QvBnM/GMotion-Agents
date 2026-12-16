@@ -6,8 +6,8 @@
 >
 > Ordinea de pornire e in `CLAUDE.md`, sectiunea 0.
 
-**Actualizat:** 2026-12-16 · etapa 51 ACTIVA (`etape/51-compatibilitate-2008.md`); etapa 50 AMANATA (asteapta unirea #18); etapele 49 si 48 AMANATE (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
-**Poarta:** verde, 1138 teste (pe varful lui #17), wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
+**Actualizat:** 2026-12-16 · etapa 51 ACTIVA (`etape/51-compatibilitate-2008.md`); etapa 50 AMANATA (#18 unit; asteapta secretul `CLAUDE_CODE_OAUTH_TOKEN` si prima proba a echipei); etapele 49 si 48 AMANATE (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
+**Poarta:** verde, 1150 teste (pe `main`, dupa #20), wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
 
 > **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`
 > ramane cum e). Acolo `main` e protejat: intra pe el doar un PR, unit cu
@@ -82,9 +82,20 @@ deciziile din PR-uri, la final.
 pe SQL Server 2017 si 2022 (`unelte/proba-sql.sh`) + manager; un PR verde se
 uneste si se publica singur. Deciziile: issue-ul „Decizii pentru revizuirea
 finala". `sqlcmd` nu taie la un `GO` din comentariu bloc (K-CORE-19).
-**Etapa 51:** deploy pe forma de 2008 (gata pe branch); exe pentru Windows 7
-(in lucru). **Astept de la Mihai:** `proba-sql.sh` pe un 2008 / 2008 R2 real.
-**Urmatorul pas:** primul PR dupa unirea etapei 50 e proba echipei; apoi un
+**Etapa 51:** deploy pe forma de 2008 si exe pentru Windows 7 — unite pe
+`main` (#19, #20) si publicate: numarul **469** are exe-uri
+`x86_64-win7-windows-msvc`, cu `importuri-win7.py --toate` verde in CI
+(deci `__pfnDliFailureHook2` si `combase.dll` intarziat tin la legare). **Astept de la Mihai:** `proba-sql.sh` pe un 2008 / 2008 R2 real.
+**2026-12-16 — prima proba reala a echipei, pe #19 si #20: testerul merge,
+managerul nu.** Pe toate rularile `echipa` (workflow_run pe #19 si #20)
+jobul `pr` si ambii testeri (2017 si 2022) sunt verzi, iar `manager` cade la
+pasul „Managerul (Claude)" cu *„Either ANTHROPIC_API_KEY,
+CLAUDE_CODE_OAUTH_TOKEN ... is required"*: **lipseste secretul
+`CLAUDE_CODE_OAUTH_TOKEN` din repo** (Settings -> Secrets and variables ->
+Actions). Pana nu e pus, nu exista verdict, nu se face comentariul pe PR, nu
+se creeaza issue-ul „Decizii pentru revizuirea finala" (nu exista inca) si
+nu se uneste nimic automat: #18, #19 si #20 le-a unit Mihai manual.
+**Urmatorul pas:** secretul, apoi primul PR e proba echipei; apoi un
 PR cu o proba cazuta, care trebuie sa ramana neunit. **Capcane:**
 `workflow_run` ruleaza doar `echipa.yml` de pe `main`: o schimbare in el se
 vede abia dupa unire.
