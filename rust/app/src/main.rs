@@ -1287,8 +1287,8 @@ fn ruleaza() -> Result<(), String> {
                             ghidat: app
                                 .ghidat()
                                 .map(|g| (g.din_sursa, g.aplicate, g.sarite, g.terminat)),
-                            text_sursa: &text_sursa,
-                            text_final: &text_final,
+                            text_sursa,
+                            text_final,
                             salvat: &salvat,
                             probleme: &probleme,
                         },

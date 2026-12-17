@@ -1698,7 +1698,7 @@ impl Stare {
         let app = self.app.as_ref()?;
         let cheie = app.obiect()?.cheie();
         let (_, final_) = app.texte_curente()?;
-        let cod = modul::aplica_alter(&final_, &cheie.1);
+        let cod = modul::aplica_alter(final_, &cheie.1);
         let setari = app.sursa().get(&cheie.1).and_then(|o| o.setari);
         Some(((cheie, cod), setari))
     }

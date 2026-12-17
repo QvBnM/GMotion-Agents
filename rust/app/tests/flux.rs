@@ -408,8 +408,8 @@ fn pe_cod_deformat_aplica_toate_aduce_martorul_in_baza() {
     app.comanda(Comanda::AplicaToate);
     let (martor_dupa, final_dupa) = app.texte_curente().expect("texte dupa aplicare");
     assert_eq!(
-        gmotion_core::norm(&martor_dupa),
-        gmotion_core::norm(&final_dupa),
+        gmotion_core::norm(martor_dupa),
+        gmotion_core::norm(final_dupa),
         "dupa Aplica toate, baza trebuie sa spuna acelasi lucru ca martorul"
     );
 
@@ -419,8 +419,8 @@ fn pe_cod_deformat_aplica_toate_aduce_martorul_in_baza() {
     app.comanda(Comanda::AplicaToate);
     let (martor_unit, final_unit) = app.texte_curente().expect("texte");
     assert_eq!(
-        gmotion_core::norm(&martor_unit),
-        gmotion_core::norm(&final_unit),
+        gmotion_core::norm(martor_unit),
+        gmotion_core::norm(final_unit),
         "unirea ciclului de cursor schimba taierea blocurilor, nu rezultatul"
     );
 }
