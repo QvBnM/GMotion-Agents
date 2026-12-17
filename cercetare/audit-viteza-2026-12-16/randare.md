@@ -367,6 +367,14 @@ mai stranse. Alternativa fara nicio schimbare de aspect nu exista.
 
 ---
 
+**MASURAT INTRE TIMP (2026-12-17):** pe masina clientului, un clic pe un rand
+opreste interfata **163 ms**, cu `ms_comanda=0` — deci tot timpul e in
+redesenarea de dupa comanda, nu in logica listei. Gasirea asta si urmatoarea
+sunt candidatii. Cifrele si cadrele in
+`masuratori-client-2026-12-17.md`, M-CLIENT-5.
+
+---
+
 ## K-VIT-RANDARE-8 — Hasura din editor e o imagine repetata, desenata pe fiecare rand fara linie
 
 **Gravitate:** MEDIU
