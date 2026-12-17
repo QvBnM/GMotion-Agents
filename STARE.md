@@ -36,13 +36,27 @@ cd rust && cargo build --release -p gmotion-cli
 
 ## Urmatorul pas concret
 
-**2026-12-16 — etapa 52 (viteza pe masini fara placa video), ACTIVA.** Mihai
-a luat exe-ul 471 (randare software) si imaginea e tot sacadata pe un Windows
-Server fara placa video: nu mai e OpenGL-ul de dinainte (etapa 49), si
-reparatia trebuie sa tina pe orice masina fara placa video. Audit ostil numai
-pe viteza, pe patru zone, in `cercetare/audit-viteza-2026-12-16/`.
-**Urmatorul pas:** sumarul celor patru rapoarte, apoi reparatiile in ordinea
-costului, fiecare cu masuratoare inainte si dupa.
+**2026-12-16/17 — etapa 52 (viteza pe masini fara placa video), ACTIVA.**
+Sacadarea se vede si cu exe-ul 471 (randare software), deci nu e OpenGL-ul de
+dinainte (etapa 49). Audit ostil numai pe viteza, 51 de gasiri, sumarul si
+ordinea costului in `cercetare/audit-viteza-2026-12-16/README.md`.
+**Toate cele 6 CRITIC sunt reparate si unite** (#24 auditul, #25
+reparatiile; publicate, numarul 473): intro de 3 s (`intro::DURATA`),
+sortarea si filtrul listei fara alocari, bazele in `Arc`, indexuri in locul
+cautarilor liniare per pas de deploy, tranzitia dintre ecrane 0, marca
+oprita cand fereastra e in spate (alegerile lui Mihai sunt in `JURNAL.md`).
+**Urmatorul pas: cele 12 gasiri MARE**, in ordinea asta:
+K-VIT-UI-9 (filtrul fara alocari) e **gata pe branch-ul curent, neunit**;
+urmeaza UI-6, -7, -8 (editorul: SHA-256 si patru copii ale textului la
+fiecare redesenare), UI-10 (bataia de 120 ms), apoi MOTOR-1 si -2 (doua
+treceri peste acelasi text, normalizarea de 3-4 ori), apoi DATE-1 (toate
+sesiunile citite inainte de primul cadru), DATE-2 (conectare secventiala in
+fereastra) si DATE-3 (interogarea pe coloane). Ramane si bucata din
+K-VIT-UI-5: memorarea ecranului de deploy intre redesenari, care cere un
+contor de versiune pe editari. **Capcana:** `Obiect` din `model_lista` are
+campuri publice si se construieste in multe locuri — un camp nou (`id`
+precalculat) sparge toate constructiile; de aia filtrul foloseste tampoane
+reutilizate, nu un camp.
 
 **Etapa 53 (un singur exe), NEPORNITA.** Mihai, 2026-12-16: la release vrea
 un singur executabil, nu o lista de fisiere. Ce trebuie hotarat inainte
