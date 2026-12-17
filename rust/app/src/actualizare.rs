@@ -45,7 +45,7 @@ pub fn ce_arat(r: &Rezultat) -> (StareActualizare, Option<act::Manifest>) {
         Ok(act::Verdict::LaZi) => (StareActualizare::LaZi, None),
         Ok(act::Verdict::Noua(m)) => (
             StareActualizare::Noua {
-                commit: m.commit_scurt().to_string(),
+                versiune: m.afisata(),
                 data: m.data.clone(),
                 mesaj: m.mesaj.clone(),
             },
@@ -53,13 +53,13 @@ pub fn ce_arat(r: &Rezultat) -> (StareActualizare, Option<act::Manifest>) {
         ),
         Ok(act::Verdict::MaiNouaDecatPublicata(m)) => (
             StareActualizare::MaiNoua {
-                commit: m.commit_scurt().to_string(),
+                versiune: m.afisata(),
             },
             None,
         ),
         Ok(act::Verdict::Local(m)) => (
             StareActualizare::Local {
-                commit: m.commit_scurt().to_string(),
+                versiune: m.afisata(),
                 data: m.data.clone(),
             },
             None,
@@ -182,7 +182,7 @@ mod teste {
         let m = manifest();
         let (s, de_aplicat) = ce_arat(&Ok(act::Verdict::Noua(m.clone())));
         assert_eq!(de_aplicat, Some(m.clone()));
-        assert!(matches!(s, StareActualizare::Noua { ref commit, .. } if commit == "bbbbbbb"));
+        assert!(matches!(s, StareActualizare::Noua { ref versiune, .. } if versiune == "bbbbbbb"));
         for v in [
             act::Verdict::LaZi,
             act::Verdict::Local(m.clone()),

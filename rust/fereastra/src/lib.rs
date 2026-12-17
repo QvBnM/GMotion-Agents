@@ -122,24 +122,26 @@ pub enum StareActualizare {
     /// Verificarea ruleaza.
     Caut,
     LaZi,
-    /// Exista o versiune publicata mai noua: commit scurt, data, mesaj.
+    /// Exista o versiune publicata mai noua: numarul ei (`4.79`), data,
+    /// mesajul. Aplicatia trimite numarul, nu commit-ul: commit-ul ramane in
+    /// jurnal, omul citeste versiunea (Mihai, 2026-12-17).
     Noua {
-        commit: String,
+        versiune: String,
         data: String,
         mesaj: String,
     },
     /// Ruleaza ceva mai nou decat ce e publicat.
     MaiNoua {
-        commit: String,
+        versiune: String,
     },
     /// Binar compilat local: nu se stie din ce commit.
     Local {
-        commit: String,
+        versiune: String,
         data: String,
     },
     /// Se descarca versiunea noua.
     Descarc {
-        commit: String,
+        versiune: String,
     },
     /// Mesajul erorii, cu codul ei (`[GM-PLAT-012] ...`).
     Eroare(String),
@@ -161,31 +163,31 @@ pub fn text_actualizare(l: texte::Limba, ruleaza: &str, s: &StareActualizare) ->
             )
             .to_string(),
         StareActualizare::Noua {
-            commit,
+            versiune,
             data,
             mesaj,
         } => format!(
-            "{} {commit} ({}): {mesaj}",
+            "{} {versiune} ({}): {mesaj}",
             l.alege("Versiune noua publicata:", "New version published:"),
             data.get(..10).unwrap_or(data)
         ),
-        StareActualizare::MaiNoua { commit } => format!(
-            "{} {commit}.",
+        StareActualizare::MaiNoua { versiune } => format!(
+            "{} {versiune}.",
             l.alege(
                 "Rulezi o versiune mai noua decat cea publicata,",
                 "You are running a newer version than the published one,"
             )
         ),
-        StareActualizare::Local { commit, data } => format!(
-            "{} {commit} ({}).",
+        StareActualizare::Local { versiune, data } => format!(
+            "{} {versiune} ({}).",
             l.alege(
                 "Versiune compilata local, nu se stie din ce commit. Ultima publicata:",
                 "Locally built version, its commit is unknown. Latest published:"
             ),
             data.get(..10).unwrap_or(data)
         ),
-        StareActualizare::Descarc { commit } => format!(
-            "{} {commit}...",
+        StareActualizare::Descarc { versiune } => format!(
+            "{} {versiune}...",
             l.alege("Descarc si verific", "Downloading and checking")
         ),
         StareActualizare::Eroare(e) => format!(
@@ -5604,26 +5606,30 @@ mod teste {
     fn actualizarea_spune_ce_ruleaza_si_ce_e_publicat() {
         use StareActualizare as S;
         let noua = S::Noua {
-            commit: "bbbbbbb".into(),
+            versiune: "4.79".into(),
             data: "2026-12-05T10:00:00Z".into(),
             mesaj: "Bara".into(),
         };
-        let t = text_actualizare(texte::Limba::Romana, "0.1.0 aaaaaaa", &noua);
+        let t = text_actualizare(texte::Limba::Romana, "4.78 aaaaaaa", &noua);
         assert_eq!(
             t,
-            "Versiunea: 0.1.0 aaaaaaa\nVersiune noua publicata: bbbbbbb (2026-12-05): Bara"
+            "Versiunea: 4.78 aaaaaaa\nVersiune noua publicata: 4.79 (2026-12-05): Bara"
         );
         for l in texte::Limba::toate() {
             for s in [
                 S::Caut,
                 S::LaZi,
                 noua.clone(),
-                S::MaiNoua { commit: "c".into() },
+                S::MaiNoua {
+                    versiune: "4.80".into(),
+                },
                 S::Local {
-                    commit: "c".into(),
+                    versiune: "4.78".into(),
                     data: "d".into(),
                 },
-                S::Descarc { commit: "c".into() },
+                S::Descarc {
+                    versiune: "4.79".into(),
+                },
                 S::Eroare("[GM-PLAT-012] x".into()),
             ] {
                 let t = text_actualizare(l, "0.1.0", &s);

@@ -108,6 +108,24 @@ fn versiune(commit: Option<&'static str>, data: Option<&'static str>) -> Versiun
 }
 
 #[test]
+fn numarul_se_scrie_cu_punct() {
+    use gmotion_platforma::actualizare::afisare;
+    // acelasi calcul ca `unelte/note-release.py --doar-versiune`, care
+    // numeste release-ul: daca se schimba unul, se schimba amandoua
+    assert_eq!(afisare(478), "4.78");
+    assert_eq!(afisare(500), "5.00");
+    assert_eq!(afisare(4), "0.04");
+
+    // un binar publicat arata numarul, unul compilat local versiunea pachetului
+    let mut v = versiune(Some("a1b2c3d4e5"), Some("2026-12-17T10:00:00Z"));
+    assert_eq!(v.afisata(), "0.1.0");
+    assert_eq!(v.text(), "0.1.0 a1b2c3d (2026-12-17)");
+    v.numar = Some(478);
+    assert_eq!(v.afisata(), "4.78");
+    assert_eq!(v.text(), "4.78 a1b2c3d (2026-12-17)");
+}
+
+#[test]
 fn amprenta_e_sha256_cunoscut() {
     // SHA-256("abc"), din FIPS 180-2
     assert_eq!(

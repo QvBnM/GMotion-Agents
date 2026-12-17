@@ -2202,7 +2202,7 @@ pub fn actualizare(
         };
 
     let inlocuite = if de_aplicat {
-        format.progres(&format!("Descarc {} ({})...", m.commit_scurt(), m.data));
+        format.progres(&format!("Descarc {} ({})...", m.afisata(), m.data));
         act::curata(
             &director,
             &m.fisiere.keys().map(String::as_str).collect::<Vec<_>>(),
@@ -2234,7 +2234,8 @@ pub fn actualizare(
         Format::Text => {
             scrie!("Ruleaza            : GMotion {}", r.versiune);
             scrie!(
-                "Publicata          : {} ({}, {}) {}",
+                "Publicata          : {} ({}, {}, {}) {}",
+                m.afisata(),
                 m.commit_scurt(),
                 m.branch,
                 m.data,
