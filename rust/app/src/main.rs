@@ -576,7 +576,10 @@ fn ruleaza() -> Result<(), String> {
     // „--fara-meniu": direct in comparare, pentru cine lucreaza zilnic pe ea
     let fara_meniu = std::env::args().any(|a| a == "--fara-meniu");
     let mut conectare = Conectare::noua();
-    conectare.recente = stare::recente(&sesiuni, conectare.limba);
+    // compararile salvate se citesc pe alt fir, dupa primul cadru: citirea
+    // tuturor sesiunilor de pe disc tinea fereastra inchisa inainte sa apara
+    // ceva (K-VIT-DATE-1). Bara laterala porneste goala.
+    conectare.recente = Vec::new();
     conectare.instantaneu = argument("--sursa");
     if previzualizare && conectare.instantaneu.is_none() {
         match stare::cale_previzualizare() {
@@ -611,6 +614,7 @@ fn ruleaza() -> Result<(), String> {
     masoara("module", t);
 
     let stare = Rc::new(RefCell::new(Stare::noua(conectare, sesiuni)));
+    stare.borrow_mut().porneste_recente();
     {
         let nume: Vec<&str> = module.iter().map(String::as_str).collect();
         let m = &mut stare.borrow_mut().meniu;
@@ -677,6 +681,7 @@ fn ruleaza() -> Result<(), String> {
     masoara("configurare", t);
     // setarile din configurare care schimba comportamentul (F-B5)
     stare.borrow_mut().conectare.timeout_conectare_s = Some(cfg.timeout_conectare_s);
+    stare.borrow_mut().conectare.paralelism_citire = Some(cfg.paralelism_citire);
     stare.borrow_mut().uneste_implicit = cfg.uneste_cursor;
     // plierea liniilor identice: ce s-a ales ultima data (implicit, tot codul)
     editor_ui.set_pliaza_identicul(cfg.pliaza_identicul);
@@ -1287,8 +1292,8 @@ fn ruleaza() -> Result<(), String> {
                             ghidat: app
                                 .ghidat()
                                 .map(|g| (g.din_sursa, g.aplicate, g.sarite, g.terminat)),
-                            text_sursa: &text_sursa,
-                            text_final: &text_final,
+                            text_sursa,
+                            text_final,
                             salvat: &salvat,
                             probleme: &probleme,
                         },

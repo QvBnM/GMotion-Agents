@@ -190,6 +190,11 @@ pub struct Stare {
     /// urmatoarea desenare (etapa 16).
     pub coloana_noua: Option<StareColoana>,
     pub garda: Option<Lucru<pornire::Citit>>,
+    /// Lista de comparari salvate, citita pe alt fir. La pornire bara
+    /// laterala e goala si se umple dupa primul cadru: citirea tuturor
+    /// sesiunilor de pe disc tinea fereastra inchisa inainte sa apara ceva
+    /// (audit viteza 2026-12-16, K-VIT-DATE-1; ales de Mihai 2026-12-17).
+    pub recente_fir: Option<Lucru<Vec<Recenta>>>,
     /// „Difera in" si `+N −M` pentru toate obiectele modificate, calculate pe
     /// alt fir dupa comparare (etapa 19). Un receptor nou opreste firul vechi.
     pub detalii: Option<std::sync::mpsc::Receiver<DetaliiCalculate>>,
@@ -445,6 +450,7 @@ impl Stare {
             cautare_servere: None,
             coloana_noua: None,
             garda: None,
+            recente_fir: None,
             detalii: None,
             salvat_la: String::new(),
             uneste_implicit: false,
@@ -954,6 +960,23 @@ impl Stare {
                     }
                     self.rezultat_verificare = Some((cheie, r));
                     s_a_schimbat = true;
+                }
+            }
+        }
+        if let Some(l) = self.recente_fir.as_mut() {
+            if let Some(r) = l.verifica(limba) {
+                self.recente_fir = None;
+                match r {
+                    Ok(v) => {
+                        tracing::debug!(target: "gmotion::app", sesiuni = v.len(), "comparari salvate citite");
+                        self.conectare.recente = v;
+                        s_a_schimbat = true;
+                    }
+                    // bara ramane goala: comparari vechi lipsa nu opresc
+                    // lucrul, iar o comparare noua reface lista oricum
+                    Err(e) => {
+                        tracing::warn!(target: "gmotion::app", eroare = %e, "compararile salvate nu s-au putut citi")
+                    }
                 }
             }
         }
@@ -1698,7 +1721,7 @@ impl Stare {
         let app = self.app.as_ref()?;
         let cheie = app.obiect()?.cheie();
         let (_, final_) = app.texte_curente()?;
-        let cod = modul::aplica_alter(&final_, &cheie.1);
+        let cod = modul::aplica_alter(final_, &cheie.1);
         let setari = app.sursa().get(&cheie.1).and_then(|o| o.setari);
         Some(((cheie, cod), setari))
     }
@@ -1789,6 +1812,21 @@ impl Stare {
     /// Garda: se recitesc ambele baze, pe alt fir. `reciteste`, nu `compara`:
     /// garzii ii trebuie doar obiectele de acum, iar compararea intreaga tinea
     /// minute pe o baza mare (P4).
+    /// Citeste compararile salvate pe alt fir. Chemat o data, la pornire:
+    /// pana la primul raspuns bara laterala e goala. Celelalte locuri care
+    /// refac lista (o sesiune salvata, una stearsa) o fac tot pe firul
+    /// ferestrei — acolo exista deja o lista pe ecran si nu asteapta nimeni
+    /// primul cadru.
+    pub fn porneste_recente(&mut self) {
+        if self.recente_fir.is_some() {
+            return;
+        }
+        let (sesiuni, limba) = (self.sesiuni.clone(), self.conectare.limba);
+        self.recente_fir = Some(Lucru::porneste("comparari salvate", move || {
+            Ok(recente(&sesiuni, limba))
+        }));
+    }
+
     pub fn porneste_garda(&mut self) {
         if self.garda.is_some() {
             return;
@@ -1998,31 +2036,33 @@ pub fn recente(sesiuni: &gmotion_platforma::Sesiuni, limba: gmotion_core::Limba)
         .map(|s| {
             let baza = s.baze.first().cloned().unwrap_or_default();
             let revizuire = modul::Revizuire::din_sesiune(&s);
+            let editate = modul::Editari::din_sesiune(&s).numar();
             // ca in v3.4: cat s-a lucrat pe ea (revizuite, omise, texte
             // editate), nu doar revizuitele
             let parti = [
                 (revizuire.numar(), limba.alege("revizuite", "reviewed")),
                 (revizuire.numar_omise(), limba.alege("omise", "skipped")),
-                (
-                    modul::Editari::din_sesiune(&s).numar(),
-                    limba.alege("editate", "edited"),
-                ),
+                (editate, limba.alege("editate", "edited")),
             ];
+            let progres = parti
+                .iter()
+                .filter(|(n, _)| *n > 0)
+                .map(|(n, t)| format!("{n} {t}"))
+                .collect::<Vec<_>>()
+                .join(" · ");
+            let cand = gmotion_platforma::timp::iso_lizibil(&s.salvata);
+            // sesiunea e a noastra, deci campurile se muta, nu se copiaza:
+            // pe o lista lunga erau cateva alocari pe sesiune degeaba
             Recenta {
-                progres: parti
-                    .iter()
-                    .filter(|(n, _)| *n > 0)
-                    .map(|(n, t)| format!("{n} {t}"))
-                    .collect::<Vec<_>>()
-                    .join(" · "),
-                cand: gmotion_platforma::timp::iso_lizibil(&s.salvata),
-                sursa: s.referinta.clone(),
-                nume: s.nume.clone(),
-                auth: s.auth.clone(),
-                instantaneu: s.instantaneu.clone(),
-                utilizator: s.utilizator.clone(),
-                baze: s.baze.clone(),
-                server: s.server.clone(),
+                progres,
+                cand,
+                sursa: s.referinta,
+                nume: s.nume,
+                auth: s.auth,
+                instantaneu: s.instantaneu,
+                utilizator: s.utilizator,
+                baze: s.baze,
+                server: s.server,
                 baza,
             }
         })
@@ -2348,6 +2388,40 @@ mod teste {
         s.intra_in_offline();
         assert_eq!(s.ecran_tinta(), EcranAplicatie::Offline);
         assert_eq!(s.meniu.zona().id, crate::meniu::ID_OFFLINE);
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// K-VIT-DATE-1: bara laterala porneste goala, iar lista vine de pe
+    /// firul ei, la o bataie urmatoare.
+    #[test]
+    fn compararile_salvate_vin_de_pe_firul_lor() {
+        let (mut s, d) = stare("recente-fir");
+        s.meniu.sari_intrarea();
+        s.compara_offline("CREATE PROC q AS SELECT 1", "CREATE PROC q AS SELECT 2")
+            .expect("compara");
+        asteapta_offline(&mut s);
+        s.salveaza(None);
+        s.termina_salvarea();
+
+        let sesiuni =
+            gmotion_platforma::Sesiuni::in_director(modul::NUME, d.join("sesiuni")).unwrap();
+        let mut s2 = Stare::noua(Conectare::noua(), sesiuni);
+        s2.porneste_recente();
+        assert!(s2.conectare.recente.is_empty(), "porneste goala");
+        // firul raspunde la o bataie urmatoare, nu pe loc
+        for _ in 0..200 {
+            s2.verifica_lucrarile();
+            if s2.recente_fir.is_none() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(s2.recente_fir.is_none(), "firul a raspuns");
+        assert_eq!(
+            s2.conectare.recente.len(),
+            recente(&s2.sesiuni, gmotion_core::Limba::Romana).len(),
+            "aceeasi lista ca citirea pe firul ferestrei"
+        );
         std::fs::remove_dir_all(&d).ok();
     }
 

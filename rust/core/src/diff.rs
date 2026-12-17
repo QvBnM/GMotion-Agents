@@ -15,7 +15,7 @@ use regex::Regex;
 
 use crate::lexer::Fel;
 use crate::normalizare::{scor_maxim_posibil, scor_pe_tokeni, tokeni_scor, HINTURI};
-use crate::segmentare::{segmenteaza, split_statements, Segmentare};
+use crate::segmentare::{segmenteaza, Segmentare};
 use crate::seqmatch::{SequenceMatcher, Tag};
 
 static RE_TOKEN: Lazy<Regex> =
@@ -270,25 +270,21 @@ fn diff_intra_cu(a: &str, b: &str, filtru_cosmetic: bool) -> Option<(Vec<Segment
 /// bloc la mijloc, toate blocurile de dupa apar ca "modificate" desi sunt
 /// neatinse. Blocurile prea diferite intre ele nu sunt fortate intr-o pereche -
 /// raman stergere + adaugare, care descrie corect ce s-a intamplat.
-fn perechi_replace(bv: &[String], bn: &[String]) -> Vec<(usize, usize)> {
-    let (n, m) = (bv.len(), bn.len());
+fn perechi_replace(tv: &[&Vec<String>], tn: &[&Vec<String>]) -> Vec<(usize, usize, Option<f64>)> {
+    let (n, m) = (tv.len(), tn.len());
     if n == 0 || m == 0 {
         return Vec::new();
     }
     if n * m > MAX_PRODUS_ALINIERE {
-        return (0..n.min(m)).map(|i| (i, i)).collect();
+        return (0..n.min(m)).map(|i| (i, i, None)).collect();
     }
     // Un bloc fata de un singur bloc: nu exista alt candidat cu care sa se
     // confunde, deci pragul n-are pe cine sa apere. Fara regula asta, un
     // `SELECT` care a primit patru coloane (scor 24) iesea „sters" plus
     // „adaugat", pe randuri diferite, in loc de „modificat" fata in fata.
     if n == 1 && m == 1 {
-        return vec![(0, 0)];
+        return vec![(0, 0, None)];
     }
-
-    // token-urile se calculeaza o singura data per bloc, nu la fiecare pereche
-    let tv: Vec<Vec<String>> = bv.iter().map(|b| tokeni_scor(b)).collect();
-    let tn: Vec<Vec<String>> = bn.iter().map(|b| tokeni_scor(b)).collect();
 
     // Retezare exacta: o pereche a carei margine din lungimi e sub prag nu
     // poate trece pragul, iar DP-ul aduna scorul numai cand trece. Deci zero
@@ -299,7 +295,7 @@ fn perechi_replace(bv: &[String], bn: &[String]) -> Vec<(usize, usize)> {
             if scor_maxim_posibil(tv[i].len(), tn[j].len()) < PRAG_PERECHE {
                 continue;
             }
-            s[i][j] = scor_pe_tokeni(&tv[i], &tn[j]);
+            s[i][j] = scor_pe_tokeni(tv[i], tn[j]);
         }
     }
 
@@ -325,13 +321,15 @@ fn perechi_replace(bv: &[String], bn: &[String]) -> Vec<(usize, usize)> {
         }
     }
 
-    let mut perechi: Vec<(usize, usize)> = Vec::new();
+    let mut perechi: Vec<(usize, usize, Option<f64>)> = Vec::new();
     let (mut i, mut j) = (n, m);
     while i > 0 && j > 0 {
         match p[i][j] {
             1 => {
                 if s[i - 1][j - 1] >= PRAG_PERECHE {
-                    perechi.push((i - 1, j - 1));
+                    // scorul perechii se duce mai departe: `masoara_din` il
+                    // recalcula, cu tot cu tokenizare (K-VIT-MOTOR-1)
+                    perechi.push((i - 1, j - 1, Some(s[i - 1][j - 1])));
                 }
                 i -= 1;
                 j -= 1;
@@ -351,7 +349,7 @@ fn perechi_replace(bv: &[String], bn: &[String]) -> Vec<(usize, usize)> {
 /// aceleiasi imperecheri inseamna doua numere diferite pentru acelasi obiect
 /// (F-M4 din auditul din 2026-11-18: lista spunea „1 modificate", editorul
 /// „1 adaugate, 1 sterse").
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct RandPlan {
     tip: TipDiferenta,
     /// indicele blocului in referinta
@@ -360,6 +358,10 @@ struct RandPlan {
     j: Option<usize>,
     /// pozitia celuilalt capat al mutarii, in plan
     mutat_cu: Option<usize>,
+    /// scorul perechii, cand imperecherea l-a calculat deja (K-VIT-MOTOR-1).
+    /// `None` = nu s-a calculat (ancora, pereche de antet, cadere
+    /// pozitionala): atunci cine are nevoie de el il calculeaza, ca inainte.
+    scor: Option<f64>,
 }
 
 impl RandPlan {
@@ -369,6 +371,15 @@ impl RandPlan {
             i,
             j,
             mutat_cu: None,
+            scor: None,
+        }
+    }
+
+    /// Acelasi rand, cu scorul perechii deja calculat.
+    fn cu_scor(tip: TipDiferenta, i: Option<usize>, j: Option<usize>, scor: Option<f64>) -> Self {
+        Self {
+            scor,
+            ..Self::nou(tip, i, j)
         }
     }
 }
@@ -500,10 +511,10 @@ fn emite(
     plan: &mut Vec<RandPlan>,
     i: std::ops::Range<usize>,
     j: std::ops::Range<usize>,
-    perechi: &[(usize, usize, TipDiferenta)],
+    perechi: &[(usize, usize, TipDiferenta, Option<f64>)],
 ) {
     let (mut ii, mut jj) = (i.start, j.start);
-    for &(pi, pj, tip) in perechi {
+    for &(pi, pj, tip, scor) in perechi {
         while ii < pi {
             plan.push(RandPlan::nou(TipDiferenta::Sters, Some(ii), None));
             ii += 1;
@@ -512,7 +523,7 @@ fn emite(
             plan.push(RandPlan::nou(TipDiferenta::Adaugat, None, Some(jj)));
             jj += 1;
         }
-        plan.push(RandPlan::nou(tip, Some(pi), Some(pj)));
+        plan.push(RandPlan::cu_scor(tip, Some(pi), Some(pj), scor));
         ii = pi + 1;
         jj = pj + 1;
     }
@@ -577,26 +588,60 @@ fn banal_din_norm(n: &str) -> bool {
 struct Profil {
     chei: Vec<String>,
     banale: Vec<bool>,
-    tokeni: Vec<usize>,
+    /// Tokenii de scor ai fiecarui bloc, nu doar cati sunt: imperecherea si
+    /// masura ii recalculau fiecare pe ai ei (K-VIT-MOTOR-1 si -2). Pretul e
+    /// memorie, pe obiectul curent, nu pe toata baza.
+    tokeni: Vec<Vec<String>>,
 }
 
 impl Profil {
     fn din<'a>(blocuri: impl Iterator<Item = &'a str>) -> Self {
+        Self::din_perechi(blocuri.map(|b| (b, None)))
+    }
+
+    /// Ca [`Profil::din`], dar cu formele normalizate venite de la
+    /// segmentare, care le-a calculat oricum: o normalizare pe bloc in loc de
+    /// doua (K-VIT-MOTOR-2). `norme` trebuie sa fie `norm(&bloc)` pentru
+    /// fiecare bloc, in aceeasi ordine; daca lungimile nu se potrivesc se
+    /// cade inapoi pe calcul, ca sa nu existe doua raspunsuri posibile.
+    fn din_norme(blocuri: &[String], norme: &[String]) -> Self {
+        if blocuri.len() != norme.len() {
+            return Self::din(blocuri.iter().map(String::as_str));
+        }
+        Self::din_perechi(
+            blocuri
+                .iter()
+                .zip(norme)
+                .map(|(b, n)| (b.as_str(), Some(n.as_str()))),
+        )
+    }
+
+    fn din_perechi<'a>(blocuri: impl Iterator<Item = (&'a str, Option<&'a str>)>) -> Self {
         let mut p = Profil {
             chei: Vec::new(),
             banale: Vec::new(),
             tokeni: Vec::new(),
         };
-        for b in blocuri {
-            let n = crate::normalizare::norm(b);
-            p.chei.push(crate::segmentare::cheie_din_norm(&n));
-            p.banale.push(banal_din_norm(&n));
+        for (b, gata) in blocuri {
+            let calculata;
+            let n: &str = match gata {
+                Some(n) => n,
+                None => {
+                    calculata = crate::normalizare::norm(b);
+                    &calculata
+                }
+            };
+            p.chei.push(crate::segmentare::cheie_din_norm(n));
+            p.banale.push(banal_din_norm(n));
             // `tokeni_scor` normalizeaza dupa `unifica_linii`; fara `\r`
             // textul e acelasi, deci si forma
             p.tokeni.push(if b.contains('\r') {
-                tokeni_scor(b).len()
+                tokeni_scor(b)
             } else {
-                crate::normalizare::forma_scor(&n).split(' ').count()
+                crate::normalizare::forma_scor(n)
+                    .split(' ')
+                    .map(ToString::to_string)
+                    .collect()
             });
         }
         p
@@ -623,13 +668,7 @@ impl Profil {
 /// Blocurile banale care nu ancoreaza si antetul imperecheat cu antetul sunt
 /// abateri deliberate fata de v3.4; obiectele reale care le-au aratat sunt in
 /// `tests/aliniere_reala.rs`.
-fn plan_blocuri(
-    sv: &[String],
-    sn: &[String],
-    pv: &Profil,
-    pn: &Profil,
-    pozitionale: &mut usize,
-) -> Vec<RandPlan> {
+fn plan_blocuri(pv: &Profil, pn: &Profil, pozitionale: &mut usize) -> Vec<RandPlan> {
     let (kv, kn) = (&pv.chei[..], &pn.chei[..]);
     let (n, m) = (kv.len(), kn.len());
     let mut fixe: Vec<(usize, usize)> = Vec::new();
@@ -744,9 +783,9 @@ fn plan_blocuri(
     for (k, (gi, gj)) in goluri.iter().enumerate() {
         let ancore = &ancore_noi[k];
         // subgolurile dintre ancorele noi, unde decide scorul
-        let mut perechi: Vec<(usize, usize, TipDiferenta)> = ancore
+        let mut perechi: Vec<(usize, usize, TipDiferenta, Option<f64>)> = ancore
             .iter()
-            .map(|&(a, b)| (a, b, TipDiferenta::Egal))
+            .map(|&(a, b)| (a, b, TipDiferenta::Egal, None))
             .collect();
         let mut margini: Vec<(usize, usize)> = vec![(gi.start, gj.start)];
         margini.extend(ancore.iter().map(|&(a, b)| (a + 1, b + 1)));
@@ -771,7 +810,7 @@ fn plan_blocuri(
                     } else {
                         TipDiferenta::Modificat
                     };
-                    perechi.push((a, b, tip));
+                    perechi.push((a, b, tip, None));
                     libere_i.remove(0);
                     libere_j.remove(0);
                 }
@@ -779,19 +818,21 @@ fn plan_blocuri(
             if libere_i.is_empty() || libere_j.is_empty() {
                 continue;
             }
-            let bv: Vec<String> = libere_i.iter().map(|&k| sv[k].clone()).collect();
-            let bn: Vec<String> = libere_j.iter().map(|&k| sn[k].clone()).collect();
-            if bv.len() * bn.len() > MAX_PRODUS_ALINIERE {
+            // tokenii vin din profil: inainte se copiau textele blocurilor
+            // libere si se tokenizau din nou (K-VIT-MOTOR-1, -9)
+            let tv: Vec<&Vec<String>> = libere_i.iter().map(|&k| &pv.tokeni[k]).collect();
+            let tn: Vec<&Vec<String>> = libere_j.iter().map(|&k| &pn.tokeni[k]).collect();
+            if tv.len() * tn.len() > MAX_PRODUS_ALINIERE {
                 *pozitionale += 1;
             }
-            for (a, b) in perechi_replace(&bv, &bn) {
+            for (a, b, scor) in perechi_replace(&tv, &tn) {
                 let (ri, rj) = (libere_i[a], libere_j[b]);
                 let tip = if kv[ri] == kn[rj] {
                     TipDiferenta::Egal
                 } else {
                     TipDiferenta::Modificat
                 };
-                perechi.push((ri, rj, tip));
+                perechi.push((ri, rj, tip, scor));
             }
         }
         perechi.sort_by_key(|p| p.0);
@@ -834,10 +875,10 @@ pub fn compara(text_referinta: &str, text_curent: &str, uneste_cursor: bool) -> 
     let tinta = segmenteaza(text_curent, uneste_cursor);
     let sv: Vec<String> = referinta.blocuri.iter().map(|b| b.text.clone()).collect();
     let sn: Vec<String> = tinta.blocuri.iter().map(|b| b.text.clone()).collect();
-    let pv = Profil::din(sv.iter().map(String::as_str));
-    let pn = Profil::din(sn.iter().map(String::as_str));
+    let pv = Profil::din_norme(&sv, &referinta.normalizate);
+    let pn = Profil::din_norme(&sn, &tinta.normalizate);
     let mut segmente_pozitionale = 0usize;
-    let plan = plan_blocuri(&sv, &sn, &pv, &pn, &mut segmente_pozitionale);
+    let plan = plan_blocuri(&pv, &pn, &mut segmente_pozitionale);
     let mut blocuri_fara_cuvinte = 0usize;
     Comparare {
         randuri: randuri_din_plan(plan, &sv, &sn, &mut blocuri_fara_cuvinte),
@@ -984,6 +1025,7 @@ pub fn masoara(randuri: &[RandDiff]) -> Masura {
             r.tip,
             cu_tokeni(r.stanga.as_deref(), numara),
             cu_tokeni(r.dreapta.as_deref(), numara),
+            None,
         )
     }))
 }
@@ -992,11 +1034,15 @@ pub fn masoara(randuri: &[RandDiff]) -> Masura {
 /// interiorul blocurilor (partea scumpa). Asta foloseste lista de obiecte:
 /// doua apeluri ar construi planul de doua ori.
 pub fn rezumat_si_masura_rapide(text_referinta: &str, text_curent: &str) -> (String, Masura) {
-    let sv = split_statements(text_referinta, false);
-    let sn = split_statements(text_curent, false);
-    let pv = Profil::din(sv.iter().map(String::as_str));
-    let pn = Profil::din(sn.iter().map(String::as_str));
-    let plan = plan_blocuri(&sv, &sn, &pv, &pn, &mut 0);
+    let r = segmenteaza(text_referinta, false);
+    let t = segmenteaza(text_curent, false);
+    let nv = r.normalizate;
+    let nn = t.normalizate;
+    let sv: Vec<String> = r.blocuri.into_iter().map(|b| b.text).collect();
+    let sn: Vec<String> = t.blocuri.into_iter().map(|b| b.text).collect();
+    let pv = Profil::din_norme(&sv, &nv);
+    let pn = Profil::din_norme(&sn, &nn);
+    let plan = plan_blocuri(&pv, &pn, &mut 0);
     let numara = |t: TipDiferenta| plan.iter().filter(|r| r.tip == t).count();
     let rezumat = formateaza_rezumat(
         numara(TipDiferenta::Modificat),
@@ -1009,14 +1055,17 @@ pub fn rezumat_si_masura_rapide(text_referinta: &str, text_curent: &str) -> (Str
     let masura = masoara_din(plan.iter().map(|r| {
         (
             r.tip,
-            r.i.map(|i| (sv[i].as_str(), pv.tokeni[i])),
-            r.j.map(|j| (sn[j].as_str(), pn.tokeni[j])),
+            r.i.map(|i| (sv[i].as_str(), pv.tokeni[i].len())),
+            r.j.map(|j| (sn[j].as_str(), pn.tokeni[j].len())),
+            r.scor,
         )
     }));
     (rezumat, masura)
 }
 
-/// Fiecare parte vine cu numarul ei de tokeni de scor, deja calculat.
+/// Fiecare parte vine cu numarul ei de tokeni de scor, deja calculat, iar
+/// perechile `Modificat` si cu scorul lor, cand imperecherea l-a calculat
+/// (`None` = se calculeaza aici, ca inainte).
 #[allow(clippy::type_complexity)]
 fn masoara_din<'a>(
     randuri: impl Iterator<
@@ -1024,12 +1073,13 @@ fn masoara_din<'a>(
             TipDiferenta,
             Option<(&'a str, usize)>,
             Option<(&'a str, usize)>,
+            Option<f64>,
         ),
     >,
 ) -> Masura {
     let mut m = Masura::default();
     let (mut potrivit, mut total) = (0f64, 0f64);
-    for (tip, stanga, dreapta) in randuri {
+    for (tip, stanga, dreapta, scor) in randuri {
         let tok = |t: &Option<(&str, usize)>| t.map_or(0usize, |(_, n)| n);
         let r = Parti {
             stanga: stanga.map(|(t, _)| t),
@@ -1051,12 +1101,20 @@ fn masoara_din<'a>(
             }
             TipDiferenta::Modificat => {
                 m.modificate += 1;
-                let (a, b) = (
-                    tokeni_scor(r.stanga.unwrap_or("")),
-                    tokeni_scor(r.dreapta.unwrap_or("")),
-                );
-                let n = (a.len() + b.len()) as f64;
-                potrivit += n * scor_pe_tokeni(&a, &b) / 100.0;
+                // scorul si numarul de tokeni, cand vin gata de la
+                // imperechere: aceeasi functie pe acelasi text, deci aceleasi
+                // numere, fara a doua tokenizare (K-VIT-MOTOR-1)
+                let (n, s) = match (scor, stanga, dreapta) {
+                    (Some(s), Some((_, na)), Some((_, nb))) => ((na + nb) as f64, s),
+                    _ => {
+                        let (a, b) = (
+                            tokeni_scor(r.stanga.unwrap_or("")),
+                            tokeni_scor(r.dreapta.unwrap_or("")),
+                        );
+                        ((a.len() + b.len()) as f64, scor_pe_tokeni(&a, &b))
+                    }
+                };
+                potrivit += n * s / 100.0;
                 total += n;
             }
             TipDiferenta::Sters => {
@@ -1350,7 +1408,53 @@ mod teste {
         for (k, b) in blocuri.iter().enumerate() {
             assert_eq!(p.chei[k], cheie_bloc(b), "{b:?}");
             assert_eq!(p.banale[k], e_bloc_banal(b), "{b:?}");
-            assert_eq!(p.tokeni[k], tokeni_scor(b).len(), "{b:?}");
+            assert_eq!(p.tokeni[k], tokeni_scor(b), "{b:?}");
+        }
+    }
+
+    /// K-VIT-MOTOR-1: masura rapida (care primeste scorul perechii de la
+    /// imperechere) da exact ce da masura pe randurile diff-ului complet
+    /// (care il calculeaza din nou). Daca cele doua ar diferi, lista si
+    /// editorul ar spune doua numere pentru acelasi obiect (F-M4).
+    #[test]
+    fn masura_rapida_e_aceeasi_cu_masura_pe_randuri() {
+        let perechi = [
+            (
+                "UPDATE t SET a = 1\n\nUPDATE t SET b = 2\n\nUPDATE t SET c = 3",
+                "UPDATE t SET a = 1\n\nEXEC p_nou\n\nUPDATE t SET b = 2\n\nUPDATE t SET c = 9",
+            ),
+            (
+                "SELECT a, b FROM dbo.t WHERE x = 1",
+                "SELECT a, b, c FROM dbo.t WHERE x = 2",
+            ),
+            ("BEGIN\nSELECT 1\nEND", "BEGIN\nSELECT 1\nSELECT 2\nEND"),
+            ("CREATE PROC p AS SELECT 1", "CREATE VIEW p AS SELECT 2"),
+            (
+                "SELECT 1\nUNION ALL\nSELECT 2",
+                "SELECT 1\nUNION ALL\nSELECT 3",
+            ),
+        ];
+        for (a, b) in perechi {
+            let rapida = rezumat_si_masura_rapide(a, b).1;
+            let pe_randuri = masoara(&diff_aliniat(a, b));
+            assert_eq!(rapida, pe_randuri, "{a:?} -> {b:?}");
+        }
+    }
+
+    /// K-VIT-MOTOR-2: profilul cu formele primite de la segmentare e identic
+    /// cu cel care si le calculeaza singur, pe acelasi text — inclusiv cand
+    /// lungimile nu se potrivesc (atunci se cade inapoi pe calcul).
+    #[test]
+    fn profilul_cu_forme_gata_e_acelasi() {
+        let cod = "SELECT 1\nUNION ALL\n\nSELECT 2\n\nPRINT 'a\r\n  b'\n\nCOMMIT TRAN;";
+        let s = segmenteaza(cod, false);
+        let blocuri: Vec<String> = s.blocuri.iter().map(|b| b.text.clone()).collect();
+        let singur = Profil::din(blocuri.iter().map(String::as_str));
+        for norme in [s.normalizate.clone(), Vec::new()] {
+            let cu_forme = Profil::din_norme(&blocuri, &norme);
+            assert_eq!(cu_forme.chei, singur.chei, "norme={}", norme.len());
+            assert_eq!(cu_forme.banale, singur.banale, "norme={}", norme.len());
+            assert_eq!(cu_forme.tokeni, singur.tokeni, "norme={}", norme.len());
         }
     }
 

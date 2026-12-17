@@ -248,6 +248,8 @@ pub fn instantaneu(
             if !baza.is_empty() {
                 format.progres(&format!("[{}/{n}] citesc {baza}...", i + 1));
             }
+            // comanda din terminal nu se anuleaza din interfata
+            true
         })
         .map_err(|e| e.to_string())?;
 
@@ -363,13 +365,14 @@ fn ruleaza_comparare(
     let mut citite = s
         .obiecte_multe(&toate_nume, &mut |i, _, baza| {
             if baza.is_empty() {
-                return;
+                return true;
             }
             if i == 0 {
                 format.progres(&format!("Citesc martorul {baza}..."));
             } else {
                 format.progres(&format!("[{i}/{n_altele}] citesc {baza}..."));
             }
+            true
         })
         .map_err(|e| e.to_string())?
         .into_iter();

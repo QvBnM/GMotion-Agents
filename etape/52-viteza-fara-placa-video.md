@@ -75,8 +75,45 @@ Fiecare gasire: `Unde:` (fisier si linie), cum se reproduce, cat costa
   publicat ca numarul 473). Trei dintre ele schimba ce se vede si le-a ales
   Mihai: intro de 3 s, tranzitia dintre ecrane taiata, marca oprita cand
   fereastra nu e in fata (`JURNAL.md`).
+- **2026-12-17** Gasirile MARE din interfata si primele doua din motor:
+  UI-6..UI-10 (indexuri tinute minte in loc de reconstruite, cautari liniare
+  scoase, filtrul fara alocari), MOTOR-2 (formele normalizate vin de la
+  segmentare, o normalizare pe bloc in loc de doua-trei) si MOTOR-3
+  (variantele de majuscule cautate printr-un index, nu prin toata baza).
+  Ramane zona pornire/conectare.
 - **2026-12-17** Pornit pe gasirile MARE. K-VIT-UI-9 (filtrul listei fara
   alocari, cu tampoane reutilizate) gata pe `claude/viteza-mare-*`. Urmeaza
   UI-6, -7, -8, -10, apoi motorul, apoi pornirea si conectarea.
+
+- **2026-12-17** MOTOR-1: scorul perechii de blocuri se duce din
+  imperechere pana in masura (nu se mai recalculeaza, cu tot cu tokenizare),
+  profilul tine tokenii intregi (nu doar cati sunt), iar scorul pe obiect
+  imprumuta tokenii din forma normalizata in loc sa-i copieze unul cate unul.
+  Masurat pe corpusul real, in `--release`: 0,624 -> 0,472 ms pe obiect
+  diferit (scor 0,164 -> 0,132, rezumat 0,459 -> 0,340), adica **-24%**.
+  Ce **nu** s-a facut din propunerea auditului: scorul pe obiect tot
+  normalizeaza textul intreg separat de segmentare — formele pe blocuri nu se
+  pot lipi ca sa dea forma intregului fara a presupune ca `norm` e
+  distributiva pe linii, si aia ar fi exact genul de presupunere care
+  desparte doua motoare.
+
+- **2026-12-17** DATE-1, partea care nu schimba nimic din ce se vede:
+  starile modulului se citesc direct din `Value`, fara copia in adanc a
+  arborelui sesiunii, si pornirea masoara pasul `recente` (nu era masurat
+  deloc). Masurat in `--release` pe o sesiune de 16,7 MB: 26,8 -> 8,5 ms pe
+  sesiune, -68%. **Ramane de decis** (schimba ce se vede, deci asteapta
+  alegerea lui Mihai): bara laterala sa porneasca goala si sa se umple dupa
+  primul cadru, pe un fir de lucru, in loc sa tina fereastra inchisa pana se
+  citesc toate sesiunile.
+
+- **2026-12-17** DATE-2: fereastra citeste bazele bifate prin
+  `obiecte_multe`, adica pe conexiuni paralele, ca `gmotion compara` de mult.
+  Inainte deschidea o conexiune noua pe baza, in bucla (pe VPN, zeci de
+  secunde in plus). Paralelismul nu mai e constanta 4: implicit `min(4,
+  max(2, fire))`, si se poate fixa din `paralelism_citire` in
+  `configurare.json` (0 = automat, pana la 16) — pe un server cu doua fire,
+  patru conexiuni pot fi mai rele decat doua. „Anuleaza" a ramas: progresul
+  poate spune `false`, si atunci nu se mai porneste nicio citire si se intorc
+  doar bazele terminate.
 
 ## Ce a iesit altfel decat planul

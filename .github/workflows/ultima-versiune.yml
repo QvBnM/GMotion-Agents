@@ -347,7 +347,7 @@ jobs:
           set -euo pipefail
           GMOTION_DATA=$(python3 -c "import json;print(json.load(open('iesire/versiune.json'))['data'])")
           NUMAR=$(python3 -c "import json;print(json.load(open('iesire/versiune.json'))['numar'])")
-          NOTE="Ultima versiune GMotion: ${GITHUB_SHA:0:7}, $GMOTION_DATA.
+          NOTE="**GMotion $NUMAR** — ${GITHUB_SHA:0:7}, $GMOTION_DATA.
 
           Descarca gmotion-ui.exe, pune-l intr-un folder al tau si porneste-l.
           **gmotion-ui.exe e aplicatia cu fereastra.** gmotion.exe e aceeasi logica
@@ -363,7 +363,7 @@ jobs:
             gh api -X PATCH "repos/$GH_REPO/releases/$ID" -F draft=false >/dev/null
           fi
           if ! gh release view ultima >/dev/null 2>&1; then
-            gh release create ultima --target "$GITHUB_SHA" --title "Ultima versiune" --notes "$NOTE"
+            gh release create ultima --target "$GITHUB_SHA" --title "GMotion $NUMAR" --notes "$NOTE"
           fi
           # 1. exe-urile sub numele cu numar (`descarca` din manifest): nume
           # noi, nu le citeste nimeni inca. Manifestul publicat acum arata
@@ -400,7 +400,7 @@ jobs:
           echo "release $ID"
           gh api -X PATCH "repos/$GH_REPO/releases/$ID" \
             -f target_commitish="$GITHUB_SHA" \
-            -f name="Ultima versiune (${GITHUB_SHA:0:7}, ${GMOTION_DATA:0:10})" \
+            -f name="GMotion $NUMAR" \
             -f body="$NOTE" -F draft=true >/dev/null
           gh api -X PATCH "repos/$GH_REPO/releases/$ID" \
             -F draft=false -f make_latest=true \

@@ -299,6 +299,15 @@ impl PanouDetalii {
 /// Previzualizarile calculate pentru un model, pe indexul diferentei.
 type Previzualizari = std::collections::HashMap<usize, Vec<LiniePrevizualizare>>;
 
+/// Lungimea si un hash necriptografic al textului: ne trebuie doar sa se
+/// schimbe cand se schimba textul, nu sa reziste la coliziuni cautate.
+fn amprenta_ieftina(text: &str) -> (usize, u64) {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut h);
+    (text.len(), h.finish())
+}
+
 /// Cheia modelului tinut minte in `Aplicatie::model`.
 ///
 /// O stare noua de care depinde modelul trebuie pusa aici (si in `cheie_model`):
@@ -307,8 +316,11 @@ type Previzualizari = std::collections::HashMap<usize, Vec<LiniePrevizualizare>>
 struct CheieModel {
     baza: String,
     id: String,
-    /// Amprenta textului din dreapta (final sau al bazei).
-    text: String,
+    /// Amprenta textului din dreapta (final sau al bazei): lungimea si un
+    /// hash necriptografic. Era SHA-256 peste tot textul, recalculat la
+    /// fiecare redesenare a editorului — 3-7 ms pentru un obiect de 1 MB,
+    /// pe un procesor fara accelerare (audit viteza 2026-12-16, K-VIT-UI-6).
+    text: (usize, u64),
     manual: bool,
     uneste_cursorul: bool,
 }
@@ -360,6 +372,9 @@ pub struct Aplicatie {
     /// mouse-ul trece de mai multe ori peste aceeasi sageata (C5 din
     /// `cercetare/audit-qa-2026-11-22.md`).
     previzualizari: std::cell::RefCell<Option<(CheieModel, Previzualizari)>>,
+    /// Derivate pure ale textului, tinute minte pe aceeasi cheie ca modelul.
+    are_cursor: std::cell::RefCell<Option<(CheieModel, bool)>>,
+    probleme: std::cell::RefCell<Option<(CheieModel, Vec<gmotion_core::structura::Problema>)>>,
     /// De cate ori s-a calculat o previzualizare (pentru test, ca la model).
     calcule_previzualizare: std::cell::Cell<u64>,
     /// A cata comparare e asta. Dat de un numarator, la construire: ce s-a
@@ -567,6 +582,8 @@ impl Aplicatie {
             model: std::cell::RefCell::default(),
             refaceri_model: std::cell::Cell::new(0),
             previzualizari: std::cell::RefCell::default(),
+            are_cursor: std::cell::RefCell::default(),
+            probleme: std::cell::RefCell::default(),
             calcule_previzualizare: std::cell::Cell::new(0),
             id_comparare: urmatorul_id_comparare(),
             refuzat_in_plan: false,
@@ -753,9 +770,25 @@ impl Aplicatie {
     /// Obiectul curent are un cursor, deci butonul „Uneste ciclul cursor"
     /// are ce face.
     pub fn are_cursor(&self) -> bool {
-        self.obiect()
-            .and_then(|o| self.texte(&o.baza, &o.id()))
-            .is_some_and(|(a, b)| gmotion_core::are_cursor(a) || gmotion_core::are_cursor(b))
+        // segmenteaza doua texte intregi: la fiecare redesenare a editorului
+        // era sute de milisecunde pe un obiect mare (audit viteza
+        // 2026-12-16, K-VIT-UI-8). Raspunsul depinde doar de cheia modelului.
+        let calcul = || {
+            self.obiect()
+                .and_then(|o| self.texte(&o.baza, &o.id()))
+                .is_some_and(|(a, b)| gmotion_core::are_cursor(a) || gmotion_core::are_cursor(b))
+        };
+        let Some(cheie) = self.cheie_model() else {
+            return calcul();
+        };
+        if let Some((c, v)) = self.are_cursor.borrow().as_ref() {
+            if *c == cheie {
+                return *v;
+            }
+        }
+        let v = calcul();
+        *self.are_cursor.borrow_mut() = Some((cheie, v));
+        v
     }
 
     /// Obiectul curent are text final (deci „Reset" are ce face), si e scris
@@ -774,9 +807,24 @@ impl Aplicatie {
         if !self.stare_text_final().0 {
             return Vec::new();
         }
-        self.texte_curente()
-            .map(|(_, final_)| gmotion_core::structura::verifica(&final_))
-            .unwrap_or_default()
+        // tokenizeaza tot textul final: memorat pe aceeasi cheie ca modelul
+        // (audit viteza 2026-12-16, K-VIT-UI-8)
+        let calcul = || {
+            self.texte_curente()
+                .map(|(_, final_)| gmotion_core::structura::verifica(final_))
+                .unwrap_or_default()
+        };
+        let Some(cheie) = self.cheie_model() else {
+            return calcul();
+        };
+        if let Some((c, v)) = self.probleme.borrow().as_ref() {
+            if *c == cheie {
+                return v.clone();
+            }
+        }
+        let v = calcul();
+        *self.probleme.borrow_mut() = Some((cheie, v.clone()));
+        v
     }
 
     /// Se poate anula ceva cu Ctrl+Z.
@@ -786,11 +834,11 @@ impl Aplicatie {
 
     /// Textul curent al obiectului din dreapta (final sau al bazei) si cel al
     /// sursei: ce arata „Copiaza" si ce se editeaza de mana.
-    pub fn texte_curente(&self) -> Option<(String, String)> {
+    pub fn texte_curente(&self) -> Option<(&str, &str)> {
         let (baza, id) = self.cheia_curenta()?;
         let r = self.rand(&baza, &id)?;
         let (a, b) = self.texte(&baza, &id)?;
-        Some((a.to_string(), self.editari.curent(r, b).to_string()))
+        Some((a, self.editari.curent(r, b)))
     }
 
     pub fn ecran(&self) -> Ecran {
@@ -926,7 +974,7 @@ impl Aplicatie {
         Some(CheieModel {
             baza,
             id,
-            text: gmotion_core::calc_hash(text),
+            text: amprenta_ieftina(text),
             manual,
             uneste_cursorul: self.uneste_cursorul,
         })
@@ -1501,8 +1549,8 @@ impl Aplicatie {
         }
         let grup = self.model_editor()?.grupuri.get(k).cloned()?;
         let (sursa, curent) = self.texte_curente()?;
-        let rezultat = gmotion_core::aplica_blocuri(&sursa, &curent, self.uneste_cursorul, &grup);
-        let v = previzualizare(&curent, &rezultat, 2, 12);
+        let rezultat = gmotion_core::aplica_blocuri(sursa, curent, self.uneste_cursorul, &grup);
+        let v = previzualizare(curent, &rezultat, 2, 12);
         self.calcule_previzualizare
             .set(self.calcule_previzualizare.get() + 1);
         let mut c = self.previzualizari.borrow_mut();
@@ -2163,7 +2211,7 @@ mod teste {
         let mut a = aplicatie();
         a.comanda(Comanda::Selecteaza(0));
         a.comanda(Comanda::Deschide);
-        let baza = a.texte_curente().expect("texte").1;
+        let baza = a.texte_curente().expect("texte").1.to_string();
         let linii = baza.lines().count();
         assert_eq!(a.plasat_altundeva(), None);
         // pe locul sugerat: fara semnal
@@ -2715,6 +2763,36 @@ mod teste {
         assert!(!a.are_cursor(), "pA n-are cursor");
     }
 
+    /// `are_cursor` e tinut minte pe cheia modelului (K-VIT-UI-8): la
+    /// schimbarea obiectului trebuie recalculat, nu dat din memorie.
+    #[test]
+    fn are_cursor_tinut_minte_urmeaza_obiectul_ales() {
+        const CICLU: &str = "CREATE PROC dbo.pC AS\n\
+            DECLARE c CURSOR FOR SELECT id FROM dbo.T;\n\
+            OPEN c;\n\
+            CLOSE c;\n\
+            DEALLOCATE c;";
+        let fara = "CREATE PROC dbo.pA AS SELECT 1";
+        let sursa = modul::pregateste(&[obiect_db("pA", fara), obiect_db("pC", CICLU)]);
+        let tinta = modul::pregateste(&[
+            obiect_db("pA", "CREATE PROC dbo.pA AS SELECT 2"),
+            obiect_db("pC", &CICLU.replace("dbo.T", "dbo.T2")),
+        ]);
+        let tinte = vec![("Client1".to_string(), tinta)];
+        let c = modul::compara("Ref", &sursa, &tinte, |_| {});
+        let mut a = Aplicatie::noua(c.randuri, sursa, tinte, Revizuire::noua());
+        let mut vazut = Vec::new();
+        for i in 0..2 {
+            a.comanda(Comanda::Selecteaza(i));
+            vazut.push((a.id_obiect().unwrap_or_default(), a.are_cursor()));
+            // a doua chemare vine din memorie: acelasi raspuns
+            assert_eq!(a.are_cursor(), vazut[i].1);
+        }
+        let cu_cursor: Vec<&(String, bool)> = vazut.iter().filter(|(_, v)| *v).collect();
+        assert_eq!(cu_cursor.len(), 1, "doar pC are cursor: {vazut:?}");
+        assert!(cu_cursor[0].0.contains("pC"), "{vazut:?}");
+    }
+
     #[test]
     fn deschiderea_duce_in_editor_si_esc_inapoi() {
         let mut a = aplicatie();
@@ -2772,7 +2850,10 @@ mod teste {
         a.comanda(Comanda::Selecteaza(p));
         a.comanda(Comanda::Deschide);
         assert_eq!(a.ecran(), Ecran::Editor);
-        let (sursa, final_) = a.texte_curente().expect("texte");
+        let (sursa, final_) = a
+            .texte_curente()
+            .map(|(x, y)| (x.to_string(), y.to_string()))
+            .expect("texte");
         assert!(!sursa.is_empty() && final_.is_empty(), "Modificata e goala");
         assert!(a.numar_diferente() >= 1, "codul intreg e o diferenta");
         // „Aplica toate" aduce tot codul: exact ce se va crea la deploy
@@ -3086,7 +3167,10 @@ mod teste {
             bloc,
             loc: Some(gmotion_core::Loc::Insereaza(linii)),
         }));
-        let (sursa, curent) = a.texte_curente().expect("texte");
+        let (sursa, curent) = a
+            .texte_curente()
+            .map(|(x, y)| (x.to_string(), y.to_string()))
+            .expect("texte");
         assert!(
             curent.starts_with(baza),
             "Modificata ramane intreaga in fata"
@@ -3107,7 +3191,7 @@ mod teste {
 
         // pe locul sugerat: exact ce face „Aplica"
         assert!(a.comanda(Comanda::Plaseaza { bloc, loc: None }));
-        let lasat = a.texte_curente().expect("texte").1;
+        let lasat = a.texte_curente().expect("texte").1.to_string();
         a.comanda(Comanda::Anuleaza);
         a.comanda(Comanda::AplicaDiferenta(Some(0)));
         assert_eq!(a.texte_curente().expect("texte").1, lasat);
@@ -3292,7 +3376,7 @@ mod teste {
         assert_eq!(a.model_editor().unwrap().diferente.len(), 0);
         let (_, curent) = a.texte_curente().unwrap();
         assert_eq!(
-            gmotion_core::normalizeaza(&curent),
+            gmotion_core::normalizeaza(curent),
             gmotion_core::normalizeaza(sursa)
         );
     }

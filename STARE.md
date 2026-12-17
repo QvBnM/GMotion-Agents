@@ -6,7 +6,7 @@
 >
 > Ordinea de pornire e in `CLAUDE.md`, sectiunea 0.
 
-**Actualizat:** 2026-12-16 · etapa 52 ACTIVA (`etape/52-viteza-fara-placa-video.md`); etapa 51 AMANATA; etapa 50 AMANATA (echipa merge; ramane proba cu PR cazut); etapele 49 si 48 AMANATE (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
+**Actualizat:** 2026-12-17 · etapa 52 ACTIVA (`etape/52-viteza-fara-placa-video.md`); etapele 54 (design) si 53 NEPORNITE; etapa 51 AMANATA; etapa 50 AMANATA (echipa merge; ramane proba cu PR cazut); etapele 49 si 48 AMANATE (asteapta proba lui Mihai); etapa 47 INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45, 44 si 41 AMANATE; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
 **Poarta:** verde, 1150 teste (pe `main`, dupa #20), wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
 
 > **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`
@@ -45,35 +45,40 @@ reparatiile; publicate, numarul 473): intro de 3 s (`intro::DURATA`),
 sortarea si filtrul listei fara alocari, bazele in `Arc`, indexuri in locul
 cautarilor liniare per pas de deploy, tranzitia dintre ecrane 0, marca
 oprita cand fereastra e in spate (alegerile lui Mihai sunt in `JURNAL.md`).
-**Urmatorul pas: cele 12 gasiri MARE**, in ordinea asta:
-K-VIT-UI-9 (filtrul fara alocari) e **gata pe branch-ul curent, neunit**;
-urmeaza UI-6, -7, -8 (editorul: SHA-256 si patru copii ale textului la
-fiecare redesenare), UI-10 (bataia de 120 ms), apoi MOTOR-1 si -2 (doua
-treceri peste acelasi text, normalizarea de 3-4 ori), apoi DATE-1 (toate
-sesiunile citite inainte de primul cadru), DATE-2 (conectare secventiala in
-fereastra) si DATE-3 (interogarea pe coloane). Ramane si bucata din
-K-VIT-UI-5: memorarea ecranului de deploy intre redesenari, care cere un
-contor de versiune pe editari. **Capcana:** `Obiect` din `model_lista` are
+**Gata pe branch-ul curent, neunit (PR #26):** UI-6, -7, -8 (editorul:
+amprenta ieftina in locul SHA-256, `are_cursor` si problemele textului tinute
+minte), UI-9 (filtrul fara alocari), UI-10 (indexul listei construit o data,
+nu la fiecare lot de detalii), MOTOR-2 (`Segmentare::normalizate`: formele
+normalizate vin de la segmentare, o normalizare pe bloc in loc de doua-trei)
+MOTOR-3 (variantele de majuscule printr-un index lenes, nu prin toata baza)
+si MOTOR-1 (scorul perechii dus din imperechere pana in masura, tokenii
+tinuti in profil: 0,624 -> 0,472 ms pe obiect diferit, masurat in release pe
+corpusul real). DATE-1: starile se citesc fara copia in adanc (26,8 -> 8,5 ms
+la 16,7 MB) si bara laterala porneste goala, umpluta dupa primul cadru (ales
+de Mihai). DATE-2: bazele se citesc in paralel, cu `paralelism_citire` in
+configurare. **Urmatorul pas: DATE-3** — interogarea cere coloane care nu se
+folosesc. **Sesiune noua pentru el** (Mihai, 2026-12-17: un task = o sesiune,
+ca sa nu se umfle contextul); **PR #27 se uneste intai** (#26 s-a unit cand
+avea doar primul commit, restul au ramas pe branch). Ramane si K-VIT-UI-5: memorarea ecranului de deploy intre
+redesenari, care cere un contor de versiune pe editari. **Capcana:** `Obiect` din `model_lista` are
 campuri publice si se construieste in multe locuri — un camp nou (`id`
 precalculat) sparge toate constructiile; de aia filtrul foloseste tampoane
 reutilizate, nu un camp.
 
-**Etapa 53 (un singur exe), NEPORNITA.** Mihai, 2026-12-16: la release vrea
-un singur executabil, nu o lista de fisiere. Ce trebuie hotarat inainte
-(subsistemul Windows, puntea pentru instalarile vechi) e in
-`etape/53-un-singur-exe.md`.
+**Etapele 53 (un singur exe la release) si 54 (design de fereastra, in trei
+pasi: kamikaze, cine repara, cine verifica dupa) sunt NEPORNITE.** Ce trebuie
+hotarat inainte e in fisierele lor din `etape/`.
 
 **Echipa de PR-uri merge** (etapa 50, din 2026-12-16): secretul
-`CLAUDE_CODE_OAUTH_TOKEN` e pus, iar pe #22 testerul a dat 11/11 pe 2017 si
-2022, managerul a dat „unire", a unit PR-ul, a deschis issue-ul „Decizii
-pentru revizuirea finala" (#23) si a pornit publicarea cu `workflow_dispatch`
-(un push facut de bot nu porneste workflow-uri). **Ramas de probat:** un PR
-cu o proba cazuta sau cu verdict „asteapta" **nu** trebuie sa se uneasca.
+`CLAUDE_CODE_OAUTH_TOKEN` e pus; pe #22 testerul a dat 11/11 pe 2017 si 2022,
+managerul a unit PR-ul, a deschis #23 si a pornit publicarea cu
+`workflow_dispatch` (un push de bot nu porneste workflow-uri). **Ramas de
+probat:** un PR cu proba cazuta sau verdict „asteapta" **nu** se uneste.
 
 **Istoric, pe scurt:** auditul Kamikaze (115 gasiri) e reparat, in afara de
-K-LIVRARE-13 (decizia lui Mihai); vezi
-`cercetare/audit-kamikaze-2026-12-14/README.md`. Etapa 51 (SQL Server 2008 si
-Windows 7) e unita si publicata, amanata pana la probele reale ale lui Mihai.
+K-LIVRARE-13 (decizia lui Mihai): `cercetare/audit-kamikaze-2026-12-14/`.
+Etapa 51 (SQL 2008, Windows 7) e unita si publicata, amanata pana la probele
+lui Mihai.
 
 ---
 

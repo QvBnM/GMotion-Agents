@@ -432,6 +432,12 @@ impl Bloc {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Segmentare {
     pub blocuri: Vec<Bloc>,
+    /// Forma normalizata a fiecarui bloc din `blocuri`, in aceeasi ordine si
+    /// de aceeasi lungime: exact `norm(&bloc.text)`. Segmentarea o calculeaza
+    /// oricum (ii trebuie la `UNION` si la filtrarea blocurilor goale) si
+    /// pana la 2026-12-17 o arunca, iar imperecherea o refacea
+    /// (K-VIT-MOTOR-2). Cine n-are nevoie de ea o ignora.
+    pub normalizate: Vec<String>,
     /// Cate instructiuni au fost declarate terminate cu forta, la plafonul
     /// [`MAX_LINII_INSTRUCTIUNE`]. Peste zero, blocurile din jur pot fi taiate
     /// altfel decat o cere gramatica — se **spune**, nu se degradeaza in
@@ -757,19 +763,25 @@ pub fn segmenteaza(cod: &str, uneste_cursor: bool) -> Segmentare {
     // de ea atat la testul de UNION, cat si la filtrarea finala.
     let normalizate: Vec<String> = blocuri.iter().map(|b| norm(&b.text)).collect();
     let mut rezultat: Vec<Bloc> = Vec::with_capacity(blocuri.len());
+    // aceleasi forme, pastrate pentru blocurile ramase: cine imperecheaza
+    // blocurile le cerea din nou, inca o normalizare pe bloc (K-VIT-MOTOR-2)
+    let mut norme_finale: Vec<String> = Vec::with_capacity(blocuri.len());
     let mut i = 0usize;
     while i < blocuri.len() {
         if RE_UNION_LA_FINAL.is_match(&normalizate[i]) && i + 1 < blocuri.len() {
             // blocul unit se renormalizeaza; e singurul caz in care forma
             // precalculata nu mai corespunde
             let unit = uneste(&blocuri[i..=i + 1]);
-            if !norm(&unit.text).is_empty() {
+            let n = norm(&unit.text);
+            if !n.is_empty() {
                 rezultat.push(unit);
+                norme_finale.push(n);
             }
             i += 2;
         } else {
             if !normalizate[i].is_empty() {
                 rezultat.push(blocuri[i].clone());
+                norme_finale.push(normalizate[i].clone());
             }
             i += 1;
         }
@@ -777,6 +789,7 @@ pub fn segmenteaza(cod: &str, uneste_cursor: bool) -> Segmentare {
 
     Segmentare {
         blocuri: rezultat,
+        normalizate: norme_finale,
         instructiuni_retezate: retezate,
         normalizari,
     }
@@ -943,6 +956,26 @@ mod teste {
     fn linii_start_sare_peste_goluri() {
         let cod = "SELECT 1\n\nSELECT 2";
         assert_eq!(linii_start(&segmenteaza(cod, false)), vec![0, 2]);
+    }
+
+    /// Formele pastrate sunt exact `norm` pe textul blocului, si tot atatea
+    /// cate blocuri (K-VIT-MOTOR-2: cine le foloseste in locul unui calcul
+    /// nou trebuie sa primeasca acelasi raspuns).
+    #[test]
+    fn formele_normalizate_corespund_blocurilor() {
+        let coduri = [
+            "SELECT 1\nUNION ALL\n\nSELECT 2\n\nSELECT 3",
+            "CREATE PROC p AS\nBEGIN\n\nSELECT 1\n\nUNION ALL\nSELECT 2\n\nEND",
+            "-- doar comentariu\n\nGO\n\nUPDATE t SET a = 1 WHERE b = 2",
+            "DECLARE c CURSOR FOR SELECT 1\nFETCH NEXT FROM c\nDEALLOCATE c",
+        ];
+        for cod in coduri {
+            for uneste in [false, true] {
+                let s = segmenteaza(cod, uneste);
+                let asteptat: Vec<String> = s.blocuri.iter().map(|b| norm(&b.text)).collect();
+                assert_eq!(s.normalizate, asteptat, "cod={cod:?} uneste={uneste}");
+            }
+        }
     }
 
     /// Blocul unit de `UNION` nu e subsir al textului original (liniile goale

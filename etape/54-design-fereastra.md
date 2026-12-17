@@ -1,0 +1,53 @@
+# Etapa 54 — Design de fereastra: audit, reparare, verificare
+
+**Stare:** NEPORNITA
+**Branch:** —
+**Deschisa:** — · **Incheiata:** —
+
+## Scop
+
+Mihai (2026-12-17): dupa ce se termina optimizarea, o sesiune dedicata **numai
+designului ferestrei** — `rust/fereastra`, machetele `.slint`, textele si
+capturile — cu trei roluri separate, in ordinea asta:
+
+1. **Kamikaze pe design.** Audit ostil, dedicat, pe o singura intrebare: ce e
+   gresit sau urat in interfata. Nu atinge codul; scrie gasirile, fiecare cu
+   locul ei, o captura si o gravitate, ca auditul de viteza
+   (`cercetare/audit-viteza-2026-12-16/`).
+2. **Cine repara.** Altcineva decat cel care a auditat, pornit pe gasiri de
+   sus in jos, cu `docs/agenti/fereastra.md` citit inainte. O reparatie care
+   schimba ce se vede se intreaba, nu se decide singura (ca intro-ul si
+   tranzitia din etapa 52).
+3. **Cine verifica dupa reparatii.** Al treilea pas, cerut explicit: se uita
+   daca ce s-a reparat **chiar e reparat** si daca **modificarile n-au adus
+   alte probleme** — randuri mutate, texte taiate, contrast pierdut, ecrane
+   care nu se mai string la latime mica (etapa 49). Capturi inainte si dupa,
+   pe aceleasi ecrane.
+
+## Criterii de terminare
+
+- [ ] Raportul kamikaze in `cercetare/audit-design-<data>/`, cu gasirile
+      numerotate si cu gravitati.
+- [ ] Gasirile CRITIC si MARE reparate, sau notate de ce nu.
+- [ ] Trecerea de verificare incheiata, cu verdict pe fiecare reparatie:
+      „merge", „nu merge", „a adus altceva".
+- [ ] Poarta verde si capturi noi in `capturi/`.
+- [ ] `STARE.md`, jurnalul etapei si `JURNAL.md` la zi.
+
+## Pasi
+
+1. Se deschide etapa (nu inainte sa se inchida partea de viteza).
+2. Kamikaze dedicat pe design.
+3. Reparatiile, de sus in jos.
+4. Trecerea de verificare dupa reparatii.
+5. Probele lui Mihai pe masina lui.
+
+## Jurnal de lucru
+
+- **2026-12-17** Scrisa, la cererea lui Mihai, ca sa nu se piarda fluxul in
+  trei pasi (audit -> reparare -> verificare dupa reparatii). Nepornita:
+  asteapta sfarsitul etapei 52.
+
+## Ce a iesit altfel decat planul
+
+—

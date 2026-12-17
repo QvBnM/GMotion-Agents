@@ -1,6 +1,6 @@
 # gmotion-app
 
-<!-- api-hash: 128fce7311a110ec -->
+<!-- api-hash: 9d1b667a2fe7eb4a -->
 
 ## Rol
 
@@ -36,6 +36,7 @@ contractul.
 | `Aplicatie::{panou_detalii, impact_obiect, dependente_obiect, nota_obiect}`, `PanouDetalii` | panoul de detalii din lista |
 | `Aplicatie::{taburi, arbore, cu_taburi, mesaj_tab}`, `MesajTab`, `StareColoana`, `taburi_in_sesiune`, `taburi_din_sesiune` | taburile, arborele si coloana din editor |
 | `Aplicatie::{lucrari_detalii, pune_detalii, pune_detalii_multe}`, `LucruDetalii` | detaliile calculate pe alt fir, dupa cheie; `LucruDetalii` tine bazele in `Arc`, nu copii ale textelor |
+| `Aplicatie::texte_curente` | textul sursei si cel curent din dreapta, imprumutate (`&str`), nu copiate |
 | `Aplicatie::bazele` | sursa si tintele, de impartit fara copie (firul de detalii, ecranul de deploy) |
 | `Aplicatie::{cu_vederea, cu_vederea_implicita, cu_ecranul, cu_restrangerea, preia_starea, deschide_cheia, pozitia_cheii, revizuire_de_salvat}` | recomparare, unirea cu sesiunea, deschiderea unui obiect; randul de acum al obiectului clicat |
 | `Aplicatie::{plan, decizii_cazute, marcheaza_deployate, id_comparare, amprenta_texte_finale, refuzat_in_plan, randuri_vizibile, exporta_csv, tinte}` | planul de deploy si exportul |
@@ -46,6 +47,7 @@ contractul.
 | Element | Ce face |
 |---|---|
 | `stare::Stare` | starea binarului fara Slint: formularul, compararea pe fir, sesiunea, deploy-ul, exportul |
+| `Stare::{porneste_recente, recente_fir}` | compararile salvate, citite pe alt fir: bara laterala porneste goala si se umple la o bataie urmatoare (K-VIT-DATE-1) |
 | `stare::{EcranAplicatie, BARA_LATA, CONTINUT_MINIM, AUTH_*}`, `Stare::ecran_tinta` | **singurul loc unde se decide ce ecran se arata**, si cand se strange bara |
 | `stare::{SalvareAmanata, AMANARE_SALVARE, CheieVerificare, rezumat_verificare, AmprentaScript, ObiectKit, comenzi_pe_scurt}` | salvarea grupata, „Verifica pe server", Kit SQL |
 | `deploy::{StareDeploy, Cheie, Deschis, asigura_planul, ecran, Garda, PasAfisat, EroareScriere, ...}` | ecranul de deploy: garda pe obiecte recitite, scrierea cu revenirea |
