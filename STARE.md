@@ -202,3 +202,9 @@ Lucruri care te-ar face sa gresesti chiar acum, daca nu le stii:
   `cargo check` si pe windows-msvc, dar verificarea e **sarita in modul
   `rapid`** — deci inainte de a declara gata cod `cfg(windows)`, rulezi poarta
   completa.
+- **CI verde nu probeaza nici SQL Server 2008, nici Windows 7 (2026-12-17).**
+  Cea mai veche imagine din `echipa.yml` e 2017 (sub ea Microsoft nu publica
+  imagini), iar `exe-win7` ruleaza pe `windows-latest`: verifica static
+  antetul PE, nu porneste nimic pe 7. Nu raporta „merge pe 2008/7" pe baza
+  unui CI verde; de ce, si cat prinde totusi verificarea statica, in
+  `etape/51-compatibilitate-2008.md`.

@@ -55,4 +55,18 @@ Server 2008+, iar exe-urile publicate pornesc si se actualizeaza pe Windows
   si incarcarea intarziata a `combase.dll` tin. Raman doar probele reale ale lui
   Mihai (SQL Server 2008 / 2008 R2, Windows 7 / Server 2008 R2).
 
+- **2026-12-17** Gaura, scrisa explicit ca sa n-o mai descopere cineva a doua
+  oara: cele doua criterii nebifate de mai sus nu sunt doar „neprobate inca",
+  ci **neprobabile in CI**. Sub SQL Server 2017 nu exista imagini de
+  container, deci 2008 si 2008 R2 nu se pot pune in `echipa.yml` niciodata;
+  iar `exe-win7` ruleaza pe `windows-latest`, deci nu porneste nimic pe
+  Windows 7 — compileaza pentru `x86_64-win7-windows-msvc` si verifica static
+  antetul PE (`unelte/importuri-win7.py`: subsistem <= 6.1 si importuri
+  despre care stim ca lipsesc pe 7). Verificarea statica e utila — prinde o
+  dependinta noua care trage un API post-7 — dar lista ei e a ce stim ca
+  lipseste, nu a tot ce exista pe 7: o functie noua din afara listei trece.
+  Consecinta pentru oricine citeste CI-ul: **verde nu inseamna „merge pe
+  2008/7"**. Pana la probele lui Mihai, afirmatia ramane nesustinuta, si asta
+  e singurul lucru care tine etapa deschisa. Capcana e pusa si in `STARE.md`.
+
 ## Ce a iesit altfel decat planul
