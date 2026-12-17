@@ -289,6 +289,15 @@ jobs:
         with:
           persist-credentials: false
 
+      # `rust/fereastra` trage `yeslogic-fontconfig-sys`, care compileaza cod C
+      # si cere headerele de sistem. Lipsesc pe un runner curat, si fara ele
+      # cad clippy si testele (prima rulare a jobului, 2026-12-17).
+      # `xkbcommon` nu intra aici: `xkbcommon-dl` il incarca dinamic.
+      - name: Pachete de sistem
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libfontconfig1-dev
+
       - name: Rust
         run: |
           rustup toolchain install stable --profile minimal \
