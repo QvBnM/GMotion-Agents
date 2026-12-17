@@ -39,68 +39,169 @@ pub struct Coloana {
     pub identitate: bool,
 }
 
+/// Numele unui obiect in paranteze drepte, scris direct in `out`: `[nume]`,
+/// cu `]` dublat. Scrie pe loc, ca sa nu alocam doua siruri (un `replace` si
+/// un `format!`) pe fiecare coloana (K-VIT-DATE-3).
+fn scrie_paranteze(out: &mut String, s: &str) {
+    out.push('[');
+    for c in s.chars() {
+        if c == ']' {
+            out.push(']');
+        }
+        out.push(c);
+    }
+    out.push(']');
+}
+
+/// Tipul coloanei, scris direct in `out`. Vezi `tip_coloana` pentru forma.
+fn scrie_tip(out: &mut String, c: &Coloana) {
+    use std::fmt::Write as _;
+    // numele tipului, cu litere mici, fara un `String` intermediar
+    let mic = |out: &mut String| out.extend(c.tip.chars().map(|x| x.to_ascii_lowercase()));
+    let este = |n: &str| c.tip.eq_ignore_ascii_case(n);
+    // lungimea e in octeti; `imparte` = octeti pe caracter; -1 = `max`
+    let lungime = |out: &mut String, imparte: i32| {
+        if c.lungime < 0 {
+            out.push_str("max");
+        } else {
+            let _ = write!(out, "{}", c.lungime / imparte);
+        }
+    };
+    if este("varchar") || este("char") || este("varbinary") || este("binary") {
+        mic(out);
+        out.push('(');
+        lungime(out, 1);
+        out.push(')');
+    } else if este("nvarchar") || este("nchar") {
+        mic(out);
+        out.push('(');
+        lungime(out, 2);
+        out.push(')');
+    } else if este("decimal") || este("numeric") {
+        mic(out);
+        let _ = write!(out, "({},{})", c.precizie, c.scala);
+    } else if este("datetime2") || este("time") || este("datetimeoffset") {
+        mic(out);
+        let _ = write!(out, "({})", c.scala);
+    } else if este("float") && c.precizie != 53 {
+        // `float(53)` e implicitul; altfel se spune
+        let _ = write!(out, "float({})", c.precizie);
+    } else {
+        mic(out);
+    }
+}
+
 /// Tipul coloanei cum s-ar scrie intr-un `CREATE TABLE`: `varchar(50)`,
 /// `nvarchar(max)`, `decimal(18,2)`, `datetime2(3)`, `int`.
 pub fn tip_coloana(c: &Coloana) -> String {
-    let t = c.tip.to_ascii_lowercase();
-    let lungime = |imparte: i32| {
-        if c.lungime < 0 {
-            "max".to_string()
-        } else {
-            (c.lungime / imparte).to_string()
-        }
-    };
-    match t.as_str() {
-        "varchar" | "char" | "varbinary" | "binary" => format!("{t}({})", lungime(1)),
-        // lungimea e in octeti: doi pe caracter
-        "nvarchar" | "nchar" => format!("{t}({})", lungime(2)),
-        "decimal" | "numeric" => format!("{t}({},{})", c.precizie, c.scala),
-        "datetime2" | "time" | "datetimeoffset" => format!("{t}({})", c.scala),
-        // `float(53)` e implicitul; altfel se spune
-        "float" if c.precizie != 53 => format!("float({})", c.precizie),
-        _ => t,
-    }
+    let mut s = String::new();
+    scrie_tip(&mut s, c);
+    s
+}
+
+/// Cat rezervam pentru definitia unui tabel, ca sa nu creasca `String`-ul din
+/// aproape in aproape: antetul, plus o linie pe coloana.
+fn capacitate(schema: &str, nume: &str, coloane: &[Coloana]) -> usize {
+    let antet = "CREATE TABLE [].[] (\n".len() + schema.len() + nume.len();
+    let pe_coloana = coloane
+        .iter()
+        .map(|c| c.nume.len() + c.tip.len() + 24)
+        .sum::<usize>();
+    antet + pe_coloana + 2
 }
 
 /// Definitia sintetica a unui tabel: `CREATE TABLE [schema].[nume] (`, o
 /// coloana pe linie, `)`. O linie pe coloana, ca o coloana lipsa sau
 /// schimbata sa fie exact o linie diferita in editor.
+///
+/// Scrie intr-un singur `String` cu capacitate rezervata: inainte erau un
+/// `Vec<String>` cu cate un `format!` pe coloana si un `join` la final, adica
+/// ordinul a cinci alocari pe coloana (K-VIT-DATE-3).
 pub fn definitie_tabel(schema: &str, nume: &str, coloane: &[Coloana]) -> String {
-    let paranteze = |s: &str| format!("[{}]", s.replace(']', "]]"));
-    let mut linii = vec![format!(
-        "CREATE TABLE {}.{} (",
-        paranteze(schema),
-        paranteze(nume)
-    )];
-    let n = coloane.len();
-    for (i, c) in coloane.iter().enumerate() {
-        linii.push(format!(
-            "    {} {}{} {}{}",
-            paranteze(&c.nume),
-            tip_coloana(c),
-            if c.identitate { " IDENTITY" } else { "" },
-            if c.null { "NULL" } else { "NOT NULL" },
-            if i + 1 < n { "," } else { "" }
-        ));
-    }
-    linii.push(")".to_string());
-    linii.join("\n")
+    let mut s = String::with_capacity(capacitate(schema, nume, coloane));
+    scrie_definitie_tabel(&mut s, schema, nume, coloane);
+    s
 }
 
-/// Tabelele, din randurile coloanelor (sortate pe tabel, apoi pe coloana):
-/// un `Obiect` de tip `U` pe tabel.
-pub fn tabele_din_coloane(
-    randuri: impl IntoIterator<Item = (String, String, Coloana, Option<String>, Option<String>)>,
-) -> Vec<Obiect> {
-    let mut out: Vec<Obiect> = Vec::new();
-    let mut coloane: Vec<Coloana> = Vec::new();
-    let mut curent: Option<(String, String, Option<String>, Option<String>)> = None;
-    let inchide = |cur: Option<(String, String, Option<String>, Option<String>)>,
-                   col: &mut Vec<Coloana>,
-                   out: &mut Vec<Obiect>| {
-        if let Some((schema, nume, modificat, creat)) = cur {
-            out.push(Obiect {
-                definitie: definitie_tabel(&schema, &nume, col),
+/// Ca `definitie_tabel`, dar intr-un tampon dat (reutilizat intre tabele).
+fn scrie_definitie_tabel(s: &mut String, schema: &str, nume: &str, coloane: &[Coloana]) {
+    s.push_str("CREATE TABLE ");
+    scrie_paranteze(s, schema);
+    s.push('.');
+    scrie_paranteze(s, nume);
+    s.push_str(" (\n");
+    let n = coloane.len();
+    for (i, c) in coloane.iter().enumerate() {
+        s.push_str("    ");
+        scrie_paranteze(s, &c.nume);
+        s.push(' ');
+        scrie_tip(s, c);
+        if c.identitate {
+            s.push_str(" IDENTITY");
+        }
+        s.push(' ');
+        s.push_str(if c.null { "NULL" } else { "NOT NULL" });
+        if i + 1 < n {
+            s.push(',');
+        }
+        s.push('\n');
+    }
+    s.push(')');
+}
+
+/// Strange randurile de coloana (sortate pe tabel, apoi pe coloana) in
+/// `Obiect`-e, rand cu rand.
+///
+/// Exista ca sa nu mai treaca randurile printr-un `Vec` intermediar de
+/// tupluri cu cate patru `String` si doua `Option<String>` pe **fiecare**
+/// rand de coloana (K-VIT-DATE-3): schema, numele tabelului si datele lui
+/// sunt aceleasi pe tot tabelul, deci se aloca o data pe tabel, cand se
+/// schimba tabelul, nu o data pe coloana. Pe o baza cu 200.000 de coloane
+/// asta scoate ordinul a doua milioane de alocari.
+#[derive(Default)]
+pub struct StrangeTabele {
+    out: Vec<Obiect>,
+    coloane: Vec<Coloana>,
+    curent: Option<(String, String, Option<String>, Option<String>)>,
+}
+
+impl StrangeTabele {
+    pub fn nou() -> Self {
+        Self::default()
+    }
+
+    /// Un rand de coloana. `schema` si `nume` se compara ca `&str`: nu se
+    /// aloca nimic cat timp randurile vin din acelasi tabel.
+    pub fn adauga(
+        &mut self,
+        schema: &str,
+        nume: &str,
+        coloana: Coloana,
+        modificat: Option<&str>,
+        creat: Option<&str>,
+    ) {
+        let acelasi = self
+            .curent
+            .as_ref()
+            .is_some_and(|(s, n, _, _)| s == schema && n == nume);
+        if !acelasi {
+            self.inchide();
+            self.curent = Some((
+                schema.to_string(),
+                nume.to_string(),
+                modificat.map(str::to_string),
+                creat.map(str::to_string),
+            ));
+        }
+        self.coloane.push(coloana);
+    }
+
+    fn inchide(&mut self) {
+        if let Some((schema, nume, modificat, creat)) = self.curent.take() {
+            let mut definitie = String::with_capacity(capacitate(&schema, &nume, &self.coloane));
+            scrie_definitie_tabel(&mut definitie, &schema, &nume, &self.coloane);
+            self.out.push(Obiect {
+                definitie,
                 schema,
                 nume,
                 tip: TIP_TABEL.to_string(),
@@ -110,20 +211,26 @@ pub fn tabele_din_coloane(
                 semnat: false,
             });
         }
-        col.clear();
-    };
-    for (schema, nume, c, modificat, creat) in randuri {
-        let acelasi = curent
-            .as_ref()
-            .is_some_and(|(s, n, _, _)| *s == schema && *n == nume);
-        if !acelasi {
-            inchide(curent.take(), &mut coloane, &mut out);
-            curent = Some((schema, nume, modificat, creat));
-        }
-        coloane.push(c);
+        self.coloane.clear();
     }
-    inchide(curent.take(), &mut coloane, &mut out);
-    out
+
+    /// Tabelele stranse pana acum; inchide si tabelul in lucru.
+    pub fn termina(mut self) -> Vec<Obiect> {
+        self.inchide();
+        self.out
+    }
+}
+
+/// Tabelele, din randurile coloanelor (sortate pe tabel, apoi pe coloana):
+/// un `Obiect` de tip `U` pe tabel.
+pub fn tabele_din_coloane(
+    randuri: impl IntoIterator<Item = (String, String, Coloana, Option<String>, Option<String>)>,
+) -> Vec<Obiect> {
+    let mut s = StrangeTabele::nou();
+    for (schema, nume, c, modificat, creat) in randuri {
+        s.adauga(&schema, &nume, c, modificat.as_deref(), creat.as_deref());
+    }
+    s.termina()
 }
 
 #[cfg(test)]
@@ -202,5 +309,80 @@ mod teste {
         assert_eq!(t[1].definitie.lines().count(), 3);
         assert_eq!(t[0].modificat.as_deref(), Some("2026-11-22 10:00:00"));
         assert!(tabele_din_coloane(Vec::new()).is_empty());
+    }
+
+    /// `scrie_paranteze` dubleaza `]`, ca inainte `replace(']', "]]")`. Un nume
+    /// cu paranteza in el e rar, dar daca evadarea se strica iese un
+    /// `CREATE TABLE` nevalid si tabelul pare diferit la fiecare comparare.
+    #[test]
+    fn parantezele_din_nume_se_dubleaza() {
+        let d = definitie_tabel("sch]ema", "ta]bel", &[col("co]l", "int", 4, 10, 0, false)]);
+        assert_eq!(
+            d,
+            "CREATE TABLE [sch]]ema].[ta]]bel] (\n    [co]]l] int NOT NULL\n)"
+        );
+    }
+
+    /// Acumulatorul compara schema **si** numele: acelasi nume de tabel in
+    /// doua scheme sunt doua tabele, nu unul cu coloanele lipite.
+    #[test]
+    fn acelasi_nume_in_doua_scheme_da_doua_tabele() {
+        let mut s = StrangeTabele::nou();
+        s.adauga(
+            "dbo",
+            "T",
+            col("a", "int", 4, 10, 0, false),
+            Some("d1"),
+            None,
+        );
+        s.adauga(
+            "alt",
+            "T",
+            col("b", "int", 4, 10, 0, false),
+            Some("d2"),
+            None,
+        );
+        let t = s.termina();
+        assert_eq!(t.len(), 2);
+        assert_eq!((t[0].schema.as_str(), t[1].schema.as_str()), ("dbo", "alt"));
+        // tamponul de coloane se goleste intre tabele: o coloana fiecare
+        assert_eq!(t[0].definitie.lines().count(), 3);
+        assert_eq!(t[1].definitie.lines().count(), 3);
+        assert_eq!(t[1].modificat.as_deref(), Some("d2"));
+    }
+
+    /// `tabele_din_coloane` e doar un ambalaj peste acumulator: aceleasi
+    /// randuri trebuie sa dea exact aceleasi obiecte pe ambele drumuri.
+    #[test]
+    fn ambalajul_da_acelasi_rezultat_ca_acumulatorul() {
+        let randuri = [("dbo", "A", "x"), ("dbo", "A", "y"), ("dbo", "B", "z")];
+        let prin_ambalaj = tabele_din_coloane(randuri.iter().map(|(s, t, c)| {
+            (
+                s.to_string(),
+                t.to_string(),
+                col(c, "int", 4, 10, 0, false),
+                Some("2026-12-17 09:00:00".to_string()),
+                None,
+            )
+        }));
+        let mut acc = StrangeTabele::nou();
+        for (s, t, c) in randuri {
+            acc.adauga(
+                s,
+                t,
+                col(c, "int", 4, 10, 0, false),
+                Some("2026-12-17 09:00:00"),
+                None,
+            );
+        }
+        let prin_acumulator = acc.termina();
+        assert_eq!(prin_ambalaj.len(), prin_acumulator.len());
+        for (a, b) in prin_ambalaj.iter().zip(prin_acumulator.iter()) {
+            assert_eq!(a.definitie, b.definitie);
+            assert_eq!(
+                (&a.schema, &a.nume, &a.modificat),
+                (&b.schema, &b.nume, &b.modificat)
+            );
+        }
     }
 }

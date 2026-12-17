@@ -13,6 +13,11 @@ serde_json = "1"
 thiserror = "2"
 tracing = "0.1"
 
+# Doar pentru `Stream`/`try_next`: interogarea de coloane se consuma rand cu
+# rand (`into_row_stream`), nu intr-un `Vec<Row>` intreg (K-VIT-DATE-3). Era
+# deja in arbore, ca dependinta a lui tiberius; aici doar devine directa.
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+
 # Driver TDS nativ, pur Rust: scoate complet cerinta de driver ODBC instalat pe
 # masina tinta. Vezi JURNAL.md pentru decizia tiberius vs odbc-api.
 #

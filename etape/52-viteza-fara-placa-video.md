@@ -116,4 +116,20 @@ Fiecare gasire: `Unde:` (fisier si linie), cum se reproduce, cat costa
   poate spune `false`, si atunci nu se mai porneste nicio citire si se intorc
   doar bazele terminate.
 
+- **2026-12-17** DATE-3, numai partea Rust. Gasirea spunea „interogarea cere
+  coloane care nu se folosesc" si nu e adevarat: toate cele 11 coloane cerute
+  ajung in `CREATE TABLE`-ul sintetic sau in datele obiectului. Risipa era
+  alta, si masurata acum, nu estimata: pe 200.000 de randuri de coloana (5000
+  de tabele x 40), in release, conversia costa **149 ms, 3.168.351 de alocari
+  si 97 MB** — auditul estimase ~1,5 M alocari, jumatate din realitate. Trei
+  taieturi: interogarea se consuma rand cu rand (`into_row_stream`), iar
+  randurile primei interogari se elibereaza inainte de a doua; schema, numele
+  tabelului si datele lui se copiaza **o data pe tabel**, nu pe fiecare
+  coloana (`tabele::StrangeTabele`); `definitie_tabel` scrie intr-un singur
+  `String` cu capacitate rezervata, in loc de `Vec<String>` + `join`. Dupa:
+  **23,9 ms, 430.017 alocari, 13 MB** (6,2x / 7,4x / 7,5x). Un banc din afara
+  repo-ului compara cele doua drumuri si verifica ca dau obiecte identice,
+  camp cu camp. Partea de SQL n-a fost atinsa, si `futures-util` a devenit
+  dependinta directa in `rust/db`: ambele in `JURNAL.md`.
+
 ## Ce a iesit altfel decat planul

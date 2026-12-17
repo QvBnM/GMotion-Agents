@@ -7,7 +7,7 @@
 > Ordinea de pornire e in `CLAUDE.md`, sectiunea 0.
 
 **Actualizat:** 2026-12-17 · etapa 52 ACTIVA (`etape/52-viteza-fara-placa-video.md`); etapele 54 (design) si 53 NEPORNITE; etapa 51 AMANATA; etapa 50 AMANATA (echipa merge; ramane proba cu PR cazut); etapele 49 si 48 AMANATE (asteapta proba lui Mihai); etapa 47 INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45, 44 si 41 AMANATE; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
-**Poarta:** verde, 1150 teste (pe `main`, dupa #20), wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
+**Poarta:** verde, 1164 teste (pe `claude/date-3-coloane`), wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
 
 > **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`
 > ramane cum e). Acolo `main` e protejat: intra pe el doar un PR, unit cu
@@ -45,25 +45,26 @@ reparatiile; publicate, numarul 473): intro de 3 s (`intro::DURATA`),
 sortarea si filtrul listei fara alocari, bazele in `Arc`, indexuri in locul
 cautarilor liniare per pas de deploy, tranzitia dintre ecrane 0, marca
 oprita cand fereastra e in spate (alegerile lui Mihai sunt in `JURNAL.md`).
-**Gata pe branch-ul curent, neunit (PR #26):** UI-6, -7, -8 (editorul:
-amprenta ieftina in locul SHA-256, `are_cursor` si problemele textului tinute
-minte), UI-9 (filtrul fara alocari), UI-10 (indexul listei construit o data,
-nu la fiecare lot de detalii), MOTOR-2 (`Segmentare::normalizate`: formele
-normalizate vin de la segmentare, o normalizare pe bloc in loc de doua-trei)
-MOTOR-3 (variantele de majuscule printr-un index lenes, nu prin toata baza)
-si MOTOR-1 (scorul perechii dus din imperechere pana in masura, tokenii
-tinuti in profil: 0,624 -> 0,472 ms pe obiect diferit, masurat in release pe
-corpusul real). DATE-1: starile se citesc fara copia in adanc (26,8 -> 8,5 ms
-la 16,7 MB) si bara laterala porneste goala, umpluta dupa primul cadru (ales
-de Mihai). DATE-2: bazele se citesc in paralel, cu `paralelism_citire` in
-configurare. **Urmatorul pas: DATE-3** — interogarea cere coloane care nu se
-folosesc. **Sesiune noua pentru el** (Mihai, 2026-12-17: un task = o sesiune,
-ca sa nu se umfle contextul); **PR #27 se uneste intai** (#26 s-a unit cand
-avea doar primul commit, restul au ramas pe branch). Ramane si K-VIT-UI-5: memorarea ecranului de deploy intre
-redesenari, care cere un contor de versiune pe editari. **Capcana:** `Obiect` din `model_lista` are
-campuri publice si se construieste in multe locuri — un camp nou (`id`
-precalculat) sparge toate constructiile; de aia filtrul foloseste tampoane
-reutilizate, nu un camp.
+**Unite (#27):** UI-6..10, MOTOR-1..3, DATE-1 si DATE-2. Cifrele masurate si
+ce a ales Mihai la fiecare stau in jurnalul etapei 52 si in `JURNAL.md`.
+
+**DATE-3 e gata pe branch-ul curent** (`claude/date-3-coloane`): interogarea
+de coloane se consuma rand cu rand in loc de `Vec<Row>` intreg, datele
+tabelului se copiaza o data pe tabel (`tabele::StrangeTabele`), iar
+`definitie_tabel` scrie intr-un singur `String`. Pe 200.000 de randuri de
+coloana, in release: **149 -> 23,9 ms, 3,17 M -> 430 k alocari, 97 -> 13 MB**.
+Nu se cereau „coloane care nu se folosesc" (toate cele 11 se folosesc) si
+**partea de SQL nu s-a atins**, fiindca schimba ce se cere de pe server: de ce,
+in jurnalul etapei 52.
+
+**Urmatorul pas: DATE-4** (jurnalul: scriere nebufferata plus a doua formatare
+pe eveniment, si un `warn!` pe fiecare obiect criptat) si **DATE-5** (doua
+conexiuni TLS pornite inaintea primului cadru). Ramane si K-VIT-UI-5:
+memorarea ecranului de deploy intre redesenari, care cere un contor de
+versiune pe editari. **Capcana:** `Obiect` din `model_lista` are campuri
+publice si se construieste in multe locuri — un camp nou (`id` precalculat)
+sparge toate constructiile; de aia filtrul foloseste tampoane reutilizate, nu
+un camp.
 
 **Etapele 53 (un singur exe la release) si 54 (design de fereastra, in trei
 pasi: kamikaze, cine repara, cine verifica dupa) sunt NEPORNITE.** Ce trebuie
@@ -74,11 +75,6 @@ hotarat inainte e in fisierele lor din `etape/`.
 managerul a unit PR-ul, a deschis #23 si a pornit publicarea cu
 `workflow_dispatch` (un push de bot nu porneste workflow-uri). **Ramas de
 probat:** un PR cu proba cazuta sau verdict „asteapta" **nu** se uneste.
-
-**Istoric, pe scurt:** auditul Kamikaze (115 gasiri) e reparat, in afara de
-K-LIVRARE-13 (decizia lui Mihai): `cercetare/audit-kamikaze-2026-12-14/`.
-Etapa 51 (SQL 2008, Windows 7) e unita si publicata, amanata pana la probele
-lui Mihai.
 
 ---
 
