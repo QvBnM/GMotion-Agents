@@ -17,3 +17,12 @@ Cand scrii, repari sau citesti un test care cade.
   gresit.** Intr-un test cu date construite de mana, cifra asteptata e cel putin
   la fel de usor de gresit ca si codul. S-a intamplat de trei ori la etapele 4-5.
   Numara din nou inainte sa „repari" codul.
+
+## De ce fixture-ul de referinta nu se regenereaza (regula 2)
+
+Un fixture regenerat ca sa treaca un test e exact mecanismul prin care au
+divergat cele doua motoare din v3.4: fiecare „reparatie" muta tinta cu cat era
+greseala, si dupa cateva runde nu mai exista nimic cu care sa compari. De aia
+`referinta/rezultate_js.json` se schimba doar prin
+`unelte/regenereaza-fixture.sh`, ca pas propriu, cu motivul in `JURNAL.md`, iar
+cand un test de conformitate cade prima ipoteza e ca portul Rust e gresit.

@@ -4797,3 +4797,42 @@ fara lista de schimbari si publicarea merge mai departe — un changelog nu
 opreste un release. Si corpul PR-ului ajunge in note **prin fisier**
 (`--notes-file`, `-F body=@...`), nu printr-o variabila de shell: e text
 liber, iar intr-un sir cu ghilimele duble un `$(...)` s-ar executa pe runner.
+
+---
+
+## 2026-12-17 — Trei carlige din kitul de tokeni, restul respins
+
+**Context.** Mihai a trimis `cc-token-kit`, un set de setari de optimizare
+pentru Claude Code: un `CLAUDE.md` de disciplina a contextului, `.claudeignore`,
+cinci carlige, trei subagenti (`scout`, `test-writer`, `reviewer`) si delegare
+catre un model extern ieftin (`gemini` / `ollama`).
+
+**Alternative.** (a) se instaleaza ca atare; (b) nu se ia nimic, regulile
+noastre acopera deja subiectul; (c) se iau doar piesele care impun mecanic o
+regula pe care proiectul o are deja scrisa.
+
+**Motiv.** (c). Partea de text a kitului e deja la noi, si mai strans:
+citirea pe intervale prin `HARTA-COD.md`, raspunsul minimalist, bugetul de
+context. Diferenta e ca al nostru e **verificat** (`praguri.toml` +
+`unelte/buget.py` in poarta), nu doar cerut; „keep this file under 120 lines"
+scris in capul unui fisier e exact cum a ajuns `STARE.md` la 82 KB. In schimb
+doua reguli ale noastre se respectau numai din memorie, iar memoria unei
+sesiuni porneste de la zero: pasul 0 de pornire (o zi de lucru pe versiune
+veche, 2026-11-23) si citirea pe intervale. Alea doua au devenit carlige.
+
+Respinse, cu motiv: `CLAUDE.md`-ul kitului (e copie octet cu octet a lui
+`AGENTS.md`, impusa de poarta — ar fi facut-o rosie); `.claudeignore`
+(`permissions.deny` e mecanismul care chiar blocheaza, restul se suprapune cu
+`.gitignore`); carligul `Stop` cu „ruleaza /clear" (contrazice incheierea de
+sesiune: `stare.sh`, `STARE.md`, jurnalul etapei, push); `post-edit.sh` (e
+`npm run lint:fix`, iar `cargo fmt` il prinde poarta); `test-writer` si
+`reviewer` (teste scrise de un model ieftin intr-un proiect a carui dovada de
+corectitudine e paritatea cu `mostenire/`); `delegate.sh` — generare mecanica pe
+un model extern e fix mecanismul prin care au divergat cele doua motoare din
+v3.4, plus ca ar trimite cod in afara. `scout` ramane nedecis: `HARTA-COD.md`
+plus `grep` acopera aproape tot „unde e X".
+
+**Consecinte.** `.claude/settings.json` intra in repo (setarile locale, nu:
+`.claude/settings.local.json` e in `.gitignore`). Un carlig nu da verde si nu da
+rosu — nu inlocuieste poarta; cand se schimba, se incalca o data dinadins,
+ca orice verificare (`docs/agenti/verificare.md`).

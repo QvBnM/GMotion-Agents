@@ -52,6 +52,15 @@ lui in acest director. Etapa: `etape/52-viteza-fara-placa-video.md`.
     drumul paralel al CLI-ului; cate o conexiune si un runtime nou pe baza.
     Pretul din codul `db`: 48,6 s fata de 28,9 s.
 
+## Confruntarea cu baze reale
+
+Auditul a fost facut fara SQL Server, deci costurile lui sunt citite din cod si
+estimate. `masuratori-client-2026-12-17.md` tine prima confruntare cu baze
+adevarate, din jurnalele lui Mihai: rastoarna partea de SQL a lui
+K-VIT-DATE-3 (coloanele sunt 6% din citire, nu gatuirea), arata ca adevaratul
+cost e `m.definition` din interogarea de obiecte — care nu are nicio gasire in
+audit — si masoara un blocaj de 163 ms la clic pe un rand.
+
 ## Ce nu e de vina
 
 Fiecare raport are o sectiune „Ce NU e de vina", ca sa nu se mai caute acolo.
