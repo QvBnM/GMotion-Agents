@@ -6,7 +6,7 @@
 >
 > Ordinea de pornire e in `CLAUDE.md`, sectiunea 0.
 
-**Actualizat:** 2026-12-17 · etapa 52 ACTIVA (`etape/52-viteza-fara-placa-video.md`); etapele 54 (design) si 53 NEPORNITE; etapa 51 AMANATA; etapa 50 AMANATA (echipa merge; ramane proba cu PR cazut); etapele 49 si 48 AMANATE (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
+**Actualizat:** 2026-12-17 · etapa 52 ACTIVA (`etape/52-viteza-fara-placa-video.md`); etapele 54 (design) si 53 NEPORNITE; etapa 51 AMANATA; etapa 50 AMANATA (echipa merge; ramane proba cu PR cazut); etapele 49 si 48 AMANATE (asteapta proba lui Mihai); etapa 47 INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45, 44 si 41 AMANATE; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
 **Poarta:** verde, 1150 teste (pe `main`, dupa #20), wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
 
 > **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`
@@ -58,16 +58,16 @@ la 16,7 MB) si bara laterala porneste goala, umpluta dupa primul cadru (ales
 de Mihai). DATE-2: bazele se citesc in paralel, cu `paralelism_citire` in
 configurare. **Urmatorul pas: DATE-3** — interogarea cere coloane care nu se
 folosesc. **Sesiune noua pentru el** (Mihai, 2026-12-17: un task = o sesiune,
-ca sa nu se umfle contextul); PR #26 se uneste intai. Ramane si K-VIT-UI-5: memorarea ecranului de deploy intre
+ca sa nu se umfle contextul); **PR #27 se uneste intai** (#26 s-a unit cand
+avea doar primul commit, restul au ramas pe branch). Ramane si K-VIT-UI-5: memorarea ecranului de deploy intre
 redesenari, care cere un contor de versiune pe editari. **Capcana:** `Obiect` din `model_lista` are
 campuri publice si se construieste in multe locuri — un camp nou (`id`
 precalculat) sparge toate constructiile; de aia filtrul foloseste tampoane
 reutilizate, nu un camp.
 
-**Etapa 53 (un singur exe), NEPORNITA.** Mihai, 2026-12-16: la release vrea
-un singur executabil, nu o lista de fisiere. Ce trebuie hotarat inainte
-(subsistemul Windows, puntea pentru instalarile vechi) e in
-`etape/53-un-singur-exe.md`.
+**Etapele 53 (un singur exe la release) si 54 (design de fereastra, in trei
+pasi: kamikaze, cine repara, cine verifica dupa) sunt NEPORNITE.** Ce trebuie
+hotarat inainte e in fisierele lor din `etape/`.
 
 **Echipa de PR-uri merge** (etapa 50, din 2026-12-16): secretul
 `CLAUDE_CODE_OAUTH_TOKEN` e pus; pe #22 testerul a dat 11/11 pe 2017 si 2022,
