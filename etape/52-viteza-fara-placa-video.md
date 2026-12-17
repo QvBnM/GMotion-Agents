@@ -106,4 +106,14 @@ Fiecare gasire: `Unde:` (fisier si linie), cum se reproduce, cat costa
   primul cadru, pe un fir de lucru, in loc sa tina fereastra inchisa pana se
   citesc toate sesiunile.
 
+- **2026-12-17** DATE-2: fereastra citeste bazele bifate prin
+  `obiecte_multe`, adica pe conexiuni paralele, ca `gmotion compara` de mult.
+  Inainte deschidea o conexiune noua pe baza, in bucla (pe VPN, zeci de
+  secunde in plus). Paralelismul nu mai e constanta 4: implicit `min(4,
+  max(2, fire))`, si se poate fixa din `paralelism_citire` in
+  `configurare.json` (0 = automat, pana la 16) — pe un server cu doua fire,
+  patru conexiuni pot fi mai rele decat doua. „Anuleaza" a ramas: progresul
+  poate spune `false`, si atunci nu se mai porneste nicio citire si se intorc
+  doar bazele terminate.
+
 ## Ce a iesit altfel decat planul

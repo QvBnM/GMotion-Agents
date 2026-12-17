@@ -48,6 +48,11 @@ pub struct Configurare {
     pub fereastra: Vec<i32>,
     /// Fereastra era maximizata la ultima inchidere.
     pub fereastra_maximizata: bool,
+    /// Cate baze se citesc deodata de pe server. `0` = cat spune masina
+    /// (`gmotion_db::paralelism_implicit`: intre 2 si 4). Pe un server cu
+    /// doua fire, patru conexiuni si patru deserializari pot fi mai rele
+    /// decat doua (audit viteza 2026-12-16, K-VIT-DATE-2).
+    pub paralelism_citire: usize,
 }
 
 impl Default for Configurare {
@@ -66,6 +71,7 @@ impl Default for Configurare {
             pliaza_identicul: false,
             fereastra: Vec::new(),
             fereastra_maximizata: false,
+            paralelism_citire: 0,
         }
     }
 }
@@ -117,6 +123,8 @@ impl Configurare {
             Some("tema trebuie sa fie intunecat, luminos sau goala")
         } else if !matches!(self.limba.as_str(), "" | "ro" | "en") {
             Some("limba trebuie sa fie ro, en sau goala")
+        } else if self.paralelism_citire > 16 {
+            Some("paralelism_citire trebuie intre 0 (automat) si 16")
         } else {
             None
         };
@@ -249,6 +257,7 @@ mod teste {
             r#"{"prag_similaritate": 150.0}"#,
             r#"{"prag_similaritate": -1.0}"#,
             r#"{"obiecte_per_script": 0}"#,
+            r#"{"paralelism_citire": 17}"#,
         ] {
             std::fs::write(&cale, text).unwrap();
             assert_eq!(

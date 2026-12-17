@@ -46,11 +46,16 @@ pub fn deschide(c: &Conectare, p: &Parte) -> Result<Box<dyn SursaObiecte>, Strin
     .map_err(|e| e.to_string())
 }
 
-/// `timeout_conectare_s` din configurare, daca e dat (F-B5).
+/// Setarile din configurare care ating conexiunea: `timeout_conectare_s`
+/// (F-B5) si `paralelism_citire` (K-VIT-DATE-2).
 fn cu_timeout(c: &Conectare, s: SursaSqlServer) -> SursaSqlServer {
-    match c.timeout_conectare_s {
+    let s = match c.timeout_conectare_s {
         Some(n) => s.cu_timeout_conectare(std::time::Duration::from_secs(n)),
         None => s,
+    };
+    match c.paralelism_citire {
+        Some(n) if n > 0 => s.cu_paralelism(n),
+        _ => s,
     }
 }
 
@@ -484,25 +489,37 @@ pub fn citeste(c: &Conectare, mut progres: impl FnMut(Pas) -> bool) -> Result<Ci
     let obiecte_sursa = sursa_db.obiecte(&c.sursa.baza).map_err(|e| e.to_string())?;
     let sursa = modul::pregateste(&obiecte_sursa);
 
-    let mut tinte: Vec<(String, modul::Baza)> = Vec::new();
-    for (i, nume) in baze.iter().enumerate() {
-        if !progres(Pas {
-            baza: nume.clone(),
-            facut: i + 1,
-            din: baze.len() + 1,
-        }) {
-            return Err(ANULAT.to_string());
-        }
-        // pe instantaneu toate bazele vin din acelasi fisier, deci nu se
-        // deschide o a doua conexiune pentru fiecare
-        let obiecte = if c.instantaneu.is_some() {
-            sursa_db.obiecte(nume).map_err(|e| e.to_string())?
-        } else {
-            let mut db = deschide(c, &c.baza)?;
-            db.obiecte(nume).map_err(|e| e.to_string())?
-        };
-        tinte.push((nume.clone(), modul::pregateste(&obiecte)));
+    // Bazele bifate, pe conexiuni paralele: `obiecte_multe` le ia cate
+    // `paralelism_citire` deodata. Pana la 2026-12-17 fereastra deschidea o
+    // conexiune noua pe baza, in bucla — pe VPN, zeci de secunde in plus fata
+    // de `gmotion compara`, care foloseste de mult acelasi drum
+    // (K-VIT-DATE-2). Pe instantaneu toate bazele vin din acelasi fisier,
+    // deci se citesc din sursa deja deschisa, una cate una, ca inainte.
+    let total = baze.len() + 1;
+    let mut raporteaza = |i: usize, _n: usize, baza: &str| {
+        baza.is_empty()
+            || progres(Pas {
+                baza: baza.to_string(),
+                facut: i + 1,
+                din: total,
+            })
+    };
+    let citite = if c.instantaneu.is_some() {
+        sursa_db.obiecte_multe(&baze, &mut raporteaza)
+    } else {
+        deschide(c, &c.baza)?.obiecte_multe(&baze, &mut raporteaza)
     }
+    .map_err(|e| e.to_string())?;
+    // oprita la „Anuleaza": vin mai putine baze decat s-au cerut. Citirile deja
+    // pornite se duc pana la capat (o citire rupta la jumatate ar lasa
+    // conexiunea nesigura), dar nu se compara nimic.
+    if citite.len() < baze.len() {
+        return Err(ANULAT.to_string());
+    }
+    let tinte: Vec<(String, modul::Baza)> = citite
+        .iter()
+        .map(|(nume, obiecte)| (nume.clone(), modul::pregateste(obiecte)))
+        .collect();
 
     Ok(Citit {
         sursa,

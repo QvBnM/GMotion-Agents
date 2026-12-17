@@ -1,21 +1,21 @@
 # gmotion-platforma
 
-<!-- api-hash: e1f212c203b9ac20 -->
+<!-- api-hash: 8c2814bf986bafa0 -->
 
 ## Rol
 
 Ce e comun tuturor uneltelor: unde stau datele, sesiuni, configurare, jurnal,
 contractul de modul si rutarea.
 
-Regula de impartire: ce foloseste mai mult de un modul sta aici; ce e specific
-unei unelte sta in crate-ul uneltei.
+Regula de impartire: ce foloseste mai mult de un modul sta aici; restul, in
+crate-ul uneltei.
 
 ## Nu face
 
 - **Nu compara nimic** si nu stie ce e un obiect SQL dincolo de ce-i da `db`.
-- **Nu deseneaza nimic.** Partea de ecrane e doar declarativa.
+- **Nu deseneaza nimic:** partea de ecrane e doar declarativa.
 - **Nu tine acreditari.** Parola se cere la fiecare pornire si nu se salveaza
-  niciodata — nici criptata.
+  niciodata, nici criptata.
 - **Nu interpreteaza starea unui modul.** `Sesiune::date` e opac pentru
   platforma.
 
@@ -25,12 +25,13 @@ unei unelte sta in crate-ul uneltei.
 |---|---|
 | `cai` | `director_date`, `director_sesiuni(modul)`, `cale_configurare`, `director_jurnale`; `scrie_atomic` (singurul loc care scrie fisierele GMotion: temporar exclusiv, refuz pe link sau fisier special, K-CLI-03) |
 | `protejare` | `protejeaza`, `deprotejeaza`, `e_criptat` |
+
 | `sesiune` | `Sesiune` (`adauga_baze` — bazele comparate se adauga, nu se inlocuiesc), `Sesiuni::pentru_modul(m)` (si `in_director(m, dir)`, pentru teste fara variabile de mediu) cu `salveaza`, `incarca(server, referinta)`, `sterge(server, referinta)`, `redenumeste(server, referinta, nume)` (numele dat de om nu intra in cheie: redenumirea nu muta sesiunea si nu pierde progresul), `pune_deoparte(server, referinta)` (o sesiune ilizibila se muta in `.corupt-<marcaj>.dat.bak`, nu se scrie peste ea, F-A15), `lista`, `blocheaza(server, referinta)` (lacat intre procese, K-CLI-06); `slug`, `slug_sesiune(server, referinta)`, `server_normalizat` (`SRV`, `srv`, `SRV,1433` = acelasi server, `.` = `localhost`, dar `SRV\INST,1433` nu e `SRV\INST`; o sesiune sub forma exacta veche se muta singura) |
-| `configurare` | `Configurare::citeste/scrie`, cu implicite in cod; `tema` tine modul ferestrei ales cu butonul (`intunecat` / `luminos` / gol); `pliaza_identicul` tine comutatorul din editor (implicit oprit: se vede tot codul); `fereastra` (`[x, y, latime, inaltime]` fizici) si `fereastra_maximizata` tin locul ferestrei la inchidere |
-| `csv` | `camp(v)` (ghilimele doar la nevoie, formulele Excel neutralizate cu `'`), `BOM`, `SEPARATOR` `;`: comune exporturilor modulelor |
-| `timp` | `acum()` („2026-11-18 14:52"), `acum_compact()` („20261118_1452"), `ceas()` („14:52:07", ora unei linii de jurnal), `iso_lizibil` scrie un marcaj ISO pentru om: 2026-12-06 17:40 (ce nu arata a ISO se intoarce neatins): marcajul de timp, acelasi in `cli` si in fereastra |
+| `configurare` | `Configurare::citeste/scrie`, cu implicite in cod; `tema` tine modul ferestrei (`intunecat` / `luminos` / gol); `pliaza_identicul` tine comutatorul din editor (implicit oprit: se vede tot codul); `fereastra` (`[x, y, latime, inaltime]` fizici) si `fereastra_maximizata` tin locul ferestrei la inchidere; `paralelism_citire` (0 = automat, max 16) = cate baze se citesc deodata |
+| `csv` | `camp(v)` (ghilimele la nevoie, formulele Excel neutralizate cu `'`), `BOM`, `SEPARATOR` `;`: comune exporturilor |
+| `timp` | `acum()` („2026-11-18 14:52"), `acum_compact()` („20261118_1452"), `ceas()` („14:52:07", ora unei linii de jurnal), `iso_lizibil` (un marcaj ISO scris pentru om: 2026-12-06 17:40; ce nu arata a ISO se intoarce neatins) — acelasi timp in `cli` si in fereastra |
 | `jurnal` | `porneste_cu_fisier(director)` (jurnalul sesiunii si intr-un fisier `gmotion-<moment>.log`, `gmotion` la debug; se pastreaza `PASTRATE` = 10), `porneste`, `linii(de_la)` (forma unei linii: `[NIVEL] ora tinta mesaj camp=valoare`; panoul de jurnal din fereastra o taie pe coloane), `adauga_linie`, `goleste` (Sterge log: uita liniile fara sa dea indexul inapoi) |
-| `semnatura` | `verifica` (formatul `ssh-keygen -Y sign`, Ed25519, prin `ed25519-compact`), `CHEIE_PUBLICA` (`cheie-actualizare.pub`), `SPATIU`, `semneaza` (doar pentru probe) |
+| `semnatura` | `verifica` (`ssh-keygen -Y sign`, Ed25519, prin `ed25519-compact`), `CHEIE_PUBLICA` (`cheie-actualizare.pub`), `SPATIU`, `semneaza` (doar pentru probe) |
 | `modul` | `Modul`, `CerinteBaze`, `Ecran`, `Registru`, `Ruta`, `METODE_PLATFORMA` |
 | `actualizare` | `Manifest` (`versiune.json` din release-ul `ultima`, `din_json` valideaza), `versiune_curenta` (`GMOTION_*` puse de workflow), `compara` -> `Verdict` (dupa `numar`, nu dupa data) (`LaZi`, `Noua`, `MaiNouaDecatPublicata`, `Local`), `Descarcator` + `Https` (rustls; `PLAFON_TEXT`, `PLAFON_FISIER`), `url_baza` (`GMOTION_ACTUALIZARE_URL` sau `URL_IMPLICIT`; doar `https://`, `file://` doar la depanare), `citeste_manifest` (cere `versiune.json.sig` valid; `citeste_manifest_semnat` cu alta cheie, `VAR_CHEIE` doar la depanare), `aplica` (descarca si verifica tot, apoi inlocuieste totul sau nimic; ia `descarca`, numele cu numar, cand exista), `aplica_cu_pasi` + `PasActualizare` (acelasi drum, cu progres), `curata` (`*.vechi` / `*.nou` ramase), `amprenta` (SHA-256) |
 

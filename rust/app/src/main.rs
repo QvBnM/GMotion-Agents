@@ -681,6 +681,7 @@ fn ruleaza() -> Result<(), String> {
     masoara("configurare", t);
     // setarile din configurare care schimba comportamentul (F-B5)
     stare.borrow_mut().conectare.timeout_conectare_s = Some(cfg.timeout_conectare_s);
+    stare.borrow_mut().conectare.paralelism_citire = Some(cfg.paralelism_citire);
     stare.borrow_mut().uneste_implicit = cfg.uneste_cursor;
     // plierea liniilor identice: ce s-a ales ultima data (implicit, tot codul)
     editor_ui.set_pliaza_identicul(cfg.pliaza_identicul);

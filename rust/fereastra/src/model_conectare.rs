@@ -362,6 +362,9 @@ pub struct Conectare {
     pub limba: Limba,
     /// `timeout_conectare_s` din configurare; `None` = implicitul din `db`.
     pub timeout_conectare_s: Option<u64>,
+    /// `paralelism_citire` din configurare: cate baze se citesc deodata.
+    /// `None` sau `Some(0)` = cat spune masina (K-VIT-DATE-2).
+    pub paralelism_citire: Option<usize>,
     /// Bifa „Aceeasi conexiune" (etapa 17): modificata foloseste serverul,
     /// autentificarea si bazele martorului, iar pe ecran ramane doar lista ei
     /// de baze. Copia se face in `sincronizeaza`, nu se citeste de doua ori:

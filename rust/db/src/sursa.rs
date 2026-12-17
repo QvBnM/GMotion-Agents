@@ -83,14 +83,22 @@ pub trait SursaObiecte {
         })
     }
 
+    /// Obiectele mai multor baze. `progres(i, n, baza)` se cheama inainte de
+    /// fiecare citire pornita si o data la final cu baza goala; **`false`
+    /// opreste**: nu se mai porneste nicio citire si se intorc doar bazele
+    /// terminate, in ordinea ceruta. Cine cheama vede oprirea dupa ca a
+    /// primit mai putine baze decat a cerut (asa „Anuleaza" nu are nevoie de
+    /// o eroare proprie).
     fn obiecte_multe(
         &mut self,
         baze: &[String],
-        progres: &mut dyn FnMut(usize, usize, &str),
+        progres: &mut dyn FnMut(usize, usize, &str) -> bool,
     ) -> Rezultat<Vec<(String, Vec<Obiect>)>> {
         let mut out = Vec::with_capacity(baze.len());
         for (i, baza) in baze.iter().enumerate() {
-            progres(i, baze.len(), baza);
+            if !progres(i, baze.len(), baza) {
+                return Ok(out);
+            }
             let ob = self.obiecte(baza)?;
             tracing::debug!(target: "gmotion::db", %baza, nr = ob.len(), "obiecte citite");
             out.push((baza.clone(), ob));
@@ -145,7 +153,10 @@ mod teste {
         let baze = vec!["A".to_string(), "B".to_string()];
         let mut pasi = Vec::new();
         let rez = s
-            .obiecte_multe(&baze, &mut |i, n, b| pasi.push((i, n, b.to_string())))
+            .obiecte_multe(&baze, &mut |i, n, b| {
+                pasi.push((i, n, b.to_string()));
+                true
+            })
             .unwrap();
         assert_eq!(rez.len(), 2);
         assert_eq!(rez[0].0, "A");
@@ -176,9 +187,31 @@ mod teste {
         assert_eq!(cutie.baze().unwrap().len(), 3);
         let baze = vec!["A".to_string()];
         assert_eq!(
-            cutie.obiecte_multe(&baze, &mut |_, _, _| {}).unwrap().len(),
+            cutie
+                .obiecte_multe(&baze, &mut |_, _, _| true)
+                .unwrap()
+                .len(),
             1
         );
+    }
+
+    /// K-VIT-DATE-2: `false` de la progres opreste citirea si se intorc doar
+    /// bazele terminate — asa afla „Anuleaza" din fereastra ca s-a oprit,
+    /// fara o eroare proprie.
+    #[test]
+    fn progresul_care_spune_nu_opreste_citirea() {
+        let mut s = SursaTest { esueaza_la: None };
+        let baze = vec!["A".to_string(), "B".to_string(), "C".to_string()];
+        let mut vazute = Vec::new();
+        let rez = s
+            .obiecte_multe(&baze, &mut |_, _, b| {
+                vazute.push(b.to_string());
+                vazute.len() < 2
+            })
+            .unwrap();
+        assert_eq!(rez.len(), 1, "doar baza terminata inainte de oprire");
+        assert_eq!(rez[0].0, "A");
+        assert_eq!(vazute, ["A", "B"], "s-a oprit la a doua intrebare");
     }
 
     #[test]
@@ -189,7 +222,10 @@ mod teste {
         let baze = vec!["A".to_string(), "B".to_string(), "C".to_string()];
         let mut vazute = Vec::new();
         let e = s
-            .obiecte_multe(&baze, &mut |_, _, b| vazute.push(b.to_string()))
+            .obiecte_multe(&baze, &mut |_, _, b| {
+                vazute.push(b.to_string());
+                true
+            })
             .unwrap_err();
         assert_eq!(e.cod(), "GM-DB-004");
         // C nu a mai fost cerut

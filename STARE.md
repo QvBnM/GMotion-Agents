@@ -53,12 +53,12 @@ normalizate vin de la segmentare, o normalizare pe bloc in loc de doua-trei)
 MOTOR-3 (variantele de majuscule printr-un index lenes, nu prin toata baza)
 si MOTOR-1 (scorul perechii dus din imperechere pana in masura, tokenii
 tinuti in profil: 0,624 -> 0,472 ms pe obiect diferit, masurat in release pe
-corpusul real). DATE-1 pe jumatate: starile se citesc fara copia in adanc a sesiunii
-(26,8 -> 8,5 ms la 16,7 MB); pasul `recente` e masurat. **Urmatorul pas:
-raspunsul lui Mihai** la intrebarea din `etape/52` — bara laterala sa
-porneasca goala si sa se umple dupa primul cadru? Apoi DATE-2 si DATE-3. Ramane si bucata din K-VIT-UI-5: memorarea
-ecranului de deploy intre redesenari, care cere un contor de versiune pe
-editari. **Capcana:** `Obiect` din `model_lista` are
+corpusul real). DATE-1: starile se citesc fara copia in adanc (26,8 -> 8,5 ms
+la 16,7 MB) si bara laterala porneste goala, umpluta dupa primul cadru (ales
+de Mihai). DATE-2: bazele se citesc in paralel, cu `paralelism_citire` in
+configurare. **Urmatorul pas: DATE-3** — interogarea cere coloane care nu se
+folosesc. Ramane si K-VIT-UI-5: memorarea ecranului de deploy intre
+redesenari, care cere un contor de versiune pe editari. **Capcana:** `Obiect` din `model_lista` are
 campuri publice si se construieste in multe locuri — un camp nou (`id`
 precalculat) sparge toate constructiile; de aia filtrul foloseste tampoane
 reutilizate, nu un camp.

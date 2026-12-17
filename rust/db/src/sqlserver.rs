@@ -127,6 +127,8 @@ pub struct SursaSqlServer {
     conexiune: Option<(String, ClientTds)>,
     /// `TIMEOUT_CONECTARE`, schimbabil doar in teste (un test de 30 s nu).
     timeout_conectare: Duration,
+    /// Cate baze se citesc deodata in [`SursaObiecte::obiecte_multe`].
+    paralelism: usize,
 }
 
 impl SursaSqlServer {
@@ -171,6 +173,7 @@ impl SursaSqlServer {
             auth,
             conexiune: None,
             timeout_conectare: TIMEOUT_CONECTARE,
+            paralelism: paralelism_implicit(),
         })
     }
 
@@ -178,6 +181,20 @@ impl SursaSqlServer {
     /// Vine din `timeout_conectare_s` din configurare (F-B5).
     pub fn cu_timeout_conectare(mut self, d: Duration) -> Self {
         self.timeout_conectare = d;
+        self
+    }
+
+    /// Cate baze deodata. `0` = cat spune masina ([`paralelism_implicit`]).
+    /// Vine din `paralelism_citire` din configurare: pe un server cu doua
+    /// fire, patru runtime-uri si patru deserializari de randuri pot fi mai
+    /// rele decat doua (audit viteza 2026-12-16, K-VIT-DATE-2).
+    #[must_use]
+    pub fn cu_paralelism(mut self, n: usize) -> Self {
+        self.paralelism = if n == 0 {
+            paralelism_implicit()
+        } else {
+            n.min(PARALELISM_MAX)
+        };
         self
     }
 
@@ -548,7 +565,8 @@ impl SursaObiecte for SursaSqlServer {
         rez
     }
 
-    /// Pana la `PARALELISM` baze deodata, pe conexiuni separate, ca v3.4
+    /// Pana la `self.paralelism` baze deodata ([`paralelism_implicit`], sau
+    /// `paralelism_citire` din configurare), pe conexiuni separate, ca v3.4
     /// (4 conexiuni). Secvential, pe o retea cu latenta mare (VPN) citirea a
     /// doua baze CharismaERP a durat 48,6 s fata de 28,9 s in v3.4; pe LAN
     /// diferenta nu se vedea (19 s). Ordinea rezultatului e cea ceruta, iar
@@ -556,7 +574,7 @@ impl SursaObiecte for SursaSqlServer {
     fn obiecte_multe(
         &mut self,
         baze: &[String],
-        progres: &mut dyn FnMut(usize, usize, &str),
+        progres: &mut dyn FnMut(usize, usize, &str) -> bool,
     ) -> Rezultat<Vec<(String, Vec<Obiect>)>> {
         for b in baze {
             valideaza_baza(b)?;
@@ -565,9 +583,10 @@ impl SursaObiecte for SursaSqlServer {
         let server = self.tinta.server.clone();
         let a = interpreteaza_server(&server, self.tinta.port)?;
         let timeout = self.timeout_conectare;
+        let paralelism = self.paralelism;
         tracing::info!(
             target: "gmotion::db",
-            %server, baze = n, paralel = PARALELISM.min(n), auth = self.auth.eticheta(),
+            %server, baze = n, paralel = self.paralelism.min(n), auth = self.auth.eticheta(),
             "citesc bazele"
         );
         let rez = self.runtime.block_on(async {
@@ -593,8 +612,15 @@ impl SursaObiecte for SursaSqlServer {
                     (i, citeste_baza(config, &server, &baza, timeout).await)
                 });
             };
-            while urmator < n && in_lucru.len() < PARALELISM {
-                progres(urmator, n, &baze[urmator]);
+            // `false` de la progres = „Anuleaza": nu se mai porneste nimic,
+            // iar ce s-a pornit se duce pana la capat (o citire in curs nu se
+            // poate rupe la jumatate fara sa lase conexiunea nesigura)
+            let mut oprit = false;
+            while urmator < n && in_lucru.len() < paralelism {
+                if !progres(urmator, n, &baze[urmator]) {
+                    oprit = true;
+                    break;
+                }
                 porneste(&mut in_lucru, urmator);
                 urmator += 1;
             }
@@ -606,14 +632,30 @@ impl SursaObiecte for SursaSqlServer {
                 let ob = r?; // prima eroare: JoinSet-ul se arunca, conexiunile se inchid
                 tracing::debug!(target: "gmotion::db", baza = %baze[i], nr = ob.len(), "obiecte citite");
                 rezultate[i] = Some(ob);
-                if urmator < n {
-                    progres(urmator, n, &baze[urmator]);
-                    porneste(&mut in_lucru, urmator);
-                    urmator += 1;
+                if urmator < n && !oprit {
+                    if progres(urmator, n, &baze[urmator]) {
+                        porneste(&mut in_lucru, urmator);
+                        urmator += 1;
+                    } else {
+                        oprit = true;
+                    }
                 }
             }
-            Ok(rezultate)
+            Ok((rezultate, oprit))
         })?;
+        let (rez, oprit) = rez;
+        if oprit {
+            // doar bazele terminate, in ordine, pana la prima nepornita: cine
+            // cheama vede oprirea dupa numarul lor
+            let gata: Vec<(String, Vec<Obiect>)> = baze
+                .iter()
+                .cloned()
+                .zip(rez)
+                .map_while(|(b, o)| o.map(|o| (b, o)))
+                .collect();
+            tracing::info!(target: "gmotion::db", cerute = n, citite = gata.len(), "citirea bazelor a fost oprita");
+            return Ok(gata);
+        }
         progres(n, n, "");
         Ok(baze
             .iter()
@@ -623,8 +665,22 @@ impl SursaObiecte for SursaSqlServer {
     }
 }
 
-/// Cate baze se citesc deodata. Ca in v3.4.
-const PARALELISM: usize = 4;
+/// Cate baze se citesc deodata, cand nu spune nimeni altceva: ca in v3.4
+/// (patru), dar niciodata mai multe decat are masina de dus, si cel putin
+/// doua — castigul pe retea cu latenta mare vine din suprapunere, nu din
+/// procesor (audit viteza 2026-12-16, K-VIT-DATE-2).
+#[must_use]
+pub fn paralelism_implicit() -> usize {
+    let fire = std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get);
+    fire.clamp(2, PARALELISM_IMPLICIT_MAX)
+}
+
+/// Peste atat nu se trece nici din configurare: fiecare conexiune e un
+/// runtime, o conexiune TCP si o deserializare de randuri in plus.
+pub const PARALELISM_MAX: usize = 16;
+
+/// Cat ia `paralelism_implicit` cel mult, ca in v3.4.
+const PARALELISM_IMPLICIT_MAX: usize = 4;
 
 fn timeout_conectare(server: &str, durata: Duration) -> Eroare {
     Eroare::Conectare {
@@ -1364,7 +1420,10 @@ mod teste {
         let mut pornite = Vec::new();
         let start = std::time::Instant::now();
         let e = s
-            .obiecte_multe(&baze, &mut |i, _, b| pornite.push((i, b.to_string())))
+            .obiecte_multe(&baze, &mut |i, _, b| {
+                pornite.push((i, b.to_string()));
+                true
+            })
             .unwrap_err();
         assert!(
             start.elapsed() < Duration::from_secs(3),
@@ -1383,11 +1442,38 @@ mod teste {
         );
     }
 
+    /// K-VIT-DATE-2: paralelismul implicit sta intre 2 si 4, oricat de multe
+    /// fire ar avea masina, iar din configurare nu se poate cere oricat.
+    #[test]
+    fn paralelismul_sta_intre_margini() {
+        let n = paralelism_implicit();
+        assert!((2..=4).contains(&n), "paralelism implicit {n}");
+        let sursa = |n: usize| {
+            SursaSqlServer::nou(
+                Tinta {
+                    server: "srv".into(),
+                    port: None,
+                    certificat: Certificat::Nevalidat,
+                },
+                Autentificare::Sql {
+                    utilizator: "u".into(),
+                    parola: "p".into(),
+                },
+            )
+            .unwrap()
+            .cu_paralelism(n)
+            .paralelism
+        };
+        assert_eq!(sursa(0), paralelism_implicit(), "0 = cat spune masina");
+        assert_eq!(sursa(1), 1, "o baza pe rand, daca asa se cere");
+        assert_eq!(sursa(100), PARALELISM_MAX, "peste plafon nu se trece");
+    }
+
     #[test]
     fn citirea_paralela_refuza_numele_invalide_inainte_de_conectare() {
         let mut s = sql("127.0.0.1", Some(1));
         let e = s
-            .obiecte_multe(&["ok".into(), "rau\n".into()], &mut |_, _, _| {})
+            .obiecte_multe(&["ok".into(), "rau\n".into()], &mut |_, _, _| true)
             .unwrap_err();
         assert_eq!(e.cod(), "GM-DB-011");
     }
