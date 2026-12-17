@@ -267,8 +267,45 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  # Poarta (`unelte/verifica.sh`), de la 2026-12-17. Pana acum CI-ul rula doar
+  # `cargo test`, build-ul win7 si publicarea: bugetul de context,
+  # diacriticele, sincronizarea CRATE.md / api-hash, directia dependentelor,
+  # MSRV-ul si paritatea cu motoarele Python si JS se verificau **numai** pe
+  # masina celui care rula poarta cu mana. Asa a ajuns `main` peste pragul de
+  # context fara ca nimic sa se faca rosu (JURNAL, 2026-12-17).
+  #
+  # Ruleaza **mereu**, si cand schimbarea e doar documentatie: jumatate din
+  # verificarile de aici sunt chiar despre documente, deci a o sari atunci ar
+  # lasa exact gaura pentru care a fost adaugata.
+  #
+  # `cargo deny` NU se instaleaza dinadins: cat timp decizia din K-LIVRARE-19
+  # e deschisa, prezenta lui face poarta rosie (STARE.md). Poarta il raporteaza
+  # ca sarit, si asta se vede in jurnal.
+  poarta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal \
+            --component rustfmt --component clippy --no-self-update
+          rustup default stable
+          # tintele pe care poarta le verifica cu `cargo check`; fara ele le sare
+          rustup target add wasm32-unknown-unknown x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+        with:
+          workspaces: rust
+
+      - name: Poarta
+        run: bash unelte/verifica.sh
+
   publica:
-    needs: [teste, teste-release, exe-win7]
+    needs: [poarta, teste, teste-release, exe-win7]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
