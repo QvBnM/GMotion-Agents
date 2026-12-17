@@ -233,7 +233,7 @@ impl Editari {
     pub fn din_sesiune_verificat(s: &Sesiune) -> crate::Rezultat<Self> {
         match s.date.get(CHEIE_SESIUNE) {
             None => Ok(Self::default()),
-            Some(v) => serde_json::from_value(v.clone()).map_err(|e| {
+            Some(v) => serde::Deserialize::deserialize(v).map_err(|e| {
                 crate::Eroare::Date(format!("textele finale din sesiune nu se pot citi: {e}"))
             }),
         }
@@ -259,7 +259,10 @@ impl Editari {
     pub fn din_sesiune(s: &Sesiune) -> Self {
         s.date
             .get(CHEIE_SESIUNE)
-            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            // fara `clone`: textele finale editate sunt cea mai grea parte a
+            // sesiunii, iar `&Value` se poate deserializa direct
+            // (K-VIT-DATE-1)
+            .and_then(|v| serde::Deserialize::deserialize(v).ok())
             .unwrap_or_default()
     }
 

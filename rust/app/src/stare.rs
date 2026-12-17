@@ -1998,31 +1998,33 @@ pub fn recente(sesiuni: &gmotion_platforma::Sesiuni, limba: gmotion_core::Limba)
         .map(|s| {
             let baza = s.baze.first().cloned().unwrap_or_default();
             let revizuire = modul::Revizuire::din_sesiune(&s);
+            let editate = modul::Editari::din_sesiune(&s).numar();
             // ca in v3.4: cat s-a lucrat pe ea (revizuite, omise, texte
             // editate), nu doar revizuitele
             let parti = [
                 (revizuire.numar(), limba.alege("revizuite", "reviewed")),
                 (revizuire.numar_omise(), limba.alege("omise", "skipped")),
-                (
-                    modul::Editari::din_sesiune(&s).numar(),
-                    limba.alege("editate", "edited"),
-                ),
+                (editate, limba.alege("editate", "edited")),
             ];
+            let progres = parti
+                .iter()
+                .filter(|(n, _)| *n > 0)
+                .map(|(n, t)| format!("{n} {t}"))
+                .collect::<Vec<_>>()
+                .join(" · ");
+            let cand = gmotion_platforma::timp::iso_lizibil(&s.salvata);
+            // sesiunea e a noastra, deci campurile se muta, nu se copiaza:
+            // pe o lista lunga erau cateva alocari pe sesiune degeaba
             Recenta {
-                progres: parti
-                    .iter()
-                    .filter(|(n, _)| *n > 0)
-                    .map(|(n, t)| format!("{n} {t}"))
-                    .collect::<Vec<_>>()
-                    .join(" · "),
-                cand: gmotion_platforma::timp::iso_lizibil(&s.salvata),
-                sursa: s.referinta.clone(),
-                nume: s.nume.clone(),
-                auth: s.auth.clone(),
-                instantaneu: s.instantaneu.clone(),
-                utilizator: s.utilizator.clone(),
-                baze: s.baze.clone(),
-                server: s.server.clone(),
+                progres,
+                cand,
+                sursa: s.referinta,
+                nume: s.nume,
+                auth: s.auth,
+                instantaneu: s.instantaneu,
+                utilizator: s.utilizator,
+                baze: s.baze,
+                server: s.server,
                 baza,
             }
         })

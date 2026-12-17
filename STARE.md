@@ -53,9 +53,10 @@ normalizate vin de la segmentare, o normalizare pe bloc in loc de doua-trei)
 MOTOR-3 (variantele de majuscule printr-un index lenes, nu prin toata baza)
 si MOTOR-1 (scorul perechii dus din imperechere pana in masura, tokenii
 tinuti in profil: 0,624 -> 0,472 ms pe obiect diferit, masurat in release pe
-corpusul real). **Urmatorul pas: DATE-1** — pornirea citeste toate sesiunile
-pe firul ferestrei, inainte de primul cadru. Apoi DATE-2 (conectare
-secventiala in fereastra) si DATE-3 (interogarea pe coloane). Ramane si bucata din K-VIT-UI-5: memorarea
+corpusul real). DATE-1 pe jumatate: starile se citesc fara copia in adanc a sesiunii
+(26,8 -> 8,5 ms la 16,7 MB); pasul `recente` e masurat. **Urmatorul pas:
+raspunsul lui Mihai** la intrebarea din `etape/52` — bara laterala sa
+porneasca goala si sa se umple dupa primul cadru? Apoi DATE-2 si DATE-3. Ramane si bucata din K-VIT-UI-5: memorarea
 ecranului de deploy intre redesenari, care cere un contor de versiune pe
 editari. **Capcana:** `Obiect` din `model_lista` are
 campuri publice si se construieste in multe locuri — un camp nou (`id`

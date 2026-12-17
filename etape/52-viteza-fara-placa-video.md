@@ -97,4 +97,13 @@ Fiecare gasire: `Unde:` (fisier si linie), cum se reproduce, cat costa
   distributiva pe linii, si aia ar fi exact genul de presupunere care
   desparte doua motoare.
 
+- **2026-12-17** DATE-1, partea care nu schimba nimic din ce se vede:
+  starile modulului se citesc direct din `Value`, fara copia in adanc a
+  arborelui sesiunii, si pornirea masoara pasul `recente` (nu era masurat
+  deloc). Masurat in `--release` pe o sesiune de 16,7 MB: 26,8 -> 8,5 ms pe
+  sesiune, -68%. **Ramane de decis** (schimba ce se vede, deci asteapta
+  alegerea lui Mihai): bara laterala sa porneasca goala si sa se umple dupa
+  primul cadru, pe un fir de lucru, in loc sa tina fereastra inchisa pana se
+  citesc toate sesiunile.
+
 ## Ce a iesit altfel decat planul

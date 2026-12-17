@@ -356,7 +356,10 @@ impl Revizuire {
     pub fn din_sesiune_verificat(s: &Sesiune) -> crate::Rezultat<Self> {
         match s.date.get(CHEIE_SESIUNE) {
             None => Ok(Self::default()),
-            Some(v) => serde_json::from_value(v.clone()).map_err(|e| {
+            // `from_value(v.clone())` copia in adanc tot arborele sesiunii
+            // (megaocteti pe o comparare mare) doar ca sa-l citeasca o data;
+            // `&Value` e el insusi un deserializator (K-VIT-DATE-1)
+            Some(v) => serde::Deserialize::deserialize(v).map_err(|e| {
                 crate::Eroare::Date(format!(
                     "starea de revizuire din sesiune nu se poate citi: {e}"
                 ))
@@ -387,7 +390,7 @@ impl Revizuire {
     pub fn din_sesiune(s: &Sesiune) -> Self {
         s.date
             .get(CHEIE_SESIUNE)
-            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .and_then(|v| serde::Deserialize::deserialize(v).ok())
             .unwrap_or_default()
     }
 

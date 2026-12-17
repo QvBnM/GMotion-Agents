@@ -576,7 +576,12 @@ fn ruleaza() -> Result<(), String> {
     // „--fara-meniu": direct in comparare, pentru cine lucreaza zilnic pe ea
     let fara_meniu = std::env::args().any(|a| a == "--fara-meniu");
     let mut conectare = Conectare::noua();
+    // pasul asta nu era masurat: intre „sesiuni" si „module" nu exista niciun
+    // reper, desi aici se citesc si se parseaza toate sesiunile de pe disc
+    // (audit viteza 2026-12-16, K-VIT-DATE-1)
+    let t = std::time::Instant::now();
     conectare.recente = stare::recente(&sesiuni, conectare.limba);
+    masoara("recente", t);
     conectare.instantaneu = argument("--sursa");
     if previzualizare && conectare.instantaneu.is_none() {
         match stare::cale_previzualizare() {
