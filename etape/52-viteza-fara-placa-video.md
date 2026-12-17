@@ -80,10 +80,21 @@ Fiecare gasire: `Unde:` (fisier si linie), cum se reproduce, cat costa
   scoase, filtrul fara alocari), MOTOR-2 (formele normalizate vin de la
   segmentare, o normalizare pe bloc in loc de doua-trei) si MOTOR-3
   (variantele de majuscule cautate printr-un index, nu prin toata baza).
-  Raman MOTOR-1 (scorul si rezumatul, doua treceri peste acelasi text) si
-  zona pornire/conectare.
+  Ramane zona pornire/conectare.
 - **2026-12-17** Pornit pe gasirile MARE. K-VIT-UI-9 (filtrul listei fara
   alocari, cu tampoane reutilizate) gata pe `claude/viteza-mare-*`. Urmeaza
   UI-6, -7, -8, -10, apoi motorul, apoi pornirea si conectarea.
+
+- **2026-12-17** MOTOR-1: scorul perechii de blocuri se duce din
+  imperechere pana in masura (nu se mai recalculeaza, cu tot cu tokenizare),
+  profilul tine tokenii intregi (nu doar cati sunt), iar scorul pe obiect
+  imprumuta tokenii din forma normalizata in loc sa-i copieze unul cate unul.
+  Masurat pe corpusul real, in `--release`: 0,624 -> 0,472 ms pe obiect
+  diferit (scor 0,164 -> 0,132, rezumat 0,459 -> 0,340), adica **-24%**.
+  Ce **nu** s-a facut din propunerea auditului: scorul pe obiect tot
+  normalizeaza textul intreg separat de segmentare — formele pe blocuri nu se
+  pot lipi ca sa dea forma intregului fara a presupune ca `norm` e
+  distributiva pe linii, si aia ar fi exact genul de presupunere care
+  desparte doua motoare.
 
 ## Ce a iesit altfel decat planul

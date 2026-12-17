@@ -50,12 +50,12 @@ amprenta ieftina in locul SHA-256, `are_cursor` si problemele textului tinute
 minte), UI-9 (filtrul fara alocari), UI-10 (indexul listei construit o data,
 nu la fiecare lot de detalii), MOTOR-2 (`Segmentare::normalizate`: formele
 normalizate vin de la segmentare, o normalizare pe bloc in loc de doua-trei)
-si MOTOR-3 (variantele de majuscule printr-un index lenes, nu prin toata
-baza). **Urmatorul pas: MOTOR-1** — scorul si rezumatul fac doua treceri
-complete peste acelasi text (0,52 ms pe obiect diferit); auditul propune o
-singura segmentare impartita intre ele. Apoi DATE-1 (toate sesiunile citite
-inainte de primul cadru), DATE-2 (conectare secventiala in fereastra),
-DATE-3 (interogarea pe coloane). Ramane si bucata din K-VIT-UI-5: memorarea
+MOTOR-3 (variantele de majuscule printr-un index lenes, nu prin toata baza)
+si MOTOR-1 (scorul perechii dus din imperechere pana in masura, tokenii
+tinuti in profil: 0,624 -> 0,472 ms pe obiect diferit, masurat in release pe
+corpusul real). **Urmatorul pas: DATE-1** — pornirea citeste toate sesiunile
+pe firul ferestrei, inainte de primul cadru. Apoi DATE-2 (conectare
+secventiala in fereastra) si DATE-3 (interogarea pe coloane). Ramane si bucata din K-VIT-UI-5: memorarea
 ecranului de deploy intre redesenari, care cere un contor de versiune pe
 editari. **Capcana:** `Obiect` din `model_lista` are
 campuri publice si se construieste in multe locuri — un camp nou (`id`

@@ -535,7 +535,19 @@ pub fn scor_pe_tokeni(a: &[String], b: &[String]) -> f64 {
 /// `scor_similaritate(x, x) == 100.0` pentru orice `x` (invarianta 2,
 /// `tests/invariante.rs`).
 pub fn scor_similaritate(referinta: &str, curent: &str) -> f64 {
-    scor_pe_tokeni(&tokeni_scor(referinta), &tokeni_scor(curent))
+    // tokenii se imprumuta din forma normalizata, nu se copiaza unul cate
+    // unul: `SequenceMatcher` compara pe `Eq`/`Hash`, iar un `&str` are
+    // acelasi continut ca `String`-ul pe care-l inlocuieste, deci acelasi
+    // scor. Pe un obiect de 1,1 KB erau cateva sute de alocari pe parte, la
+    // fiecare obiect diferit (K-VIT-MOTOR-1).
+    let (a, b) = (normalizeaza(referinta), normalizeaza(curent));
+    let (fa, fb) = (forma_scor(&a), forma_scor(&b));
+    let ta: Vec<&str> = fa.split(' ').collect();
+    let tb: Vec<&str> = fb.split(' ').collect();
+    round_py(
+        crate::seqmatch::SequenceMatcher::new(&ta, &tb).ratio() * 100.0,
+        2,
+    )
 }
 
 #[cfg(test)]
