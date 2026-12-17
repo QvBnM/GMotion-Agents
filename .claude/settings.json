@@ -1,0 +1,75 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/unelte/carlig-pornire.sh\"",
+            "timeout": 120
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/unelte/carlig-citire.py\"",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "deny": [
+      "Read(./cercetare/**/*.png)",
+      "Read(./cercetare/**/*.jpg)",
+      "Read(./cercetare/**/*.jpeg)",
+      "Read(./cercetare/**/*.gif)",
+      "Read(./**/*.png)",
+      "Read(./**/*.jpg)",
+      "Read(./**/*.gif)",
+      "Read(./**/*.ico)",
+      "Read(./**/*.woff2)",
+      "Read(./**/*.ttf)",
+      "Read(./**/Cargo.lock)",
+      "Read(./**/target/**)",
+      "Read(./**/pkg/**)",
+      "Read(./**/__pycache__/**)",
+      "Read(./referinta/corpus_bench.json)",
+      "Read(./**/*.dat)",
+      "Read(./sesiuni/**)"
+    ],
+    "allow": [
+      "Bash(git status:*)",
+      "Bash(git diff --stat:*)",
+      "Bash(git log:*)",
+      "Bash(unelte/verifica.sh:*)",
+      "Bash(bash unelte/verifica.sh:*)",
+      "Bash(unelte/stare.sh:*)",
+      "Bash(bash unelte/stare.sh:*)",
+      "Bash(unelte/ultima-versiune.sh:*)",
+      "Bash(bash unelte/ultima-versiune.sh:*)",
+      "Bash(python3 -I unelte/harta-cod.py:*)",
+      "Bash(python3 -I unelte/buget.py:*)",
+      "Bash(cargo fmt:*)",
+      "Bash(cargo clippy:*)",
+      "Bash(cargo test:*)",
+      "Bash(cargo build:*)",
+      "Bash(cargo check:*)"
+    ],
+    "ask": [
+      "Bash(git push:*)",
+      "Bash(git reset --hard:*)",
+      "Bash(git rebase:*)",
+      "Write(./mostenire/**)",
+      "Edit(./mostenire/**)",
+      "Write(./referinta/rezultate_js.json)",
+      "Edit(./referinta/rezultate_js.json)"
+    ]
+  }
+}

@@ -133,7 +133,7 @@ In `docs/agenti/`, cand atingi:
 - un test -> `teste.md`
 - `rust/fereastra`, `.slint`, texte, o macheta, capturi -> `fereastra.md`
 - commit, branch, push -> `git.md`
-- un „merge" sau „gata", o verificare noua, o masina pe care n-o ai -> `verificare.md`
+- un „merge" sau „gata", o verificare sau un carlig nou, o masina pe care n-o ai -> `verificare.md`
 - o etapa: deschisa, amanata, inchisa -> `etape.md`
 - o dependinta noua -> `dependente.md`
 

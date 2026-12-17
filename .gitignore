@@ -45,3 +45,6 @@ proba-win7/
 # scris de `unelte/verifica.sh` la pasul MSRV; sters la final, dar ramane
 # daca poarta e intrerupta la mijloc
 .msrv.json
+
+# Setari locale de sesiune (nu intra in repo)
+.claude/settings.local.json
