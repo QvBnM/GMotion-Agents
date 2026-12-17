@@ -26,29 +26,22 @@ argumente face ce face azi `gmotion.exe` pe linia de comanda — plus
   unul singur nu e suma lor (codul comun se leaga o data), dar creste fata de
   cel mic.
 - **Actualizarea:** `versiune.json` ajunge sa aiba un singur fisier.
+  Puntea ceruta aici exista deja, din hotararea de mai jos: `ultima` serveste
+  instalarile vechi, iar `releases/latest/download` pe cele noi.
   Aplicatiile instalate pana acum cer **doua** fisiere din manifest — trebuie
   o punte, ca la schimbarea release-urilor: manifestul vechi ramane valid
   pana cand nu mai e nicio instalare veche.
 - **Numele vechi:** `gmotion-ui.exe` din release raman o vreme ca punte
   (linkul din README si scurtaturile existente).
 
-- **Un release pe versiune, sau unul singur?** (Mihai, 2026-12-17, vazand
-  cele 10 asset-uri din `ultima`.) Azi exista **un singur** release, cu tag
-  `ultima`, rescris la fiecare publicare. Cele 10 fisiere nu sunt o gramada
-  care creste: sunt starea stabila. `gmotion-<numar>.exe` si
-  `gmotion-ui-<numar>.exe` sunt numele spre care arata `descarca` din
-  manifest (K-LIVRARE-21); `gmotion.exe` si `gmotion-ui.exe` sunt aceiasi
-  octeti sub nume fixe, pentru linkul din README si pentru aplicatiile de
-  dinainte de campul `descarca`; se pastreaza si perechea numerotata a
-  versiunii **dinainte**, fiindca o aplicatie poate fi chiar atunci la
-  jumatatea descarcarii ei; plus `versiune.json`, semnatura, si cele doua
-  arhive de cod pe care GitHub le adauga singur. La publicarea urmatoare,
-  perechea 474 se sterge. **Pretul schimbarii:** actualizarea automata citeste
-  manifestul de la un URL fix (`releases/tags/ultima`). Un release pe versiune
-  muta acel URL la fiecare publicare, deci cere alt mecanism de descoperire
-  (`releases/latest`) si o punte pentru instalarile vechi, care stiu doar
-  `ultima`. De hotarat impreuna cu „un singur exe": amandoua ating acelasi
-  manifest si aceeasi punte.
+- ~~**Un release pe versiune, sau unul singur?**~~ **HOTARAT 2026-12-17:
+  un release pe versiune**, tag `v4.78`, patru asset-uri cu nume fixe;
+  `ultima` ramane doar punte pentru instalarile de pana la 4.78, iar
+  `URL_IMPLICIT` trece pe `releases/latest/download`. Facut inaintea
+  „unui singur exe", desi ating acelasi manifest: schimbarea e doar in
+  workflow si intr-o constanta, iar puntea de care are nevoie si etapa asta
+  exista acum. Motivele: `JURNAL.md`, 2026-12-17; regula:
+  `docs/agenti/git.md`, 8b.
 - **Ce s-a imbunatatit, in notele fiecarui release.** (Mihai, 2026-12-17.)
   Azi notele sunt un text fix — numarul, commit-ul, data si instructiunile de
   descarcare — fara nimic despre ce s-a schimbat. Cererea n-a fost scrisa
@@ -80,5 +73,9 @@ argumente face ce face azi `gmotion.exe` pe linia de comanda — plus
 
 - **2026-12-16** Cerinta lui Mihai, notata. Nepornita: se deschide dupa
   etapa 52 (viteza), sau inaintea ei daca Mihai zice.
+- **2026-12-17** Jumatatea de release a etapei, facuta inainte de deschiderea
+  ei (etapa ramane NEPORNITA pentru partea de exe): un release pe versiune,
+  numarul cu punct, puntea `ultima`. Ce ramane aici e exe-ul unic si
+  subsistemul Windows.
 
 ## Ce a iesit altfel decat planul

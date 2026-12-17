@@ -52,6 +52,16 @@ SSMS: `cercetare/audit-viteza-2026-12-16/masuratori-client-2026-12-17.md`.
 **Publicat: `GMotion 476`**, din `main` la zi. `workflow_dispatch` forteaza
 compilarea cand o unire doar de documentatie ar sari publicarea.
 
+**Release-urile s-au schimbat (2026-12-17, inca neprobate pe o publicare
+adevarata).** Un release pe versiune, tag `v4.78`, patru asset-uri cu nume
+fixe; `ultima` ramane doar punte pentru aplicatiile vechi; `URL_IMPLICIT` =
+`releases/latest/download`. Regula: `docs/agenti/git.md` 8b; motivele:
+`JURNAL.md` 2026-12-17. **De urmarit la prima unire pe `main`:** pasul
+„Publica release-ul versiunii" trece, release-ul `v4.79` apare ca „Latest" cu
+exact patru fisiere, iar din punte dispar numele cu numar. **Capcana:** la
+acea publicare, o aplicatie 476-478 care tocmai descarca `gmotion-ui-478.exe`
+ia o eroare si reincearca — e asteptat, nu e regresie.
+
 **Urmatorul pas: DATE-4** (jurnalul: scriere nebufferata plus a doua formatare
 pe eveniment, si un `warn!` pe fiecare obiect criptat) si **DATE-5** (doua
 conexiuni TLS pornite inaintea primului cadru). Ramane si K-VIT-UI-5:

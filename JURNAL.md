@@ -4836,3 +4836,45 @@ plus `grep` acopera aproape tot „unde e X".
 `.claude/settings.local.json` e in `.gitignore`). Un carlig nu da verde si nu da
 rosu — nu inlocuieste poarta; cand se schimba, se incalca o data dinadins,
 ca orice verificare (`docs/agenti/verificare.md`).
+
+---
+
+## 2026-12-17 — Un release pe versiune, cu numarul cu punct (`v4.78`)
+
+**Context.** Mihai, vazand pagina release-ului `ultima` de pe telefon: „sa nu
+mai fie toate asset-urile la gramada". Erau opt asset-uri intr-o lista — doua
+exe sub nume fixe, doua perechi numerotate (versiunea de acum si cea de
+dinainte), manifestul si semnatura — plus doua arhive de cod puse de GitHub.
+Nu cresteau (perechea veche se stergea la fiecare publicare), dar se citeau ca
+o gramada. Intrebarea statea deschisa in `etape/53-un-singur-exe.md`.
+
+**Alternative.** (a) un release pe versiune, cu nume fixe; (b) acelasi release
+`ultima`, dar fara perechea numerotata a versiunii dinainte (sase asset-uri);
+(c) doar scris regula si un pas de curatare, fara schimbare vizibila.
+
+**Motiv.** (a), alegerea lui Mihai. Numele cu numar existau ca sa nu se
+inlocuiasca niciodata un asset la care se uita un manifest publicat
+(K-LIVRARE-21). Cu un release pe versiune problema dispare din alt capat:
+URL-ul e deja unic, release-ul se naste ciorna cu toate cele patru fisiere in
+el si se publica dintr-o bucata, deci nu exista clipa in care manifestul nou
+sa arate spre un exe care inca nu e acolo. Raman patru asset-uri cu nume
+fixe. (b) ar fi lasat sase si tot o lista; (c) nu schimba nimic din ce vede
+omul.
+
+**Numarul cu punct** (Mihai, in aceeasi conversatie): 478 se scrie `4.78` —
+tag `v4.78`, titlu „GMotion 4.78". Continua numerotarea v3.4 a Python-ului
+din `mostenire/`. Formatarea sta intr-un singur loc,
+`unelte/note-release.py --doar-versiune`, cu probe; manifestul si comparatia
+raman pe intregul `numar`, punctul e doar pentru ochi.
+
+**Consecinte.** `URL_IMPLICIT` trece pe
+`releases/latest/download` — link stabil spre release-ul marcat „Latest", cu
+nume fixe. Aplicatiile de pana la 4.78 au compilat in ele
+`releases/download/ultima/`, deci release-ul `ultima` ramane ca **punte**: la
+fiecare publicare primeste aceleasi patru fisiere, fara „Latest", si se
+sterge cand nu mai e nicio instalare veche. Manifestul nu mai scrie campul
+`descarca` (codul il citeste mai departe, pentru manifestele vechi). La prima
+publicare dupa schimbare, asset-urile numerotate din `ultima` se sterg: o
+aplicatie care tocmai atunci era la jumatatea descarcarii unuia ia o eroare si
+reincearca mai tarziu — nu instaleaza nimic gresit (GM-PLAT-014). Regula, cu
+lista exacta de asset-uri, in `docs/agenti/git.md`, sectiunea 8b.

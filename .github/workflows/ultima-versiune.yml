@@ -1,8 +1,17 @@
 # Compileaza si testeaza gmotion-ui.exe si gmotion.exe pe Windows la fiecare
-# PR si la fiecare push pe `main`; doar de pe `main` le publica in release-ul
-# fix `ultima`, cu `versiune.json` (manifestul citit de
-# `platforma::actualizare`) si semnatura lui. Linkul nu se schimba niciodata:
-#   https://github.com/QvBnM/GMotion-Agents/releases/download/ultima/gmotion-ui.exe
+# PR si la fiecare push pe `main`; doar de pe `main` le publica.
+#
+# **Un release pe versiune** (Mihai, 2026-12-17; JURNAL 2026-12-17): tag
+# `v4.78`, patru fisiere cu nume fixe — cele doua exe, `versiune.json`
+# (manifestul citit de `platforma::actualizare`) si semnatura lui. Niciun
+# nume cu numar: URL-ul e deja unic pe release, iar release-ul se naste
+# ciorna cu tot in el si se publica dintr-o bucata (K-LIVRARE-21).
+# Linkul care nu se schimba niciodata e al ultimei publicari:
+#   https://github.com/QvBnM/GMotion-Agents/releases/latest/download/gmotion-ui.exe
+# Release-ul `ultima` ramane **doar punte** pentru aplicatiile de pana la
+# 4.78, care stiu doar `releases/download/ultima/`: aceleasi patru fisiere,
+# rescrise la fiecare publicare. Se sterge cand nu mai e nicio instalare
+# veche.
 #
 # Se strica astfel: ajunge la aplicatiile instalate ceva ce n-a trecut prin
 # PR si teste (inainte, orice push pe `claude/**` publica direct), o versiune
@@ -244,9 +253,10 @@ jobs:
           fisiere = {}
           for n in ("gmotion-ui.exe", "gmotion.exe"):
               b = open(os.path.join("iesire", n), "rb").read()
-              # `descarca`: asset-ul cu numar, urcat de `publica` (K-LIVRARE-21)
-              fisiere[n] = {"marime": len(b), "sha256": hashlib.sha256(b).hexdigest(),
-                            "descarca": n.replace(".exe", f"-{numar}.exe")}
+              # fara `descarca`: de la „un release pe versiune" incolo
+              # asset-ul are chiar numele din manifest, si in release-ul
+              # versiunii, si in puntea `ultima`
+              fisiere[n] = {"marime": len(b), "sha256": hashlib.sha256(b).hexdigest()}
           m = {
               "format": 1,
               "commit": os.environ["GMOTION_COMMIT"],
@@ -429,63 +439,62 @@ jobs:
           ssh-keygen -Y verify -f "$RUNNER_TEMP/semnatari" -I gmotion -n gmotion-actualizare \
             -s iesire/versiune.json.sig < iesire/versiune.json
 
-      - name: Publica in release-ul ultima
+      - name: Publica release-ul versiunii
         if: steps.verifica.outputs.publica == 'da'
-        env:
-          PUBLICAT: ${{ steps.verifica.outputs.publicat }}
         run: |
           set -euo pipefail
           NUMAR=$(python3 -c "import json;print(json.load(open('iesire/versiune.json'))['numar'])")
+          VERSIUNE=$(python3 -I unelte/note-release.py --numar "$NUMAR" --doar-versiune)
+          TAG="v$VERSIUNE"
           # notele le-a scris pasul de dinainte, in `iesire/note.md`. Trec prin
           # fisier, nu printr-o variabila: corpul unui PR e text liber, iar
           # intr-un sir cu ghilimele duble `$(...)` s-ar executa.
-          # un build oprit intre cele doua PATCH-uri de mai jos lasa release-ul
-          # in ciorna: il publicam inapoi, altfel s-ar crea unul al doilea
-          ID=$(gh api "repos/$GH_REPO/releases?per_page=100" \
-            --jq '[.[] | select(.tag_name == "ultima")][0].id // empty')
-          if [[ -n "$ID" ]]; then
-            gh api -X PATCH "repos/$GH_REPO/releases/$ID" -F draft=false >/dev/null
+          #
+          # 1. release-ul versiunii: patru fisiere cu nume fixe. Se naste
+          # ciorna cu tot in el si se publica dintr-o bucata, deci nicio
+          # aplicatie nu vede manifest nou cu exe lipsa (K-LIVRARE-21) —
+          # ce faceau pana acum numele cu numar.
+          #
+          # o publicare oprita la jumatate (sau un rerun) lasa ciorna in urma:
+          # se sterge si se face la loc, altfel `gh release create` cade pe
+          # tag existent si nu s-ar mai publica niciodata versiunea asta.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "release $TAG exista deja (publicare oprita la jumatate?); il refac"
+            gh release delete "$TAG" --yes --cleanup-tag
           fi
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "GMotion $VERSIUNE" \
+            --notes-file iesire/note.md --draft \
+            iesire/gmotion-ui.exe iesire/gmotion.exe \
+            iesire/versiune.json iesire/versiune.json.sig
+          gh release edit "$TAG" --draft=false --latest
+          echo "publicat $TAG"
+
+          # 2. puntea `ultima`: aplicatiile de pana la 4.78 cer manifestul de
+          # la URL-ul fix `releases/download/ultima/` si nu stiu de `latest`.
+          # Aceiasi patru fisiere, sub aceleasi nume. Intai exe-urile, apoi
+          # manifestul si semnatura: o aplicatie care prinde perechea la
+          # mijloc vede o nepotrivire de amprenta, refuza (GM-PLAT-014) si
+          # reincearca data viitoare — nu instaleaza nimic gresit.
           if ! gh release view ultima >/dev/null 2>&1; then
-            gh release create ultima --target "$GITHUB_SHA" --title "GMotion $NUMAR" --notes-file iesire/note.md
+            gh release create ultima --target "$GITHUB_SHA" --title "GMotion (punte)" \
+              --notes "Punte pentru aplicatiile de pana la 4.78, care cauta aici. Versiunea publicata e in release-ul ei."
           fi
-          # 1. exe-urile sub numele cu numar (`descarca` din manifest): nume
-          # noi, nu le citeste nimeni inca. Manifestul publicat acum arata
-          # spre ale lui, care raman, deci in timpul publicarii o aplicatie nu
-          # mai vede exe nou cu manifest vechi (K-LIVRARE-21).
-          cp iesire/gmotion-ui.exe "iesire/gmotion-ui-$NUMAR.exe"
-          cp iesire/gmotion.exe "iesire/gmotion-$NUMAR.exe"
-          gh release upload ultima "iesire/gmotion-ui-$NUMAR.exe" "iesire/gmotion-$NUMAR.exe" --clobber
-          # 2. numele fixe: linkul din README si aplicatiile de dinainte de
-          # campul `descarca` (pentru ele fereastra de cateva secunde ramane)
           gh release upload ultima iesire/gmotion-ui.exe iesire/gmotion.exe --clobber
-          # 3. manifestul si semnatura la urma: un manifest nou nu arata
-          # niciodata spre exe-uri lipsa. Intre manifest si semnatura o
-          # aplicatie poate vedea o pereche nepotrivita: refuza (GM-PLAT-014)
-          # si reincearca data viitoare, nu instaleaza nimic.
           gh release upload ultima iesire/versiune.json iesire/versiune.json.sig --clobber
-          # 4. raman exe-urile cu numar ale versiunii de acum si ale celei de
-          # dinainte (o aplicatie poate fi chiar acum la jumatatea descarcarii
-          # lor); cele mai vechi se sterg
+          # in `ultima` nu mai sta nimic altceva: numele cu numar
+          # (`gmotion-477.exe`) sunt de pe vremea cand `ultima` era
+          # release-ul vizibil, si niciun manifest nou nu le mai cere
           gh release view ultima --json assets --jq '.assets[].name' | while read -r a; do
-            if [[ "$a" =~ ^gmotion(-ui)?-([0-9]+)\.exe$ ]] && (( BASH_REMATCH[2] < PUBLICAT )); then
-              gh release delete-asset ultima "$a" --yes
-            fi
+            case "$a" in
+              gmotion-ui.exe|gmotion.exe|versiune.json|versiune.json.sig) ;;
+              *) echo "sterg din punte: $a"; gh release delete-asset ultima "$a" --yes ;;
+            esac
           done
+          # „Latest" e deja al release-ului versiunii: GitHub il muta singur
+          # cand unul nou e marcat asa. Puntea isi poarta doar numele.
+          # `--draft=false`: o publicare oprita demult poate sa fi lasat
+          # puntea in ciorna, si atunci linkul ei fix da 404
+          gh release edit ultima --draft=false --title "GMotion (punte, $VERSIUNE)" >/dev/null
           # tag-ul `ultima` arata commit-ul publicat (fara git push: cu API-ul)
           gh api -X PATCH "repos/$GH_REPO/git/refs/tags/ultima" -f sha="$GITHUB_SHA" -F force=true >/dev/null \
             || gh api -X POST "repos/$GH_REPO/git/refs" -f ref=refs/tags/ultima -f sha="$GITHUB_SHA" >/dev/null
-          # Inlocuirea fisierelor nu schimba data release-ului: pe pagina
-          # repo-ului ramanea „5 decembrie" si parea ca nu s-a publicat
-          # nimic (Mihai, 2026-12-10). Trecut o clipa in ciorna si inapoi,
-          # GitHub il republica: data de acum, commit-ul de acum, Latest.
-          # Linkul de descarcare lipseste doar in secunda aceea.
-          ID=$(gh api "repos/$GH_REPO/releases/tags/ultima" --jq .id)
-          echo "release $ID"
-          gh api -X PATCH "repos/$GH_REPO/releases/$ID" \
-            -f target_commitish="$GITHUB_SHA" \
-            -f name="GMotion $NUMAR" \
-            -F body=@iesire/note.md -F draft=true >/dev/null
-          gh api -X PATCH "repos/$GH_REPO/releases/$ID" \
-            -F draft=false -f make_latest=true \
-            --jq '"publicat " + .published_at + " pe " + .target_commitish'

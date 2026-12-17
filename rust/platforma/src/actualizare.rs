@@ -8,8 +8,9 @@
 //! se verifica (semnatura, marime, SHA-256) inainte sa se atinga ceva, iar
 //! inlocuirea are drum de intoarcere.
 //!
-//! Versiunile se publica de `.github/workflows/ultima-versiune.yml` in
-//! release-ul `ultima`: executabilele plus `versiune.json` ([`Manifest`]).
+//! Versiunile se publica de `.github/workflows/ultima-versiune.yml`, un
+//! release pe versiune (tag `v4.78`): executabilele plus `versiune.json`
+//! ([`Manifest`]) si semnatura lui, sub nume fixe.
 //! Descarcarea e in program ([`Https`]: rustls cu radacinile Mozilla
 //! incluse), ca sa mearga si pe Windows 7 / Server 2008 R2; pana la
 //! 2026-12-16 trecea prin `curl.exe` al sistemului, care acolo lipseste.
@@ -25,10 +26,18 @@ use crate::eroare::{Eroare, Rezultat};
 
 const TINTA: &str = "gmotion::platforma";
 
-/// Unde sunt publicate versiunile, implicit: release-ul `ultima` din repo-ul in
-/// care se lucreaza (`ultima-versiune.yml` publica in propriul repo). Trebuie
-/// sa fie public: aplicatia descarca fara autentificare.
-pub const URL_IMPLICIT: &str = "https://github.com/QvBnM/GMotion-Agents/releases/download/ultima";
+/// Unde sunt publicate versiunile, implicit: **ultimul release** al repo-ului
+/// in care se lucreaza (`ultima-versiune.yml` publica in propriul repo, un
+/// release pe versiune, cu tag `v4.78`). `releases/latest/download/<nume>` e
+/// un link care arata mereu spre release-ul marcat „Latest", deci numele
+/// fisierelor sunt fixe si nu mai au numar in ele.
+///
+/// Aplicatiile de pana la 4.78 au compilat in ele vechiul URL,
+/// `releases/download/ultima/`; acolo workflow-ul tine mai departe aceleasi
+/// patru fisiere, ca punte, pana cand nu mai e nicio instalare veche.
+///
+/// Trebuie sa fie public: aplicatia descarca fara autentificare.
+pub const URL_IMPLICIT: &str = "https://github.com/QvBnM/GMotion-Agents/releases/latest/download";
 
 /// Variabila care inlocuieste [`URL_IMPLICIT`]: pentru probe pe o sursa
 /// locala (`file:///...`), fara GitHub.
@@ -86,7 +95,10 @@ pub struct FisierPublicat {
     /// SHA-256, hex cu litere mici.
     pub sha256: String,
     /// Numele asset-ului de descarcat, daca difera de cheie
-    /// (`gmotion-ui-612.exe`). Un nume cu numarul versiunii nu se inlocuieste
+    /// (`gmotion-ui-612.exe`). **Manifestele de la 4.79 incolo nu-l mai pun**
+    /// (un release pe versiune: asset-ul are chiar numele din manifest);
+    /// ramane citit pentru manifestele de dinainte.
+    /// Un nume cu numarul versiunii nu se inlocuieste
     /// niciodata, deci un manifest arata mereu spre fisiere care exista si se
     /// potrivesc; cu numele fix, cine actualiza in secundele publicarii lua
     /// exe nou cu manifest vechi si „amprenta nu se potriveste" (audit
