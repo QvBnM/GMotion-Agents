@@ -7,7 +7,7 @@
 > Ordinea de pornire e in `CLAUDE.md`, sectiunea 0.
 
 **Actualizat:** 2026-12-17 · etapa 52 ACTIVA (`etape/52-viteza-fara-placa-video.md`); etapele 54 (design) si 53 NEPORNITE; etapa 51 AMANATA; etapa 50 AMANATA (echipa merge; ramane proba cu PR cazut); etapele 49 si 48 AMANATE (asteapta proba lui Mihai); etapa 47 INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45, 44 si 41 AMANATE; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
-**Poarta:** verde, 1164 teste (pe `claude/date-3-coloane`), wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
+**Poarta:** verde, 1164 teste (pe `claude/date-3-coloane`). Intr-un container nou patru verificari sunt sarite din lipsa de tinte si unelte — vezi capcanele.
 
 > **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`
 > ramane cum e). Acolo `main` e protejat: intra pe el doar un PR, unit cu
@@ -48,14 +48,17 @@ oprita cand fereastra e in spate (alegerile lui Mihai sunt in `JURNAL.md`).
 **Unite (#27):** UI-6..10, MOTOR-1..3, DATE-1 si DATE-2. Cifrele masurate si
 ce a ales Mihai la fiecare stau in jurnalul etapei 52 si in `JURNAL.md`.
 
-**DATE-3 e gata pe branch-ul curent** (`claude/date-3-coloane`): interogarea
+**DATE-3 e gata, in PR #29** (`claude/date-3-coloane`): interogarea
 de coloane se consuma rand cu rand in loc de `Vec<Row>` intreg, datele
 tabelului se copiaza o data pe tabel (`tabele::StrangeTabele`), iar
 `definitie_tabel` scrie intr-un singur `String`. Pe 200.000 de randuri de
 coloana, in release: **149 -> 23,9 ms, 3,17 M -> 430 k alocari, 97 -> 13 MB**.
-Nu se cereau „coloane care nu se folosesc" (toate cele 11 se folosesc) si
-**partea de SQL nu s-a atins**, fiindca schimba ce se cere de pe server: de ce,
-in jurnalul etapei 52.
+Nu se cereau „coloane care nu se folosesc" (toate cele 11 se folosesc), si
+**partea de SQL nu s-a atins**: schimba ce se cere de pe server (etapa 52).
+
+**Publicat: `GMotion 476`**, din `main` la zi, cu titlul nou. O unire doar de
+documentatie nu sare publicarea cand managerul porneste workflow-ul cu mana:
+`workflow_dispatch` forteaza compilarea.
 
 **Urmatorul pas: DATE-4** (jurnalul: scriere nebufferata plus a doua formatare
 pe eveniment, si un `warn!` pe fiecare obiect criptat) si **DATE-5** (doua
@@ -178,12 +181,10 @@ Lucruri care te-ar face sa gresesti chiar acum, daca nu le stii:
   pasul „harness" cade cu „regenerarea ar schimba ...", intai presupui ca
   portul Rust e gresit (regula 2). Regenerarea intentionata trece prin
   `unelte/regenereaza-fixture.sh`, cu motivul in `JURNAL.md`.
-- **Discul containerului se umple din `target/debug/incremental`** (~8 GB
-  dupa o zi). Simptomul e „ld terminated with signal 7 [Bus error]", nu
-  „no space". Se sterge `target/debug/incremental` si `target/debug/examples`;
-  `CARGO_INCREMENTAL=0` il tine mic.
-- **Mediul cloud: `~/.cargo/config.toml` fara debuginfo si incremental.**
-  Altfel `target` creste la ~30 GB si linkerul cade cu „Bus error" (disc plin).
+- **Discul containerului se umple din `target`** (8-30 GB). Simptomul e „ld
+  terminated with signal 7 [Bus error]", nu „no space". Tine `target` mic cu
+  `~/.cargo/config.toml` fara debuginfo si cu `CARGO_INCREMENTAL=0`; daca s-a
+  umplut, sterge `target/debug/incremental` si `target/debug/examples`.
 - **Fara diacritice nicaieri** (poarta cade). Datele de test care verifica
   nume cu diacritice raman, marcate cu `diacritice-permise` pe aceeasi linie;
   `cargo fmt` poate muta comentariul pe randul urmator, si atunci poarta cade.

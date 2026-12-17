@@ -503,6 +503,14 @@ fi
 titlu "bugetul de context"
 if python3 -I unelte/buget.py; then pas "bugetul de context"; else cade "bugetul de context"; fi
 
+# ------------------------------------------------------- 8c. notele release
+# Notele release-ului se compun din sectiunile „Pentru utilizator" ale
+# PR-urilor unite. Codul ala ruleaza o singura data, in publicare, unde o
+# greseala strica exact lucrul pe care nu-l vede nimeni pana e tarziu: de aia
+# probele lui se ruleaza aici, nu doar in CI.
+titlu "notele de release"
+if python3 -I unelte/note-release.py --probe >/dev/null; then pas "notele de release"; else cade "notele de release"; fi
+
 # ---------------------------------------------------------------- 9. mostenire
 # ---------------------------------------------------------------------------
 # Fara diacritice nicaieri (Mihai, 2026-11-18): textele vor trece in engleza,

@@ -267,8 +267,54 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  # Poarta (`unelte/verifica.sh`), de la 2026-12-17. Pana acum CI-ul rula doar
+  # `cargo test`, build-ul win7 si publicarea: bugetul de context,
+  # diacriticele, sincronizarea CRATE.md / api-hash, directia dependentelor,
+  # MSRV-ul si paritatea cu motoarele Python si JS se verificau **numai** pe
+  # masina celui care rula poarta cu mana. Asa a ajuns `main` peste pragul de
+  # context fara ca nimic sa se faca rosu (JURNAL, 2026-12-17).
+  #
+  # Ruleaza **mereu**, si cand schimbarea e doar documentatie: jumatate din
+  # verificarile de aici sunt chiar despre documente, deci a o sari atunci ar
+  # lasa exact gaura pentru care a fost adaugata.
+  #
+  # `cargo deny` NU se instaleaza dinadins: cat timp decizia din K-LIVRARE-19
+  # e deschisa, prezenta lui face poarta rosie (STARE.md). Poarta il raporteaza
+  # ca sarit, si asta se vede in jurnal.
+  poarta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      # `rust/fereastra` trage `yeslogic-fontconfig-sys`, care compileaza cod C
+      # si cere headerele de sistem. Lipsesc pe un runner curat, si fara ele
+      # cad clippy si testele (prima rulare a jobului, 2026-12-17).
+      # `xkbcommon` nu intra aici: `xkbcommon-dl` il incarca dinamic.
+      - name: Pachete de sistem
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libfontconfig1-dev
+
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal \
+            --component rustfmt --component clippy --no-self-update
+          rustup default stable
+          # tintele pe care poarta le verifica cu `cargo check`; fara ele le sare
+          rustup target add wasm32-unknown-unknown x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+        with:
+          workspaces: rust
+
+      - name: Poarta
+        run: bash unelte/verifica.sh
+
   publica:
-    needs: [teste, teste-release, exe-win7]
+    needs: [poarta, teste, teste-release, exe-win7]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -285,7 +331,9 @@ jobs:
       # doar cheia publica, ca sa se verifice semnatura inainte de publicare
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          sparse-checkout: rust/platforma/cheie-actualizare.pub
+          sparse-checkout: |
+            rust/platforma/cheie-actualizare.pub
+            unelte/note-release.py
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
@@ -319,6 +367,48 @@ jobs:
             echo "publica=nu" >> "$GITHUB_OUTPUT"
           fi
 
+      # Notele release-ului: ce s-a imbunatatit, luat din sectiunea „Pentru
+      # utilizator" a fiecarui PR unit de la publicarea trecuta incoace (Mihai,
+      # 2026-12-17). Sectiunea aia e deja scrisa pentru om, spre deosebire de
+      # titlurile commit-urilor. Daca pasul nu reuseste sa afle PR-urile,
+      # notele ies fara lista — o publicare nu cade pentru un changelog.
+      - name: Ce s-a imbunatatit
+        if: steps.verifica.outputs.publica == 'da'
+        run: |
+          set -euo pipefail
+          NUMAR=$(python3 -c "import json;print(json.load(open('iesire/versiune.json'))['numar'])")
+          DATA=$(python3 -c "import json;print(json.load(open('iesire/versiune.json'))['data'])")
+          ARG=()
+          if [[ -f publicat/versiune.json ]]; then
+            PREV=$(python3 -c "import json;print(json.load(open('publicat/versiune.json')).get('commit',''))")
+          else
+            PREV=""
+          fi
+          if [[ -n "$PREV" ]]; then
+            # doar prima linie a fiecarui mesaj: acolo sta „Merge pull request #N"
+            if gh api "repos/$GH_REPO/compare/$PREV...$GITHUB_SHA" \
+                 --jq '[.commits[].commit.message | split("\n")[0]] | .[]' > mesaje.txt; then
+              grep -oE '^Merge pull request #[0-9]+' mesaje.txt | grep -oE '[0-9]+' | sort -un > numere.txt || true
+              : > pr-uri.jsonl
+              while read -r N; do
+                [[ -z "$N" ]] && continue
+                gh api "repos/$GH_REPO/pulls/$N" \
+                  --jq '{numar:.number,titlu:.title,corp:.body}' >> pr-uri.jsonl || true
+              done < numere.txt
+              python3 -c "import json,sys;print(json.dumps([json.loads(l) for l in open('pr-uri.jsonl') if l.strip()]))" > pr-uri.json
+              ARG=(--pr-uri pr-uri.json)
+              echo "PR-uri in note: $(tr '\n' ' ' < numere.txt)"
+            else
+              echo "compare a cazut; notele ies fara lista de schimbari"
+            fi
+          else
+            echo "nu stiu de la ce commit; notele ies fara lista de schimbari"
+          fi
+          python3 -I unelte/note-release.py --numar "$NUMAR" --commit "$GITHUB_SHA" \
+            --data "$DATA" "${ARG[@]+"${ARG[@]}"}" > iesire/note.md
+          echo "--- notele ---"
+          cat iesire/note.md
+
       - name: Semneaza
         if: steps.verifica.outputs.publica == 'da'
         env:
@@ -345,16 +435,10 @@ jobs:
           PUBLICAT: ${{ steps.verifica.outputs.publicat }}
         run: |
           set -euo pipefail
-          GMOTION_DATA=$(python3 -c "import json;print(json.load(open('iesire/versiune.json'))['data'])")
           NUMAR=$(python3 -c "import json;print(json.load(open('iesire/versiune.json'))['numar'])")
-          NOTE="**GMotion $NUMAR** — ${GITHUB_SHA:0:7}, $GMOTION_DATA.
-
-          Descarca gmotion-ui.exe, pune-l intr-un folder al tau si porneste-l.
-          **gmotion-ui.exe e aplicatia cu fereastra.** gmotion.exe e aceeasi logica
-          pe linia de comanda: cu dublu-clic isi scrie ajutorul si se inchide pe loc
-          (nu are fereastra), si se foloseste dintr-un terminal: gmotion --help.
-          De acolo inainte aplicatia se actualizeaza singura (butonul din bara laterala).
-          Windows poate avertiza la prima pornire (exe nesemnat): More info -> Run anyway."
+          # notele le-a scris pasul de dinainte, in `iesire/note.md`. Trec prin
+          # fisier, nu printr-o variabila: corpul unui PR e text liber, iar
+          # intr-un sir cu ghilimele duble `$(...)` s-ar executa.
           # un build oprit intre cele doua PATCH-uri de mai jos lasa release-ul
           # in ciorna: il publicam inapoi, altfel s-ar crea unul al doilea
           ID=$(gh api "repos/$GH_REPO/releases?per_page=100" \
@@ -363,7 +447,7 @@ jobs:
             gh api -X PATCH "repos/$GH_REPO/releases/$ID" -F draft=false >/dev/null
           fi
           if ! gh release view ultima >/dev/null 2>&1; then
-            gh release create ultima --target "$GITHUB_SHA" --title "GMotion $NUMAR" --notes "$NOTE"
+            gh release create ultima --target "$GITHUB_SHA" --title "GMotion $NUMAR" --notes-file iesire/note.md
           fi
           # 1. exe-urile sub numele cu numar (`descarca` din manifest): nume
           # noi, nu le citeste nimeni inca. Manifestul publicat acum arata
@@ -401,7 +485,7 @@ jobs:
           gh api -X PATCH "repos/$GH_REPO/releases/$ID" \
             -f target_commitish="$GITHUB_SHA" \
             -f name="GMotion $NUMAR" \
-            -f body="$NOTE" -F draft=true >/dev/null
+            -F body=@iesire/note.md -F draft=true >/dev/null
           gh api -X PATCH "repos/$GH_REPO/releases/$ID" \
             -F draft=false -f make_latest=true \
             --jq '"publicat " + .published_at + " pe " + .target_commitish'
