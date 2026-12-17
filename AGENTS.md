@@ -21,61 +21,46 @@ Fiecare document raspunde la o singura intrebare, ca sa nu se dubleze:
 
 ## 0. Pornire si incheiere de sesiune
 
-Asistentul porneste de la zero la fiecare sesiune, iar utilizatorul poate intra
-de pe alt cont. Deci starea trebuie sa fie in repo, nu in memoria sesiunii.
+Sesiunea porneste de la zero, si de pe alt cont: starea e in repo, nu in
+memoria ei. De ce fiecare pas, si ce a costat sarirea lui:
+`docs/agenti/sesiune.md`.
 
 **La pornire, in ordinea asta:**
 
-0. `unelte/ultima-versiune.sh` (pe Windows `.\unelte\ultima-versiune.ps1`) —
-   care e cel mai nou branch si daca exista **lucru paralel neunit**. Daca
-   branch-ul curent nu e ultima versiune, sau scriptul iese cu 2 (munca
-   impartita pe branch-uri neunite), **se spune utilizatorului inainte de
-   orice** si se cere sa aleaga de unde se porneste. S-a lucrat si s-a auditat
-   o data o zi intreaga pe o versiune veche, pentru ca `STARE.md` numea alt
-   branch (2026-11-23).
+0. `unelte/ultima-versiune.sh` (pe Windows `.ps1`) — daca nu esti pe ultima
+   versiune, sau iese cu 2 (**lucru paralel neunit**), **spui utilizatorului
+   inainte de orice** si ceri sa aleaga de unde se porneste.
 1. `AGENTS.md` — asta. Regulile.
 2. `STARE.md` — unde suntem, urmatorul pas concret, capcanele active.
 3. etapa activa din `etape/` — scopul si criteriile de terminare.
-4. `python3 -I unelte/harta-cod.py` — genereaza `HARTA-COD.md`: fiecare
-   fisier, rolul lui si functiile cu numarul de linie. **Cauti in harta, apoi
+4. `python3 -I unelte/harta-cod.py` -> `HARTA-COD.md`: **cauti in harta, apoi
    citesti doar intervalul** (`sed -n 'A,Bp'`), nu fisiere intregi.
-5. `unelte/verifica.sh` — confirma ca pornesti de pe verde. Daca poarta e rosie
-   inainte sa atingi ceva, **asta** e prima treaba, si se spune utilizatorului.
+5. `unelte/verifica.sh` — pornesti de pe verde; daca e rosie inainte sa atingi
+   ceva, **asta** e prima treaba, si se spune utilizatorului.
 
-Nu te apuci de cod inainte de pasii 2 si 3. Daca `STARE.md` contrazice ce
-crezi ca stii despre proiect, `STARE.md` castiga — sau e invechit, si atunci se
-spune, nu se ghiceste.
+Nu te apuci de cod inainte de 2 si 3. Daca `STARE.md` contrazice ce crezi ca
+stii, `STARE.md` castiga — sau e invechit, si atunci se spune, nu se ghiceste.
 
 **La incheiere, inainte de ultimul commit:**
 
-1. `unelte/stare.sh` — da faptele mecanice (commit, branch, numar de teste, cat
-   de veche e starea).
-2. actualizeaza `STARE.md`: unde s-a ajuns, **urmatorul pas concret**, ce
-   astepti de la utilizator, capcane noi.
-3. actualizeaza jurnalul de lucru al etapei active. Daca etapa s-a incheiat:
-   `Stare: INCHEIATA`, data, si completeaza „Ce a iesit altfel decat planul" —
-   e partea cea mai utila din tot fisierul.
+1. `unelte/stare.sh` — faptele mecanice.
+2. `STARE.md`: unde s-a ajuns, **urmatorul pas concret**, ce astepti de la
+   utilizator, capcane noi — doar ce `git log` nu poate spune, fara rezumate
+   de commit-uri.
+3. jurnalul etapei active; daca etapa s-a incheiat: `Stare: INCHEIATA`, data,
+   „Ce a iesit altfel decat planul".
 4. decizie luata? intra in `JURNAL.md`.
-5. **impinge pe branch.** O stare care n-a fost impinsa nu exista pentru
-   sesiunea urmatoare.
-
-Scrie in `STARE.md` doar ce `git log` nu poate spune: intentii, blocaje, capcane.
-Nu rezuma commit-uri acolo.
+5. **impinge pe branch.** O stare neimpinsa nu exista pentru sesiunea urmatoare.
 
 ---
 
 ## 0b. Cum raspunde asistentul
 
-Minimalist. Fara introduceri, fara rezumate ale cererii, fara recapitulari ale
-pasilor, fara oferte de ajutor suplimentar.
-
-Cand lucreaza: doar ce a facut, in 1-2 propozitii.
-
-Exceptia: daca apare o decizie reala sau o ambiguitate, da contextul strict
-necesar ca utilizatorul sa aleaga (cateva randuri).
-
-Detalii suplimentare doar daca sunt cerute explicit; dupa aceea, inapoi la
-minimalism.
+Minimalist: fara introduceri, fara rezumate ale cererii, fara recapitulari ale
+pasilor, fara oferte de ajutor. Cand lucreaza: doar ce a facut, in 1-2
+propozitii. Exceptia: o decizie reala sau o ambiguitate — atunci contextul
+strict necesar ca utilizatorul sa aleaga. Detalii doar la cerere explicita;
+dupa aceea, inapoi la minimalism.
 
 ---
 
@@ -93,30 +78,30 @@ retur.
 
 ## 2. Ce nu se atinge
 
-- **`mostenire/`** — Python-ul v3.4, inghetat. E dovada contra careia validam
+- **`mostenire/`** — Python-ul v3.4, inghetat: dovada contra careia validam
   paritatea. Nu se modifica, nu se formateaza, nu se „curata". Niciodata.
 - **`referinta/rezultate_js.json`** — fixture-ul de referinta. Se regenereaza
-  **doar** prin `unelte/regenereaza-fixture.sh`, explicit, ca pas propriu, cu
-  motivul notat in `JURNAL.md`. Un fixture regenerat ca sa treaca un test e
-  exact mecanismul prin care au divergat cele doua motoare din v3.4. Daca un
-  test de conformitate cade, intai presupui ca portul Rust e gresit.
+  **doar** prin `unelte/regenereaza-fixture.sh`, ca pas propriu, cu motivul in
+  `JURNAL.md`. Cand un test de conformitate cade, intai presupui ca portul Rust
+  e gresit (de ce: `docs/agenti/teste.md`).
 
 ## 3. Arhitectura
 
-**Dependentele curg intr-o singura directie:**
+**Dependentele curg intr-o singura directie** (harta si motivele:
+`ARHITECTURA.md`):
 
 ```
 core  <-  db  <-  platforma  <-  module/*  <-  fereastra, cli  <-  app
 ```
 
 - Niciun crate nu depinde de unul aflat la dreapta lui.
-- **Niciun modul nu depinde de alt modul.** Daca modulul 2 are nevoie de ceva
-  din modulul 1, acel ceva apartine platformei.
-- `core` nu are I/O: fara `std::fs`, fara retea, fara baza de date, fara nimic
-  specific unei interfete. Trebuie sa compileze pe `wasm32-unknown-unknown` —
-  de aia exista, ca sa fie UN SINGUR motor in backend si in editorul live.
-- **Un singur motor.** Daca apare a doua implementare a aceleiasi logici, aia
-  nu e o optimizare, e bug-ul din v3.4 reintrodus.
+- **Niciun modul nu depinde de alt modul.** Ce-i trebuie modulului 2 din
+  modulul 1 apartine platformei.
+- `core` nu are I/O (nici `std::fs`, nici retea, nici baza de date, nimic de
+  interfata) si compileaza pe `wasm32-unknown-unknown`: de aia exista, ca sa fie
+  UN SINGUR motor in backend si in editorul live.
+- **Un singur motor.** A doua implementare a aceleiasi logici nu e o
+  optimizare, e bug-ul din v3.4 reintrodus.
 
 ## 10. Ce inseamna „gata"
 
@@ -133,6 +118,7 @@ In `docs/agenti/`, cand atingi:
 - un test -> `teste.md`
 - `rust/fereastra`, `.slint`, texte, o macheta, capturi -> `fereastra.md`
 - commit, branch, push -> `git.md`
+- pornirea sau incheierea unei sesiuni -> `sesiune.md`
 - un „merge" sau „gata", o verificare sau un carlig nou, o masina pe care n-o ai -> `verificare.md`
 - o etapa: deschisa, amanata, inchisa -> `etape.md`
 - o dependinta noua -> `dependente.md`

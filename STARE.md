@@ -6,7 +6,7 @@
 >
 > Ordinea de pornire e in `CLAUDE.md`, sectiunea 0.
 
-**Actualizat:** 2026-12-17 · etapa 52 ACTIVA (`etape/52-viteza-fara-placa-video.md`); etapele 54 (design) si 53 NEPORNITE; etapa 51 AMANATA; etapa 50 AMANATA (echipa merge; ramane proba cu PR cazut); etapele 49 si 48 AMANATE (asteapta proba lui Mihai); etapa 47 INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45, 44 si 41 AMANATE; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
+**Actualizat:** 2026-12-17 · activa: etapa 52 (`etape/52-viteza-fara-placa-video.md`); 53 si 54 NEPORNITE. Starea si „ce o reporneste" pentru fiecare etapa stau in fisierul ei din `etape/` (poarta le verifica), nu aici.
 **Poarta:** verde, 1164 teste (pe `claude/kind-goodall-xjxyvl`). Intr-un container nou patru verificari sunt sarite din lipsa de tinte si unelte — vezi capcanele.
 
 > **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`
@@ -36,17 +36,11 @@ cd rust && cargo build --release -p gmotion-cli
 
 ## Urmatorul pas concret
 
-**2026-12-16/17 — etapa 52 (viteza pe masini fara placa video), ACTIVA.**
-Sacadarea se vede si cu exe-ul 471 (randare software), deci nu e OpenGL-ul de
-dinainte (etapa 49). Audit ostil numai pe viteza, 51 de gasiri, sumarul si
-ordinea costului in `cercetare/audit-viteza-2026-12-16/README.md`.
-**Toate cele 6 CRITIC sunt reparate si unite** (#24 auditul, #25
-reparatiile; publicate, numarul 473): intro de 3 s (`intro::DURATA`),
-sortarea si filtrul listei fara alocari, bazele in `Arc`, indexuri in locul
-cautarilor liniare per pas de deploy, tranzitia dintre ecrane 0, marca
-oprita cand fereastra e in spate (alegerile lui Mihai sunt in `JURNAL.md`).
-**Unite (#27):** UI-6..10, MOTOR-1..3, DATE-1 si DATE-2. Cifrele masurate si
-ce a ales Mihai la fiecare stau in jurnalul etapei 52 si in `JURNAL.md`.
+**Etapa 52 (viteza pe masini fara placa video), ACTIVA.** Sacadarea se vede si
+cu randarea software, deci nu e OpenGL-ul din etapa 49. Audit ostil numai pe
+viteza, 51 de gasiri: `cercetare/audit-viteza-2026-12-16/README.md`. Cele 6
+CRITIC, plus UI-6..10, MOTOR-1..3, DATE-1 si DATE-2, sunt unite (#24, #25,
+#27); cifrele si alegerile lui Mihai, in jurnalul etapei si in `JURNAL.md`.
 
 **DATE-3 partea Rust e unita (#29)**; cifrele, in jurnalul etapei 52.
 **Partea de SQL nu se mai face** (M-CLIENT-1, masurat pe server de client):
@@ -88,27 +82,17 @@ proba cazuta sau verdict „asteapta" **nu** se uneste.
 2. Clic in Object Explorer, schimbat de taburi, Ctrl+W: cifra `peste_16_7`
    din jurnal. Ea decide daca mai e nevoie de lucru pe desenarea editorului.
 
-**Etapele amanate**, fiecare cu ce asteapta in capul ei si in jurnalul ei:
+**Etapele amanate** (40, 41, 44, 45, 46, 48, 49, 50, 51) asteapta fiecare o
+proba sau un raspuns al tau, scris in linia `**Amanata:**` si in criteriile
+din fisierul ei. Etapa 36 e incheiata fara proba: `analizeaza-script` pe un
+server real, cu scriptul tau. Nelegate de o etapa anume:
 
-- 49 (resize fluid): in jurnal `randare="software"`; resize de margini si
-  colt, mutare din bara de titlu (si marita), dublu-clic pe bara, pe
-  Conectare si Lista, cu YouTube alaturi.
 - ecranul Deploy cu o baza cu nume lung, la 1366x768: „Alege..." se vede.
 - in editor: Aplica pe un `END` mutat nu-l dubleaza; un bloc tras peste o
   linie identica in ambele texte se insereaza inaintea ei (chenar verde), iar
   peste o diferenta o inlocuieste.
 - deciziile din PR-urile auditului si K-LIVRARE-13 (date ale clientului in
   repo-ul public), la revizuirea finala.
-- 48 (bara si explorer): proba in aplicatie si „da"; in editor, dublu clic
-  pe un obiect din arbore deschide tab nou (`DubluClic`).
-- 46 (offline in editor): doua perechi, un bloc adus, repornire, tabul
-  redeschis din bara cu blocul inca acolo.
-- 45 (offline alaturat): „da"-ul pe logo.
-- 44 (orice marime): „da" pe foaia de marimi si proba pe Windows.
-- 41 (review): prima apasare pe Compara, bara de titlu, cadrele pe baza reala.
-- 40 (upgrade ecran): doua raspunsuri.
-- 36, incheiata fara proba: `analizeaza-script` pe un server real, cu
-  scriptul tau.
 
 **Decizii inca deschise** (nu blocheaza nimic): dialogul nativ de fisiere
 (`rfd`); textul ecranului „Despre" (cerut de licenta Slint); implicitul pentru
@@ -134,16 +118,6 @@ Lucruri care te-ar face sa gresesti chiar acum, daca nu le stii:
   PR: daca publicarea cade la „Unable to resolve action", SHA-ul e gresit.
   `workflow_run` ruleaza `echipa.yml` doar de pe `main`: o schimbare in el se
   vede abia dupa unire.
-- **`unelte/api-hash.sh`** sterge tot ce e intre un `/*` si urmatorul `*/`,
-  si cand `/*` e intr-un sir sau intr-un comentariu `///`: API-ul de dupa nu
-  intra in hash (nereparat; nu scrie `/*` in documentatia unui element
-  public). Scoate doar elementele marcate `#[cfg(test)]`, deci un `pub` din
-  `mod teste` nu cere hash nou.
-- **Fisierele GMotion se scriu doar cu `platforma::cai::scrie_atomic`.**
-  `core::aplica_blocuri_la` intoarce `Option` (`None` = nimic aplicat, nu se
-  pune text final); locul unui bloc lasat se ia doar din
-  `core::loc_al_randului`.
-
 - **Un PR doar de documentatie nu compileaza si nu publica (2026-12-16).**
   Jobul `schimbari` sare compilarile cand s-au schimbat numai `*.md`,
   `docs/`, `etape/` sau `cercetare/`; atunci si `publica` e sarit, deci dupa
@@ -159,16 +133,14 @@ Lucruri care te-ar face sa gresesti chiar acum, daca nu le stii:
   (`gh api repos/QvBnM/GMotion-Agents/pulls`), si intreaba daca alta
   sesiune o are.
 
-- **Tintele wasm32 / windows-msvc** lipsesc dintr-un container nou:
-  `rustup target add wasm32-unknown-unknown x86_64-pc-windows-msvc`, altfel
-  poarta le sare (si o spune). Pentru capturi sub Xvfb mai trebuie
-  `libxkbcommon-x11-0` si `pip install python-xlib`.
 - **Poarta de aici nu e poarta lui Mihai.** Containerul are clippy 1.97,
-  masina lui 1.100: doua lint-uri cadeau doar la el, pe cod care trecea aici.
-  Cand vrei sa stii ce vede el, `cargo +1.100 clippy --all-targets`, si fara
-  `-D warnings` la prima rulare, altfel primul crate cazut ascunde restul.
-  Tintele `wasm32` si `windows-msvc` lipsesc si ele aici: poarta le sare si o
-  spune in iesire — se citeste, nu se presupune verde.
+  masina lui 1.100: doua lint-uri cadeau doar la el, pe cod care trecea aici
+  (`cargo +1.100 clippy --all-targets`, fara `-D warnings` la prima rulare,
+  altfel primul crate cazut ascunde restul). Tintele `wasm32` si
+  `windows-msvc` lipsesc dintr-un container nou — `rustup target add
+  wasm32-unknown-unknown x86_64-pc-windows-msvc`, altfel poarta le sare si o
+  spune in iesire: se citeste, nu se presupune verde. Pentru capturi sub Xvfb
+  mai trebuie `libxkbcommon-x11-0` si `pip install python-xlib`.
 - **Fixture-urile nu trec prin autocrlf (din 2026-11-25).** `referinta/` si
   `mostenire/` sunt `-text` in `.gitattributes`, fiindca poarta le compara
   octet cu octet. Fara asta, pe Windows poarta e rosie pe veci, iar
@@ -178,10 +150,9 @@ Lucruri care te-ar face sa gresesti chiar acum, daca nu le stii:
   fixture scrie LF explicit (`newline=""` in Python, octeti in JS): in modul
   text, pe Windows, Python traduce `\n` in `\r\n` si fixture-ul iese altul
   decat pe Linux.
-- **Poarta nu mai regenereaza fixture-urile de referinta, le compara.** Daca
-  pasul „harness" cade cu „regenerarea ar schimba ...", intai presupui ca
-  portul Rust e gresit (regula 2). Regenerarea intentionata trece prin
-  `unelte/regenereaza-fixture.sh`, cu motivul in `JURNAL.md`.
+- **Poarta nu regenereaza fixture-urile de referinta, le compara.** Pasul
+  „harness" cazut cu „regenerarea ar schimba ..." inseamna, pana la proba
+  contrara, ca portul Rust e gresit (regula 2).
 - **Discul containerului se umple din `target`** (8-30 GB). Simptomul e „ld
   terminated with signal 7 [Bus error]", nu „no space". Tine `target` mic cu
   `~/.cargo/config.toml` fara debuginfo si cu `CARGO_INCREMENTAL=0`; daca s-a

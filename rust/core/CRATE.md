@@ -122,6 +122,7 @@ Numerele sunt citate din cod si teste; nu se renumeroteaza.
 | Numar de blocuri diferit de cel din editor | `segmentare.rs` |
 | Segmentarea unui obiect mare dureaza secunde | `StareInstructiune`, `MAX_LINII_INSTRUCTIUNE` |
 | „sters + adaugat" in loc de „modificat" | `perechi_replace` in `diff.rs` |
+| „Aplica" pune text final desi nu s-a aplicat nimic | `aplica_blocuri_la` da `Option`: `None` = nimic aplicat |
 | Reordonare iesita „modificat" in loc de „mutat" | `plan_blocuri`, `marcheaza_mutarile` |
 | Lista si editorul numara altfel diferentele | `plan_blocuri`: singurul loc al imperecherii |
 | Doua linii fara legatura fata in fata intr-un bloc | `perechi_linii`, `PRAG_LINIE` |

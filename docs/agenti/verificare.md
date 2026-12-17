@@ -57,3 +57,10 @@ printf '{"tool_input":{"file_path":"HARTA-COD.md"}}' | python3 -I unelte/carlig-
 `permissions` din acelasi fisier taie intrebarile de permisiune pe comenzile
 care doar citesc (poarta, `git status`, `cargo`) si le cere explicit pe cele
 care ating `mostenire/` sau fixture-ul de referinta (regula 2).
+
+## `unelte/api-hash.sh`, nereparat
+
+Sterge tot ce e intre un `/*` si urmatorul `*/` — si cand `/*` e intr-un sir
+sau intr-un comentariu `///`. API-ul de dupa nu mai intra in hash, deci nu
+scrie `/*` in documentatia unui element public. Scoate doar elementele marcate
+`#[cfg(test)]`, deci un `pub` din `mod teste` nu cere hash nou.

@@ -36,7 +36,8 @@ sunt reparate.
       (cat cauta: „Caut actualizari…"; cu versiune noua, in locul lui
       butonul de instalare), comutator Soare / Luna pentru tema si RO / EN
       pentru limba, pe un rand; randurile de jos mai joase (32 px)
-- [ ] proba lui Mihai in aplicatie si „da"-ul lui
+- [ ] proba lui Mihai in aplicatie si „da"-ul lui; in editor, dublu clic pe
+      un obiect din arbore deschide tab nou (`DubluClic`)
 - [x] poarta verde: `unelte/verifica.sh`
 - [x] `STARE.md` actualizat
 - [x] `JURNAL.md` completat, daca s-a luat vreo decizie

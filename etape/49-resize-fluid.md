@@ -30,8 +30,8 @@ fluida si bara nu mai sare in jurul pragului, si pe o masina slaba.
       de redimensionare; pe lista, cel mult una la 50 ms
 - [ ] proba lui Mihai pe Windows: fereastra trasa de margine (dreapta, apoi
       stanga) peste pragul barii, pe Conectare si pe Lista, si mutata din
-      bara de titlu (si una marita, si dublu-clic); jurnalul fara `sughit`
-      in timpul tragerii
+      bara de titlu (si una marita, si dublu-clic); si trasa de colt, si cu
+      YouTube alaturi; jurnalul fara `sughit` in timpul tragerii
 - [x] poarta verde: `unelte/verifica.sh`
 - [x] `STARE.md` actualizat
 - [x] `JURNAL.md` completat, daca s-a luat vreo decizie
