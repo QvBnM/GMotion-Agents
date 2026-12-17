@@ -32,6 +32,33 @@ argumente face ce face azi `gmotion.exe` pe linia de comanda — plus
 - **Numele vechi:** `gmotion-ui.exe` din release raman o vreme ca punte
   (linkul din README si scurtaturile existente).
 
+- **Un release pe versiune, sau unul singur?** (Mihai, 2026-12-17, vazand
+  cele 10 asset-uri din `ultima`.) Azi exista **un singur** release, cu tag
+  `ultima`, rescris la fiecare publicare. Cele 10 fisiere nu sunt o gramada
+  care creste: sunt starea stabila. `gmotion-<numar>.exe` si
+  `gmotion-ui-<numar>.exe` sunt numele spre care arata `descarca` din
+  manifest (K-LIVRARE-21); `gmotion.exe` si `gmotion-ui.exe` sunt aceiasi
+  octeti sub nume fixe, pentru linkul din README si pentru aplicatiile de
+  dinainte de campul `descarca`; se pastreaza si perechea numerotata a
+  versiunii **dinainte**, fiindca o aplicatie poate fi chiar atunci la
+  jumatatea descarcarii ei; plus `versiune.json`, semnatura, si cele doua
+  arhive de cod pe care GitHub le adauga singur. La publicarea urmatoare,
+  perechea 474 se sterge. **Pretul schimbarii:** actualizarea automata citeste
+  manifestul de la un URL fix (`releases/tags/ultima`). Un release pe versiune
+  muta acel URL la fiecare publicare, deci cere alt mecanism de descoperire
+  (`releases/latest`) si o punte pentru instalarile vechi, care stiu doar
+  `ultima`. De hotarat impreuna cu „un singur exe": amandoua ating acelasi
+  manifest si aceeasi punte.
+- **Ce s-a imbunatatit, in notele fiecarui release.** (Mihai, 2026-12-17.)
+  Azi notele sunt un text fix — numarul, commit-ul, data si instructiunile de
+  descarcare — fara nimic despre ce s-a schimbat. Cererea n-a fost scrisa
+  nicaieri pana acum, deci s-a pierdut. De hotarat de unde vin randurile:
+  titlurile commit-urilor de la publicarea trecuta incoace (automat, dar
+  zgomotos), descrierile PR-urilor unite (sectiunea „Pentru utilizator" e deja
+  scrisa pentru om), sau un fisier scris de mana. Varianta cu cel mai bun
+  raport e a doua: textul exista deja si e scris pentru utilizator, nu pentru
+  programator.
+
 ## Criterii de terminare
 
 - [ ] un singur `gmotion.exe` in release, care face si fereastra si linia de comanda

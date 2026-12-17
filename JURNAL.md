@@ -4727,3 +4727,73 @@ doua fata, nescrisa pana acum — nici verificarile de documente nu ruleaza pe
 rezultatul unirii, deci doua PR-uri fiecare verde pot da un `main` rosu. Cat
 timp ramane asa, cine porneste o sesiune trebuie sa ruleze poarta inainte de
 orice, exact cum cere sectiunea 0.
+
+## 2026-12-17 — Corectie: poarta nu ruleaza deloc in CI (anuleaza intrarea de mai sus)
+
+**Context.** Intrarea „Verificarile de documente nu vad rezultatul unei uniri",
+scrisa cu cateva ore mai devreme in aceeasi zi, explica gresit de ce `main`
+ajunsese peste pragul de context fara ca CI-ul sa prinda. Spunea ca jobul
+`teste` „tine `verifica.sh`" si ca e sarit la o schimbare doar de
+documentatie. Ambele jumatati sunt false, verificate acum in workflow si in
+jurnalele rularilor:
+
+1. **`unelte/verifica.sh` nu apare in niciun workflow.** CI ruleaza
+   `cargo test` in debug si in release, build-ul pentru Windows 7 cu
+   `importuri-win7.py`, si publicarea. Atat. Deci bugetul de context,
+   diacriticele, sincronizarea `CRATE.md` / api-hash, directia dependentelor,
+   MSRV-ul, verificarile pe `.slint`, paritatea cu motoarele Python si JS si
+   „`mostenire/` nemodificat" **nu se verifica nicaieri in afara masinii pe
+   care cineva ruleaza poarta cu mana**. Asta e adevarata cauza, si e mult mai
+   larga decat ce scria: nu e vorba de un job sarit, ci de verificari care nu
+   sunt in CI deloc.
+2. **Unirea lui #28, desi doar documentatie, a compilat si a publicat** —
+   numarul 476. Nu prin jobul `schimbari`, ci pentru ca managerul porneste
+   workflow-ul cu `workflow_dispatch` (un push facut de bot nu porneste
+   workflow-uri, vezi etapa 50), iar pornirea manuala intra pe ramura „nu stiu
+   fata de ce sa compar: compilez". Deci capcana „un PR doar de documentatie
+   nu compileaza si nu publica" **nu se aplica unirilor facute de echipa**.
+
+**Alternative.** (a) se adauga `verifica.sh` in CI, ca job propriu; (b) ramane
+cum e, cu poarta rulata de mana inainte de fiecare commit; (c) se muta in CI
+doar verificarile ieftine (buget, diacritice, api-hash), restul raman locale.
+
+**Motiv.** Deocamdata (b), fiindca Mihai a spus „nu acum" la schimbarea CI-ului
+cand intrebarea era pusa gresit, ca o gaura ingusta despre documentatie. Acum
+intrebarea e alta si merita pusa din nou: nu „sa ruleze poarta si la un merge
+de documentatie", ci „sa ruleze poarta in CI, macar o data". Pana atunci,
+sectiunea 0 din `AGENTS.md` — ruleaza poarta inainte de orice — nu e o
+formalitate, e singura plasa.
+
+**Consecinte.** Afirmatia din descrierea PR #29 si din commit-ul lui despre
+„jobul `teste` e sarit" ramane in istoric, gresita; asta o anuleaza. Numarul
+publicat corect e 476, nu 475: 475 a fost doar starea de dupa unirea lui #27,
+vazuta inainte ca rularea pentru #28 sa se termine.
+
+## 2026-12-17 — Notele release-ului, din sectiunile „Pentru utilizator"
+
+**Context.** Mihai, 2026-12-17: „la fiecare release sa trecem ce am
+imbunatatit". Pana acum notele erau un text fix — numarul, commit-ul, data si
+cum se descarca — identic la fiecare publicare. Cererea nu fusese scrisa
+niciodata nicaieri, de asta se pierduse.
+
+**Alternative.** (a) titlurile commit-urilor de la publicarea trecuta incoace;
+(b) sectiunea „Pentru utilizator" a PR-urilor unite; (c) un fisier de noutati
+scris de mana.
+
+**Motiv.** (b), alegerea lui Mihai, si cea cu raportul cel mai bun: textul
+exista deja, e scris pentru utilizator si nu pentru programator, si trece
+oricum prin revizuirea echipei inainte de unire. (a) ar da zgomot („fmt",
+„repara testul"); (c) ar fi inca un document de tinut la zi, adica inca un
+document care ramane in urma.
+
+**Consecinte.** Formatarea sta in `unelte/note-release.py`, nu in YAML, ca sa
+poata fi probata fara GitHub: unealta primeste PR-urile ca JSON si scrie
+markdown, iar workflow-ul face partea cu reteaua (ce PR-uri intra, de unde se
+iau). Are probe proprii (`--probe`), rulate de poarta la „notele de release" —
+codul asta ruleaza o singura data, in publicare, unde o greseala se vede
+tarziu. Un PR fara sectiunea „Pentru utilizator" intra cu titlul lui: mai bine
+o linie seaca decat o gaura in lista. Daca aflarea PR-urilor cade, notele ies
+fara lista de schimbari si publicarea merge mai departe — un changelog nu
+opreste un release. Si corpul PR-ului ajunge in note **prin fisier**
+(`--notes-file`, `-F body=@...`), nu printr-o variabila de shell: e text
+liber, iar intr-un sir cu ghilimele duble un `$(...)` s-ar executa pe runner.
