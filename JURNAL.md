@@ -4654,3 +4654,76 @@ treia trecere care verifica daca reparatiile tin si daca n-au adus alte
 probleme. Motivul lui Mihai: „sa fac totul bine si fara greseli". Separarea
 rolurilor e aceeasi regula ca la echipa de PR-uri (etapa 50): cine a scris nu
 e cine aproba.
+
+---
+
+## 2026-12-17 — `futures-util` dependinta directa in `rust/db`
+
+**Context.** K-VIT-DATE-3: a doua interogare pe baza intoarce un rand pe
+**coloana**, nu pe tabel — sute de mii de randuri pe o baza CharismaERP.
+`into_first_result()` le strangea pe toate intr-un `Vec<Row>` inainte de
+conversie, deci varful de memorie era „randuri brute + obiecte convertite" in
+acelasi timp. Paginarea, nu procesorul, e cea care se simte ca sacadare.
+Consumul rand cu rand cere `into_row_stream()`, al carui `BoxStream` nu poate
+fi citit fara trasatura `Stream`.
+
+**Alternative.** (a) `futures-util` ca dependinta directa; (b) doar
+`futures-core` si un `poll_next` scris de mana; (c) fara flux, numai taierea
+alocarilor.
+
+**Motiv.** (a). Nu intra nicio cutie noua in arbore: `futures-util` era deja
+acolo, ca dependinta a lui tiberius, deci nu creste nici suprafata de
+aprovizionare, nici MSRV-ul. (b) ar fi insemnat cod nesigur de polling scris
+de mana pentru acelasi rezultat. (c) lasa pe masa exact jumatatea care
+conteaza: varful de memorie. Luata cu `default-features = false`, features
+`["std"]`, adica doar `Stream` / `TryStreamExt`.
+
+## 2026-12-17 — DATE-3: partea de SQL nu se face fara „da"-ul lui Mihai
+
+**Context.** Auditul propunea, pe langa taierea alocarilor, scoaterea lui
+`modify_date` / `create_date` din randul de coloana (unde se repeta de zeci de
+ori pe tabel) intr-o a treia interogare mica pe baza.
+
+**Alternative.** (a) numai partea Rust, SQL-ul neatins; (b) si SQL-ul, in
+acelasi pas; (c) amandoua, dar SQL-ul pe un branch separat.
+
+**Motiv.** (a). Doua motive, nu unul. Primul e regula: o reparatie care
+schimba ce se citeste de pe server se intreaba, nu se decide singura. Al
+doilea e tehnic si trage in aceeasi directie: DATE-2 tocmai a facut citirea
+bazelor in paralel, deci un dus-intors in plus **pe fiecare baza** se
+inmulteste cu numarul de baze, iar castigul e numai de retea si nu se poate
+masura in container, fara SQL Server. Ordinea corecta e deci invers decat
+pare: intai se probeaza pe serverul lui Mihai daca a doua interogare domina,
+si abia apoi se schimba forma ei.
+
+**Consecinte.** Partea Rust (cea masurabila aici) e facuta si masurata: 149 ->
+23,9 ms, 3.168.351 -> 430.017 alocari, 97 -> 13 MB pe 200.000 de randuri de
+coloana. Ce ramane de probat la Mihai e in jurnalul etapei 52.
+
+## 2026-12-17 — Verificarile de documente nu vad rezultatul unei uniri
+
+**Context.** La pornirea sesiunii, poarta era rosie pe `main` fara ca vreun
+PR sa fie vinovat: `STARE.md` avea 12.674 octeti fata de pragul de 12.288. #27
+a marit sectiunea „Urmatorul pas", #28 a adaugat o capcana peste, si niciunul
+n-a vazut suma — gata lui #28 a rulat pe `main`-ul de dinainte de #27, iar pe
+`main` jobul `teste` (care tine `verifica.sh`, deci si verificarea bugetului
+de context) e **sarit** cand schimbarea e doar documentatie.
+
+**Alternative.** (a) se ridica pragul; (b) se scurteaza documentele; (c) se
+schimba CI-ul, ca `verifica.sh` sa ruleze si pe un merge doar de documentatie.
+
+**Motiv.** (b) acum, fiindca pragul exista tocmai ca documentele sa nu se
+umfle, iar ridicarea lui ar fi fost reparatia care anuleaza verificarea. Din
+`STARE.md` a iesit paragraful de istoric — incalca chiar regula scrisa in
+capul fisierului („istoricul a ceea ce s-a facut e in `git log`") — si
+recapitularea lui #27 s-a redus la o linie. `rust/db/CRATE.md` era la
+**exact** 12.288 din 12.288, deci orice adaugare il rupea: detaliul lui
+`verifica_cod` a trecut in antetul functiei din `sqlserver.rs`, unde ii era
+locul oricum.
+
+**Consecinte.** (c) ramane nefacut si e decizia lui Mihai: capcana
+documentata „un PR doar de documentatie nu compileaza si nu publica" are o a
+doua fata, nescrisa pana acum — nici verificarile de documente nu ruleaza pe
+rezultatul unirii, deci doua PR-uri fiecare verde pot da un `main` rosu. Cat
+timp ramane asa, cine porneste o sesiune trebuie sa ruleze poarta inainte de
+orice, exact cum cere sectiunea 0.

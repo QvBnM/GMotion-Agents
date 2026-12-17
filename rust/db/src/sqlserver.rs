@@ -313,6 +313,23 @@ impl SursaSqlServer {
         rez
     }
 
+    /// Tabelele unei baze, din interogarea de coloane consumata rand cu rand.
+    /// Ca `interogheaza`: orice eroare arunca conexiunea.
+    fn tabele(&mut self, baza: &str) -> Rezultat<Vec<Obiect>> {
+        self.conectare(baza)?;
+        let Some((_, client)) = self.conexiune.as_mut() else {
+            return Err(Eroare::Interogare {
+                baza: baza.to_string(),
+                detaliu: "conexiunea lipseste dupa conectare".into(),
+            });
+        };
+        let rez = self.runtime.block_on(tabele_in_flux(client, baza));
+        if rez.is_err() {
+            self.conexiune = None;
+        }
+        rez
+    }
+
     /// Verificarea fara efecte pe conexiunea deschisa (vezi `verifica_cod`).
     fn verifica_pe_conexiune(
         &mut self,
@@ -507,9 +524,11 @@ impl SursaObiecte for SursaSqlServer {
     fn obiecte(&mut self, baza: &str) -> Rezultat<Vec<Obiect>> {
         let randuri = self.interogheaza(baza, &interogare_obiecte())?;
         let mut out = obiecte_din_randuri(&randuri, baza)?;
-        // si tabelele (etapa 28), ca obiecte de tip `U`
-        let coloane = self.interogheaza(baza, crate::tabele::INTEROGARE_TABELE)?;
-        out.extend(tabele_din_randuri(&coloane, baza)?);
+        // randurile brute nu mai trebuie: eliberate inainte de a doua
+        // interogare, ca varful sa nu tina ambele seturi (K-VIT-DATE-3)
+        drop(randuri);
+        // si tabelele (etapa 28), ca obiecte de tip `U`, citite in flux
+        out.extend(self.tabele(baza)?);
         Ok(out)
     }
 
@@ -545,9 +564,16 @@ impl SursaObiecte for SursaSqlServer {
         Ok(stare)
     }
 
-    /// Pe o conexiune proaspata, aruncata la final: setarile de sesiune
-    /// (`PARSEONLY`, `NOEXEC`, `QUOTED_IDENTIFIER`) nu raman pentru citirile
-    /// de dupa.
+    /// Trimite codul **fara efecte**, pe o conexiune proaspata aruncata la
+    /// final: setarile de sesiune (`PARSEONLY`, `NOEXEC`,
+    /// `QUOTED_IDENTIFIER`) nu raman pentru citirile de dupa.
+    ///
+    /// Intai `SET PARSEONLY ON` (sintaxa), apoi `SET NOEXEC ON` (compilarea),
+    /// cu `ANSI_NULLS` / `QUOTED_IDENTIFIER` ale obiectului. Doua garduri:
+    /// inainte de cod, un `SELECT 1` trebuie sa nu intoarca nimic
+    /// (`GM-DB-013`); iar cu `SET NOEXEC` / `PARSEONLY` / `FMTONLY` chiar in
+    /// cod nu se verifica deloc (`GM-DB-018`), fiindca ar dezarma gardul.
+    /// `MesajServer` = numarul, mesajul si linia erorii (etapa 26).
     fn verifica_cod(
         &mut self,
         baza: &str,
@@ -749,49 +775,86 @@ async fn citeste_baza(
         "obiecte citite de pe server"
     );
     let mut out = obiecte_din_randuri(&randuri, baza)?;
-    // si tabelele (etapa 28), pe aceeasi conexiune
-    let coloane = tokio::time::timeout(TIMEOUT_INTEROGARE, async {
-        client
-            .query(crate::tabele::INTEROGARE_TABELE, &[])
-            .await
-            .map_err(|e| eroare(e.to_string()))?
-            .into_first_result()
-            .await
-            .map_err(|e| eroare(e.to_string()))
-    })
-    .await
-    .map_err(|_| eroare(format!("timeout dupa {} s", TIMEOUT_INTEROGARE.as_secs())))??;
-    tracing::debug!(
-        target: "gmotion::db",
-        %baza, randuri = coloane.len(), ms = t.elapsed().as_millis(),
-        "coloane citite de pe server"
-    );
-    out.extend(tabele_din_randuri(&coloane, baza)?);
+    // randurile brute nu mai trebuie (K-VIT-DATE-3)
+    drop(randuri);
+    // si tabelele (etapa 28), pe aceeasi conexiune, citite in flux
+    out.extend(tabele_in_flux(&mut client, baza).await?);
     Ok(out)
 }
 
-/// Randurile interogarii de coloane, ca tabele (`crate::tabele`).
-fn tabele_din_randuri(randuri: &[Row], baza: &str) -> Rezultat<Vec<Obiect>> {
-    let mut v = Vec::with_capacity(randuri.len());
-    for r in randuri {
-        let s = |i| -> Rezultat<String> { Ok(text(r, i, baza)?.unwrap_or_default().to_string()) };
-        v.push((
-            s(0)?,
-            s(1)?,
-            crate::tabele::Coloana {
-                nume: s(2)?,
-                tip: s(3)?,
-                lungime: intreg(r, 4, baza)?.unwrap_or(0),
-                precizie: intreg(r, 5, baza)?.unwrap_or(0),
-                scala: intreg(r, 6, baza)?.unwrap_or(0),
-                null: bit(r, 7, baza)?.unwrap_or(true),
-                identitate: bit(r, 8, baza)?.unwrap_or(false),
-            },
-            text(r, 9, baza)?.map(str::to_string),
-            text(r, 10, baza)?.map(str::to_string),
-        ));
+/// Interogarea de coloane, consumata rand cu rand in loc de `Vec<Row>` intreg.
+///
+/// A doua interogare pe baza intoarce **un rand pe coloana**, nu pe tabel: pe
+/// o baza cu mii de tabele a zeci de coloane sunt sute de mii de randuri.
+/// `into_first_result()` le tinea pe toate in memorie inainte de conversie,
+/// deci varful era „randuri brute + obiecte convertite" in acelasi timp — iar
+/// paginarea, nu procesorul, e cea care se simte ca sacadare (K-VIT-DATE-3).
+async fn tabele_in_flux(client: &mut ClientTds, baza: &str) -> Rezultat<Vec<Obiect>> {
+    use futures_util::TryStreamExt as _;
+    let eroare = |detaliu: String| Eroare::Interogare {
+        baza: baza.to_string(),
+        detaliu,
+    };
+    let t = std::time::Instant::now();
+    let rez = tokio::time::timeout(TIMEOUT_INTEROGARE, async {
+        let mut flux = client
+            .query(crate::tabele::INTEROGARE_TABELE, &[])
+            .await
+            .map_err(|e| eroare(e.to_string()))?
+            .into_row_stream();
+        let mut strange = crate::tabele::StrangeTabele::nou();
+        let mut randuri: usize = 0;
+        while let Some(r) = flux.try_next().await.map_err(|e| eroare(e.to_string()))? {
+            adauga_rand_coloana(&mut strange, &r, baza)?;
+            randuri += 1;
+        }
+        Ok::<_, Eroare>((strange.termina(), randuri))
+    })
+    .await
+    .map_err(|_| eroare(format!("timeout dupa {} s", TIMEOUT_INTEROGARE.as_secs())))?;
+    match &rez {
+        Ok((tabele, randuri)) => tracing::debug!(
+            target: "gmotion::db",
+            %baza, randuri = *randuri, tabele = tabele.len(),
+            ms = t.elapsed().as_millis(),
+            "coloane citite de pe server, in flux"
+        ),
+        Err(e) => tracing::warn!(
+            target: "gmotion::db",
+            %baza, ms = t.elapsed().as_millis(), eroare = %e,
+            "citirea coloanelor a cazut"
+        ),
     }
-    Ok(crate::tabele::tabele_din_coloane(v))
+    rez.map(|(tabele, _)| tabele)
+}
+
+/// Un rand de coloana, dat direct acumulatorului de tabele.
+///
+/// Schema, numele tabelului si datele lui se dau ca `&str` imprumutat din
+/// `Row`: acumulatorul le copiaza doar cand se schimba tabelul, nu pe fiecare
+/// coloana. Inainte, fiecare rand de coloana trecea printr-un tuplu cu patru
+/// `String` si doua `Option<String>` (K-VIT-DATE-3).
+fn adauga_rand_coloana(
+    strange: &mut crate::tabele::StrangeTabele,
+    r: &Row,
+    baza: &str,
+) -> Rezultat<()> {
+    strange.adauga(
+        text(r, 0, baza)?.unwrap_or_default(),
+        text(r, 1, baza)?.unwrap_or_default(),
+        crate::tabele::Coloana {
+            nume: text(r, 2, baza)?.unwrap_or_default().to_string(),
+            tip: text(r, 3, baza)?.unwrap_or_default().to_string(),
+            lungime: intreg(r, 4, baza)?.unwrap_or(0),
+            precizie: intreg(r, 5, baza)?.unwrap_or(0),
+            scala: intreg(r, 6, baza)?.unwrap_or(0),
+            null: bit(r, 7, baza)?.unwrap_or(true),
+            identitate: bit(r, 8, baza)?.unwrap_or(false),
+        },
+        text(r, 9, baza)?,
+        text(r, 10, baza)?,
+    );
+    Ok(())
 }
 
 /// Un rand din `INTEROGARE_TRIGGERE`, inainte de grupare.

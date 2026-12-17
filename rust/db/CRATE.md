@@ -1,6 +1,6 @@
 # gmotion-db
 
-<!-- api-hash: b801aa261c732df7 -->
+<!-- api-hash: 2d724d015f89e59b -->
 
 ## Rol
 
@@ -34,11 +34,11 @@ testeaza fara SQL Server.
 | `identitate()` | **cine** e sursa, scurt si stabil: `host[:port]` sau `instantaneu <server declarat>`. Intra in cheia sesiunii, deci nu se schimba cu autentificarea (F-B4) |
 | `baze()` | bazele, sortate, fara cele de sistem |
 | `obiecte(baza)` | proceduri, view-uri, functii, triggere, si tabelele ca tip `U` (etapa 28) |
-| `tabele::{INTEROGARE_TABELE, Coloana, tip_coloana, definitie_tabel, tabele_din_coloane, TIP_TABEL}` | tabelul ca `CREATE TABLE` sintetic din `sys.columns`, o coloana pe linie (`[nume] tip [IDENTITY] NULL/NOT NULL`, in ordinea `column_id`); deploy-ul le sare |
+| `tabele::{INTEROGARE_TABELE, Coloana, tip_coloana, definitie_tabel, tabele_din_coloane, StrangeTabele, TIP_TABEL}` | tabelul ca `CREATE TABLE` sintetic din `sys.columns`, o coloana pe linie (`[nume] tip [IDENTITY] NULL/NOT NULL`, in ordinea `column_id`); deploy-ul le sare; `StrangeTabele` le strange rand cu rand |
 | `obiecte_multe(baze, progres)` | progres raportat; prima eroare opreste; `progres` care da `false` opreste si intoarce doar bazele terminate |
 | `stare_upgrade(baza) -> StareUpgrade` | colatia serverului si a bazei, extended property `LicensingServer` (`class = 0`), triggerele DML cu activ / dezactivat si evenimentele `First` / `Last` (`TriggerDml`, `EvenimentTrigger`). Implicit `GM-DB-017`; in instantaneu, campul optional `stari_upgrade` |
 | `evenimente_ddl(baza) -> Vec<EvenimentDdl>` | perechile distincte obiect / program din `dbo.InstallationDataDDLEvents` (audit CharismaERP); tabela sau o coloana lipsa = lista goala, nu eroare. Implicit gol; in instantaneu, campul optional `evenimente` (etapa 37) |
-| `verifica_cod(baza, cod, setari) -> VerificareServer` | trimite codul **fara efecte**: `SET PARSEONLY ON` (sintaxa), apoi `SET NOEXEC ON` (compilarea), cu `ANSI_NULLS` / `QUOTED_IDENTIFIER` ale obiectului; inainte de cod, un `SELECT 1` trebuie sa nu intoarca nimic (`GM-DB-013`); cu `SET NOEXEC` / `PARSEONLY` / `FMTONLY` in cod, deloc (`GM-DB-018`); conexiune proaspata, aruncata dupa. Implicit (instantaneu): `GM-DB-012`. `MesajServer` = numarul, mesajul si linia erorii (etapa 26) |
+| `verifica_cod(baza, cod, setari) -> VerificareServer` | trimite codul **fara efecte** (`PARSEONLY`, apoi `NOEXEC`), pe o conexiune proaspata aruncata dupa; garduri `GM-DB-013` si `GM-DB-018`, implicit pe instantaneu `GM-DB-012`. Cum si de ce: antetul lui `verifica_cod` din `sqlserver.rs` |
 
 ### Tipuri
 
