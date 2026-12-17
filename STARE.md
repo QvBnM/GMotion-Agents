@@ -6,7 +6,7 @@
 >
 > Ordinea de pornire e in `CLAUDE.md`, sectiunea 0.
 
-**Actualizat:** 2026-12-16 · etapa 52 ACTIVA (`etape/52-viteza-fara-placa-video.md`); etapa 51 AMANATA; etapa 50 AMANATA (echipa merge; ramane proba cu PR cazut); etapele 49 si 48 AMANATE (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
+**Actualizat:** 2026-12-17 · etapa 52 ACTIVA (`etape/52-viteza-fara-placa-video.md`); etapele 54 (design) si 53 NEPORNITE; etapa 51 AMANATA; etapa 50 AMANATA (echipa merge; ramane proba cu PR cazut); etapele 49 si 48 AMANATE (asteapta proba lui Mihai); etapa 47 (jurnalul de diagnostic) INCHEIATA; etapa 46 AMANATA (asteapta proba lui Mihai); etapele 45 si 44 AMANATE (asteapta „da"); etapa 41 AMANATA; etapele 42 si 43 INCHEIATE · ultima versiune: `main` (etapa 40 AMANATA, asteapta raspunsurile lui Mihai)
 **Poarta:** verde, 1150 teste (pe `main`, dupa #20), wasm32 si windows-msvc incluse (tintele se instaleaza cu `rustup target add`; altfel poarta le sare si o spune).
 
 > **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`

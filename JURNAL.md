@@ -4623,3 +4623,34 @@ lucru care cere cadre pline se vede ca sacadare.
 fereastra e doar acoperita sau in spate. Intrarea in editor nu mai costa un
 cadru plin de tranzitie. Restul reparatiilor de viteza nu schimba nimic din
 ce se vede.
+
+## 2026-12-17 — Bara laterala porneste goala; designul isi ia etapa lui, in trei pasi
+
+**Context.** Auditul de viteza (K-VIT-DATE-1) a aratat ca pornirea citeste si
+parseaza **toate** sesiunile de pe disc pe firul ferestrei, inainte de primul
+cadru: cu zece comparari mari inseamna sute de milisecunde in care nu exista
+nicio fereastra. Partea mecanica (citirea fara copia in adanc a arborelui
+sesiunii) s-a facut fara sa intrebe nimeni: nu schimba nimic din ce se vede.
+Restul schimba.
+
+**Alternative.** (a) se lasa ca acum: fereastra apare dupa ce e gata lista;
+(b) lista se taie la primele N sesiuni; (c) bara laterala porneste goala si se
+umple de pe un fir de lucru, dupa primul cadru.
+
+**Motiv.** Mihai a ales (c). (b) ar fi ascuns comparari vechi fara sa
+spuna, si contrazice decizia de la etapa 41 („toate, bara le stivuieste").
+Celelalte locuri care refac lista (o sesiune salvata, una stearsa) raman pe
+firul ferestrei: acolo exista deja o lista pe ecran si nu asteapta nimeni
+primul cadru.
+
+**Consecinte.** La pornire bara e goala cateva zeci de milisecunde. Daca
+citirea cade, bara ramane goala si se scrie in jurnal: o comparare veche care
+nu se poate citi nu opreste lucrul.
+
+**In plus, acelasi mesaj.** Designul ferestrei isi ia etapa proprie
+(`etape/54-design-fereastra.md`), cu trei roluri separate, in ordine: un
+kamikaze dedicat numai designului, altcineva care repara gasirile, si o a
+treia trecere care verifica daca reparatiile tin si daca n-au adus alte
+probleme. Motivul lui Mihai: „sa fac totul bine si fara greseli". Separarea
+rolurilor e aceeasi regula ca la echipa de PR-uri (etapa 50): cine a scris nu
+e cine aproba.

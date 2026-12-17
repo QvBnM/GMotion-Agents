@@ -1,6 +1,6 @@
 # gmotion-app
 
-<!-- api-hash: cf465932b253ac31 -->
+<!-- api-hash: 9d1b667a2fe7eb4a -->
 
 ## Rol
 
@@ -47,6 +47,7 @@ contractul.
 | Element | Ce face |
 |---|---|
 | `stare::Stare` | starea binarului fara Slint: formularul, compararea pe fir, sesiunea, deploy-ul, exportul |
+| `Stare::{porneste_recente, recente_fir}` | compararile salvate, citite pe alt fir: bara laterala porneste goala si se umple la o bataie urmatoare (K-VIT-DATE-1) |
 | `stare::{EcranAplicatie, BARA_LATA, CONTINUT_MINIM, AUTH_*}`, `Stare::ecran_tinta` | **singurul loc unde se decide ce ecran se arata**, si cand se strange bara |
 | `stare::{SalvareAmanata, AMANARE_SALVARE, CheieVerificare, rezumat_verificare, AmprentaScript, ObiectKit, comenzi_pe_scurt}` | salvarea grupata, „Verifica pe server", Kit SQL |
 | `deploy::{StareDeploy, Cheie, Deschis, asigura_planul, ecran, Garda, PasAfisat, EroareScriere, ...}` | ecranul de deploy: garda pe obiecte recitite, scrierea cu revenirea |
