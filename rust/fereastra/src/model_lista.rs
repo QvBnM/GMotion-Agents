@@ -392,6 +392,15 @@ pub struct Lista {
     restrans: Option<std::collections::BTreeSet<String>>,
 }
 
+/// Scrie `s` cu litere mici intr-un tampon care se reutilizeaza, ca sa nu se
+/// aloce un `String` pe obiect la fiecare tasta (K-VIT-UI-9). Aceeasi
+/// transformare ca `str::to_lowercase`, nu doar ASCII.
+fn scrie_cu_mici(tampon: &mut String, s: &str) {
+    for c in s.chars().flat_map(char::to_lowercase) {
+        tampon.push(c);
+    }
+}
+
 impl Lista {
     pub fn noua(obiecte: Vec<Obiect>) -> Self {
         let mut l = Lista {
@@ -926,39 +935,50 @@ impl Lista {
         // previzualizarea de dedesubt ar sari pe alt obiect la fiecare filtru
         let id_selectat = self.obiect_selectat().map(Obiect::cheie);
         let cautare = self.filtru.cautare.to_lowercase();
-        let mut v: Vec<usize> = self
-            .obiecte
-            .iter()
-            .enumerate()
-            .filter(|(_, o)| {
-                self.restrans
-                    .as_ref()
-                    .is_none_or(|r| r.contains(&o.id().to_lowercase()))
-                    && self.filtru.stare.is_none_or(|s| o.stare == s)
-                    && self.filtru.baza.as_deref().is_none_or(|b| o.baza == b)
-                    && self.filtru.tip.as_deref().is_none_or(|t| o.tip == t)
-                    && (cautare.is_empty()
-                        || o.id().to_lowercase().contains(&cautare)
-                        || o.baza.to_lowercase().contains(&cautare))
-                    && self.filtru.revizuire.is_none_or(|f| f.potriveste(o))
-                    && (!self.filtru.scor_activ()
-                        || o.scor.is_some_and(|x| {
-                            x >= self.filtru.scor_min && x <= self.filtru.scor_max
-                        }))
-                    && self.filtru.impact.is_none_or(|i| o.impact == Some(i))
-                    && self.filtru.creat.as_ref().is_none_or(|(_, de_la)| {
-                        o.creat.as_deref().is_some_and(|c| c >= de_la.as_str())
-                    })
-                    && self.filtru.modificat.as_ref().is_none_or(|(_, de_la)| {
-                        o.modificat.as_deref().is_some_and(|c| c >= de_la.as_str())
-                    })
-                    && self
-                        .filtru
-                        .operatie
-                        .is_none_or(|op| o.operatie() == Some(op))
-            })
-            .map(|(i, _)| i)
-            .collect();
+        // `id()` si `to_lowercase()` construiau cate un `String` pentru
+        // fiecare obiect, la fiecare tasta: 24.000-48.000 de alocari pe
+        // 12.000 de randuri (audit viteza 2026-12-16, K-VIT-UI-9). Acum
+        // doua tampoane reutilizate, si numai cand filtrul chiar are nevoie
+        // de ele.
+        let nevoie_de_id = self.restrans.is_some() || !cautare.is_empty();
+        let mut id_mic = String::new();
+        let mut baza_mica = String::new();
+        let mut v: Vec<usize> = Vec::new();
+        for (i, o) in self.obiecte.iter().enumerate() {
+            if nevoie_de_id {
+                id_mic.clear();
+                scrie_cu_mici(&mut id_mic, &o.schema);
+                id_mic.push('.');
+                scrie_cu_mici(&mut id_mic, &o.nume);
+            }
+            let trece = self.restrans.as_ref().is_none_or(|r| r.contains(&id_mic))
+                && self.filtru.stare.is_none_or(|s| o.stare == s)
+                && self.filtru.baza.as_deref().is_none_or(|b| o.baza == b)
+                && self.filtru.tip.as_deref().is_none_or(|t| o.tip == t)
+                && (cautare.is_empty() || id_mic.contains(&cautare) || {
+                    baza_mica.clear();
+                    scrie_cu_mici(&mut baza_mica, &o.baza);
+                    baza_mica.contains(&cautare)
+                })
+                && self.filtru.revizuire.is_none_or(|f| f.potriveste(o))
+                && (!self.filtru.scor_activ()
+                    || o.scor
+                        .is_some_and(|x| x >= self.filtru.scor_min && x <= self.filtru.scor_max))
+                && self.filtru.impact.is_none_or(|i| o.impact == Some(i))
+                && self.filtru.creat.as_ref().is_none_or(|(_, de_la)| {
+                    o.creat.as_deref().is_some_and(|c| c >= de_la.as_str())
+                })
+                && self.filtru.modificat.as_ref().is_none_or(|(_, de_la)| {
+                    o.modificat.as_deref().is_some_and(|c| c >= de_la.as_str())
+                })
+                && self
+                    .filtru
+                    .operatie
+                    .is_none_or(|op| o.operatie() == Some(op));
+            if trece {
+                v.push(i);
+            }
+        }
         let o = &self.obiecte;
         let linii = |i: usize| -> usize {
             o[i].detalii

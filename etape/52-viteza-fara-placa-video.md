@@ -37,7 +37,7 @@ Fiecare gasire: `Unde:` (fisier si linie), cum se reproduce, cat costa
 
 - [x] raport pe zone in `cercetare/audit-viteza-2026-12-16/`, cu sumar si
       gasirile clasate CRITIC / MARE / MEDIU / MIC
-- [ ] masuratori reproductibile inainte si dupa, pe caile fierbinti, cu
+- [x] masuratori reproductibile inainte si dupa, pe caile fierbinti, cu
       unealta si comanda scrise in raport
 - [ ] fiecare gasire CRITIC si MARE: reparata, sau cu motivul pentru care nu
       se repara notat in raport
@@ -70,5 +70,13 @@ Fiecare gasire: `Unde:` (fisier si linie), cum se reproduce, cat costa
   pornire tine 15 s de cadre pline, iar in interfata sortarea listei si
   copiile de la terminarea compararii fac restul. Trei reparatii schimba ce
   se vede si asteapta alegerea lui Mihai.
+
+- **2026-12-16** Toate cele 6 gasiri CRITIC reparate si unite (#25,
+  publicat ca numarul 473). Trei dintre ele schimba ce se vede si le-a ales
+  Mihai: intro de 3 s, tranzitia dintre ecrane taiata, marca oprita cand
+  fereastra nu e in fata (`JURNAL.md`).
+- **2026-12-17** Pornit pe gasirile MARE. K-VIT-UI-9 (filtrul listei fara
+  alocari, cu tampoane reutilizate) gata pe `claude/viteza-mare-*`. Urmeaza
+  UI-6, -7, -8, -10, apoi motorul, apoi pornirea si conectarea.
 
 ## Ce a iesit altfel decat planul
