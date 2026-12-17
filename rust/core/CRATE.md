@@ -1,6 +1,6 @@
 # gmotion-core
 
-<!-- api-hash: 71530838fd849143 -->
+<!-- api-hash: a07f518707cdc6ac -->
 
 ## Rol
 
@@ -90,6 +90,10 @@ Numerele sunt citate din cod si teste; nu se renumeroteaza.
    `Segmentare::instructiuni_retezate` o spune.
 4e. **Un bloc e exact liniile lui din original, unite cu `\n`** (`Bloc::linii`).
    Pozitia unui bloc nu se cauta niciodata in text.
+4f. **`Segmentare::normalizate` e `norm` pe blocuri, bloc cu bloc**: aceeasi
+   lungime ca `blocuri` si `normalizate[i] == norm(&blocuri[i].text)`.
+   Segmentarea le calcula oricum; cine imperecheaza blocuri le primeste gata,
+   in loc sa normalizeze a doua oara (K-VIT-MOTOR-2).
 5. `split_statements` nu pierde si nu dubleaza cod:
    `norm(blocuri.join("\n")) == norm(cod)`. Forma mai tare (concatenare egala
    cu intrarea) e falsa intentionat: se arunca liniile goale separatoare si

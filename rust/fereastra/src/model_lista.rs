@@ -386,6 +386,12 @@ pub struct Lista {
     vizibile: Vec<usize>,
     /// Pozitia in `vizibile`.
     selectat: Option<usize>,
+    /// Index `cheie() -> indici in obiecte`, construit lenes o data.
+    /// Setul de obiecte nu se schimba dupa `noua`, deci indexul nu se
+    /// invecheste. Inainte, fiecare lot de detalii il reconstruia peste
+    /// toata lista (24.000 de `String` la 12.000 de obiecte, 2,9 ms pe
+    /// bataia de 120 ms — audit viteza 2026-12-16, K-VIT-UI-10).
+    index: std::cell::OnceCell<std::collections::HashMap<(String, String), Vec<usize>>>,
     /// Doar obiectele cu aceste nume (`schema.nume`, cu
     /// litere mici), alese de analiza. Nu e un filtru al omului: resetarea
     /// filtrelor nu-l scoate, iar o recomparare il pune din nou.
@@ -410,6 +416,7 @@ impl Lista {
             descrescator: false,
             vizibile: Vec::new(),
             selectat: None,
+            index: std::cell::OnceCell::new(),
             restrans: None,
         };
         l.recalculeaza();
@@ -647,7 +654,18 @@ impl Lista {
         }
     }
 
-    /// Acelasi lucru pentru un lot intreg, cu un index construit o data.
+    /// Indexul dupa cheie, construit la prima cerere si tinut minte.
+    fn index_chei(&self) -> &std::collections::HashMap<(String, String), Vec<usize>> {
+        self.index.get_or_init(|| {
+            let mut m = std::collections::HashMap::with_capacity(self.obiecte.len());
+            for (i, o) in self.obiecte.iter().enumerate() {
+                m.entry(o.cheie()).or_insert_with(Vec::new).push(i);
+            }
+            m
+        })
+    }
+
+    /// Acelasi lucru pentru un lot intreg, cu indexul listei.
     /// Chemat o data pe pas, dupa un deploy de 12.000 de pasi, costa cat
     /// 144 de milioane de comparatii cu `format!` in ele (audit viteza
     /// 2026-12-16, K-VIT-UI-4: ~5,5 s, dupa ce fisierele erau deja scrise).
@@ -656,17 +674,14 @@ impl Lista {
         lot: impl IntoIterator<Item = (&'a str, &'a str)>,
         d: Deploy,
     ) {
-        let mut index: std::collections::HashMap<(&str, String), Vec<usize>> =
-            std::collections::HashMap::with_capacity(self.obiecte.len());
-        for (i, o) in self.obiecte.iter().enumerate() {
-            index.entry((o.baza.as_str(), o.id())).or_default().push(i);
-        }
-        let poz: Vec<usize> = lot
-            .into_iter()
-            .filter_map(|(baza, id)| index.get(&(baza, id.to_string())))
-            .flatten()
-            .copied()
-            .collect();
+        let poz: Vec<usize> = {
+            let index = self.index_chei();
+            lot.into_iter()
+                .filter_map(|(baza, id)| index.get(&(baza.to_string(), id.to_string())))
+                .flatten()
+                .copied()
+                .collect()
+        };
         for i in poz {
             self.obiecte[i].deploy = d;
         }
@@ -721,20 +736,26 @@ impl Lista {
         if stari.is_empty() {
             return;
         }
-        let mut index: std::collections::HashMap<(String, String), Vec<usize>> =
-            std::collections::HashMap::new();
-        for (i, o) in self.obiecte.iter().enumerate() {
-            index.entry(o.cheie()).or_default().push(i);
-        }
-        for (cheie, revizuit, omis, deploy) in stari {
-            for &i in index.get(&cheie).map_or(&[][..], Vec::as_slice) {
-                let o = &mut self.obiecte[i];
-                o.revizuit = revizuit && !omis;
-                o.omis = omis;
-                o.deploy = deploy;
-                if omis {
-                    o.in_plan = false;
-                }
+        let poz: Vec<(usize, bool, bool, Deploy)> = {
+            let index = self.index_chei();
+            stari
+                .into_iter()
+                .flat_map(|(cheie, revizuit, omis, deploy)| {
+                    index
+                        .get(&cheie)
+                        .map_or(&[][..], Vec::as_slice)
+                        .iter()
+                        .map(move |&i| (i, revizuit, omis, deploy))
+                })
+                .collect()
+        };
+        for (i, revizuit, omis, deploy) in poz {
+            let o = &mut self.obiecte[i];
+            o.revizuit = revizuit && !omis;
+            o.omis = omis;
+            o.deploy = deploy;
+            if omis {
+                o.in_plan = false;
             }
         }
         self.recalculeaza();
@@ -810,16 +831,14 @@ impl Lista {
         if lot.is_empty() {
             return;
         }
-        let index: std::collections::HashMap<(String, String), usize> = self
-            .obiecte
-            .iter()
-            .enumerate()
-            .map(|(i, o)| (o.cheie(), i))
-            .collect();
-        for (cheie, d) in lot {
-            if let Some(&i) = index.get(&cheie) {
-                self.obiecte[i].detalii = Some(d);
-            }
+        let poz: Vec<(usize, Detalii)> = {
+            let index = self.index_chei();
+            lot.into_iter()
+                .filter_map(|(cheie, d)| index.get(&cheie).and_then(|v| v.last()).map(|&i| (i, d)))
+                .collect()
+        };
+        for (i, d) in poz {
+            self.obiecte[i].detalii = Some(d);
         }
         // resortarea NU se face aici: costa cat lista si ar rula la fiecare
         // lot. O face `detalii_sosite`, o data pe tura de detalii (F-A6).
@@ -1195,6 +1214,38 @@ mod teste {
         l.restrange_la(None);
         l.filtreaza_stare(None);
         assert_eq!(l.vizibile().len(), 4);
+    }
+
+    /// K-VIT-UI-10: indexul dupa cheie se tine minte, deci trebuie sa ramana
+    /// bun si dupa sortare, cautare si restrangere — ele misca doar ce se
+    /// vede, nu obiectele.
+    #[test]
+    fn indexul_tinut_minte_ramane_bun_dupa_sortare_si_filtru() {
+        let mut l = Lista::noua(vec![
+            obiect("pA", "P", Stare::Modificat),
+            obiect("pB", "P", Stare::Modificat),
+            obiect("pC", "P", Stare::Modificat),
+        ]);
+        let cu = |n: usize| Detalii {
+            linii_plus: n,
+            ..Detalii::default()
+        };
+        let c = l.obiecte()[2].cheie();
+        // indexul se construieste aici, pe ordinea de la pornire
+        l.pune_detalii_multe(vec![(c.clone(), cu(7))]);
+        l.sorteaza(Ordine::Nume);
+        l.sorteaza(Ordine::Nume);
+        l.cauta("p");
+        let a = l.obiecte()[0].cheie();
+        l.pune_detalii_multe(vec![(a.clone(), cu(9))]);
+        let dupa = |cheie: &(String, String)| {
+            l.obiecte()
+                .iter()
+                .find(|o| o.e_cheia(cheie))
+                .and_then(|o| o.detalii.as_ref().map(|d| d.linii_plus))
+        };
+        assert_eq!(dupa(&c), Some(7));
+        assert_eq!(dupa(&a), Some(9));
     }
 
     /// F-A6: sortata pe „Linii", lista se reface cand vin detaliile.

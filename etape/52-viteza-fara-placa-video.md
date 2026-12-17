@@ -75,6 +75,13 @@ Fiecare gasire: `Unde:` (fisier si linie), cum se reproduce, cat costa
   publicat ca numarul 473). Trei dintre ele schimba ce se vede si le-a ales
   Mihai: intro de 3 s, tranzitia dintre ecrane taiata, marca oprita cand
   fereastra nu e in fata (`JURNAL.md`).
+- **2026-12-17** Gasirile MARE din interfata si primele doua din motor:
+  UI-6..UI-10 (indexuri tinute minte in loc de reconstruite, cautari liniare
+  scoase, filtrul fara alocari), MOTOR-2 (formele normalizate vin de la
+  segmentare, o normalizare pe bloc in loc de doua-trei) si MOTOR-3
+  (variantele de majuscule cautate printr-un index, nu prin toata baza).
+  Raman MOTOR-1 (scorul si rezumatul, doua treceri peste acelasi text) si
+  zona pornire/conectare.
 - **2026-12-17** Pornit pe gasirile MARE. K-VIT-UI-9 (filtrul listei fara
   alocari, cu tampoane reutilizate) gata pe `claude/viteza-mare-*`. Urmeaza
   UI-6, -7, -8, -10, apoi motorul, apoi pornirea si conectarea.

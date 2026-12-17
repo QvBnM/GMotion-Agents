@@ -15,7 +15,7 @@ use regex::Regex;
 
 use crate::lexer::Fel;
 use crate::normalizare::{scor_maxim_posibil, scor_pe_tokeni, tokeni_scor, HINTURI};
-use crate::segmentare::{segmenteaza, split_statements, Segmentare};
+use crate::segmentare::{segmenteaza, Segmentare};
 use crate::seqmatch::{SequenceMatcher, Tag};
 
 static RE_TOKEN: Lazy<Regex> =
@@ -582,21 +582,49 @@ struct Profil {
 
 impl Profil {
     fn din<'a>(blocuri: impl Iterator<Item = &'a str>) -> Self {
+        Self::din_perechi(blocuri.map(|b| (b, None)))
+    }
+
+    /// Ca [`Profil::din`], dar cu formele normalizate venite de la
+    /// segmentare, care le-a calculat oricum: o normalizare pe bloc in loc de
+    /// doua (K-VIT-MOTOR-2). `norme` trebuie sa fie `norm(&bloc)` pentru
+    /// fiecare bloc, in aceeasi ordine; daca lungimile nu se potrivesc se
+    /// cade inapoi pe calcul, ca sa nu existe doua raspunsuri posibile.
+    fn din_norme(blocuri: &[String], norme: &[String]) -> Self {
+        if blocuri.len() != norme.len() {
+            return Self::din(blocuri.iter().map(String::as_str));
+        }
+        Self::din_perechi(
+            blocuri
+                .iter()
+                .zip(norme)
+                .map(|(b, n)| (b.as_str(), Some(n.as_str()))),
+        )
+    }
+
+    fn din_perechi<'a>(blocuri: impl Iterator<Item = (&'a str, Option<&'a str>)>) -> Self {
         let mut p = Profil {
             chei: Vec::new(),
             banale: Vec::new(),
             tokeni: Vec::new(),
         };
-        for b in blocuri {
-            let n = crate::normalizare::norm(b);
-            p.chei.push(crate::segmentare::cheie_din_norm(&n));
-            p.banale.push(banal_din_norm(&n));
+        for (b, gata) in blocuri {
+            let calculata;
+            let n: &str = match gata {
+                Some(n) => n,
+                None => {
+                    calculata = crate::normalizare::norm(b);
+                    &calculata
+                }
+            };
+            p.chei.push(crate::segmentare::cheie_din_norm(n));
+            p.banale.push(banal_din_norm(n));
             // `tokeni_scor` normalizeaza dupa `unifica_linii`; fara `\r`
             // textul e acelasi, deci si forma
             p.tokeni.push(if b.contains('\r') {
                 tokeni_scor(b).len()
             } else {
-                crate::normalizare::forma_scor(&n).split(' ').count()
+                crate::normalizare::forma_scor(n).split(' ').count()
             });
         }
         p
@@ -834,8 +862,8 @@ pub fn compara(text_referinta: &str, text_curent: &str, uneste_cursor: bool) -> 
     let tinta = segmenteaza(text_curent, uneste_cursor);
     let sv: Vec<String> = referinta.blocuri.iter().map(|b| b.text.clone()).collect();
     let sn: Vec<String> = tinta.blocuri.iter().map(|b| b.text.clone()).collect();
-    let pv = Profil::din(sv.iter().map(String::as_str));
-    let pn = Profil::din(sn.iter().map(String::as_str));
+    let pv = Profil::din_norme(&sv, &referinta.normalizate);
+    let pn = Profil::din_norme(&sn, &tinta.normalizate);
     let mut segmente_pozitionale = 0usize;
     let plan = plan_blocuri(&sv, &sn, &pv, &pn, &mut segmente_pozitionale);
     let mut blocuri_fara_cuvinte = 0usize;
@@ -992,10 +1020,14 @@ pub fn masoara(randuri: &[RandDiff]) -> Masura {
 /// interiorul blocurilor (partea scumpa). Asta foloseste lista de obiecte:
 /// doua apeluri ar construi planul de doua ori.
 pub fn rezumat_si_masura_rapide(text_referinta: &str, text_curent: &str) -> (String, Masura) {
-    let sv = split_statements(text_referinta, false);
-    let sn = split_statements(text_curent, false);
-    let pv = Profil::din(sv.iter().map(String::as_str));
-    let pn = Profil::din(sn.iter().map(String::as_str));
+    let r = segmenteaza(text_referinta, false);
+    let t = segmenteaza(text_curent, false);
+    let nv = r.normalizate;
+    let nn = t.normalizate;
+    let sv: Vec<String> = r.blocuri.into_iter().map(|b| b.text).collect();
+    let sn: Vec<String> = t.blocuri.into_iter().map(|b| b.text).collect();
+    let pv = Profil::din_norme(&sv, &nv);
+    let pn = Profil::din_norme(&sn, &nn);
     let plan = plan_blocuri(&sv, &sn, &pv, &pn, &mut 0);
     let numara = |t: TipDiferenta| plan.iter().filter(|r| r.tip == t).count();
     let rezumat = formateaza_rezumat(
@@ -1351,6 +1383,23 @@ mod teste {
             assert_eq!(p.chei[k], cheie_bloc(b), "{b:?}");
             assert_eq!(p.banale[k], e_bloc_banal(b), "{b:?}");
             assert_eq!(p.tokeni[k], tokeni_scor(b).len(), "{b:?}");
+        }
+    }
+
+    /// K-VIT-MOTOR-2: profilul cu formele primite de la segmentare e identic
+    /// cu cel care si le calculeaza singur, pe acelasi text — inclusiv cand
+    /// lungimile nu se potrivesc (atunci se cade inapoi pe calcul).
+    #[test]
+    fn profilul_cu_forme_gata_e_acelasi() {
+        let cod = "SELECT 1\nUNION ALL\n\nSELECT 2\n\nPRINT 'a\r\n  b'\n\nCOMMIT TRAN;";
+        let s = segmenteaza(cod, false);
+        let blocuri: Vec<String> = s.blocuri.iter().map(|b| b.text.clone()).collect();
+        let singur = Profil::din(blocuri.iter().map(String::as_str));
+        for norme in [s.normalizate.clone(), Vec::new()] {
+            let cu_forme = Profil::din_norme(&blocuri, &norme);
+            assert_eq!(cu_forme.chei, singur.chei, "norme={}", norme.len());
+            assert_eq!(cu_forme.banale, singur.banale, "norme={}", norme.len());
+            assert_eq!(cu_forme.tokeni, singur.tokeni, "norme={}", norme.len());
         }
     }
 

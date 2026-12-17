@@ -399,6 +399,15 @@ pub fn compara_cu_oprire(
     };
     let mut id = 0usize;
     let total = ref_obiecte.len().max(1);
+    // numele fiecarei baze comparate, cu litere mici -> primul nume real cu
+    // aceleasi litere. Construit lenes, o data pe baza, la primul obiect care
+    // lipseste din ea: inainte se parcurgeau toate cheile bazei pentru fiecare
+    // lipsa (12.000 x 12.000 la un prim deploy, ~0,6 s aici si de 2-4 ori mai
+    // mult pe procesor slab — audit viteza 2026-12-16, K-VIT-MOTOR-3).
+    // `BTreeMap` da cheile in ordine, iar indexul pastreaza prima: acelasi
+    // raspuns ca inainte si in cazul rar cu doua variante.
+    let mut variante: Vec<Option<std::collections::HashMap<String, &str>>> =
+        vec![None; altele.len()];
 
     progres(Progres {
         mesaj: format!(
@@ -422,17 +431,23 @@ pub fn compara_cu_oprire(
                 gata: false,
             });
         }
-        for (baza, obiecte) in altele {
+        for (i_baza, (baza, obiecte)) in altele.iter().enumerate() {
             let Some(c) = obiecte.get(nume) else {
                 n.lipsa += 1;
                 // o varianta care difera doar prin majuscule exista in baza:
                 // pe o colatie case-insensitive (implicita la SQL Server)
                 // deploy-ul o va **modifica**, nu va crea un obiect nou, deci
                 // randul trebuie s-o spuna (C8 din auditul QA)
-                let varianta = obiecte
-                    .keys()
-                    .find(|n| n.eq_ignore_ascii_case(nume))
-                    .cloned();
+                let index = variante[i_baza].get_or_insert_with(|| {
+                    let mut m = std::collections::HashMap::with_capacity(obiecte.len());
+                    for k in obiecte.keys() {
+                        m.entry(k.to_ascii_lowercase()).or_insert(k.as_str());
+                    }
+                    m
+                });
+                let varianta = index
+                    .get(&nume.to_ascii_lowercase())
+                    .map(|v| (*v).to_string());
                 randuri.push(Rand {
                     id,
                     obiect: nume.clone(),

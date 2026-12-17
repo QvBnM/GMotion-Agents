@@ -45,15 +45,19 @@ reparatiile; publicate, numarul 473): intro de 3 s (`intro::DURATA`),
 sortarea si filtrul listei fara alocari, bazele in `Arc`, indexuri in locul
 cautarilor liniare per pas de deploy, tranzitia dintre ecrane 0, marca
 oprita cand fereastra e in spate (alegerile lui Mihai sunt in `JURNAL.md`).
-**Urmatorul pas: cele 12 gasiri MARE**, in ordinea asta:
-K-VIT-UI-9 (filtrul fara alocari) e **gata pe branch-ul curent, neunit**;
-urmeaza UI-6, -7, -8 (editorul: SHA-256 si patru copii ale textului la
-fiecare redesenare), UI-10 (bataia de 120 ms), apoi MOTOR-1 si -2 (doua
-treceri peste acelasi text, normalizarea de 3-4 ori), apoi DATE-1 (toate
-sesiunile citite inainte de primul cadru), DATE-2 (conectare secventiala in
-fereastra) si DATE-3 (interogarea pe coloane). Ramane si bucata din
-K-VIT-UI-5: memorarea ecranului de deploy intre redesenari, care cere un
-contor de versiune pe editari. **Capcana:** `Obiect` din `model_lista` are
+**Gata pe branch-ul curent, neunit (PR #26):** UI-6, -7, -8 (editorul:
+amprenta ieftina in locul SHA-256, `are_cursor` si problemele textului tinute
+minte), UI-9 (filtrul fara alocari), UI-10 (indexul listei construit o data,
+nu la fiecare lot de detalii), MOTOR-2 (`Segmentare::normalizate`: formele
+normalizate vin de la segmentare, o normalizare pe bloc in loc de doua-trei)
+si MOTOR-3 (variantele de majuscule printr-un index lenes, nu prin toata
+baza). **Urmatorul pas: MOTOR-1** — scorul si rezumatul fac doua treceri
+complete peste acelasi text (0,52 ms pe obiect diferit); auditul propune o
+singura segmentare impartita intre ele. Apoi DATE-1 (toate sesiunile citite
+inainte de primul cadru), DATE-2 (conectare secventiala in fereastra),
+DATE-3 (interogarea pe coloane). Ramane si bucata din K-VIT-UI-5: memorarea
+ecranului de deploy intre redesenari, care cere un contor de versiune pe
+editari. **Capcana:** `Obiect` din `model_lista` are
 campuri publice si se construieste in multe locuri — un camp nou (`id`
 precalculat) sparge toate constructiile; de aia filtrul foloseste tampoane
 reutilizate, nu un camp.
