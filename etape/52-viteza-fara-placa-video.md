@@ -132,4 +132,15 @@ Fiecare gasire: `Unde:` (fisier si linie), cum se reproduce, cat costa
   camp cu camp. Partea de SQL n-a fost atinsa, si `futures-util` a devenit
   dependinta directa in `rust/db`: ambele in `JURNAL.md`.
 
+- **2026-12-17** Primele masuratori pe baze reale, din doua jurnale trimise
+  de Mihai (versiunea 476). Cele cinci observatii sunt in
+  `cercetare/audit-viteza-2026-12-16/masuratori-client-2026-12-17.md`. Pe
+  scurt: coloanele iau **900 ms din ~15 s**, obiectele 9.920 ms, deci **partea
+  de SQL din DATE-3 nu se face**, iar costul adevarat e `m.definition`. In
+  plus, Before si After se citesc prin doua implementari diferite, deci
+  `paralelism_citire` nu atinge Before; un clic pe un rand opreste interfata
+  163 ms, toate in redesenare; doua instante se incetinesc reciproc fara
+  eroare si fara lacat. Nereparate, si neincepute: Mihai a cerut sa fie doar
+  scrise.
+
 ## Ce a iesit altfel decat planul

@@ -181,6 +181,12 @@ fixat din `configurare.json`, nu o constanta.
    inseamna paginare — iar paginarea, nu CPU-ul, e cea care se simte ca
    sacadare.
 
+**MASURAT INTRE TIMP (2026-12-17):** estimarea de mai jos era gresita in
+proportie. Pe o baza CharismaERP reala, interogarea de coloane ia **900 ms din
+~15 s de citire**, iar cea de obiecte 9.920 ms. Deci partea de SQL din
+reparatia propusa **nu se face**; partea Rust e facuta si unita in #29. Vezi
+`masuratori-client-2026-12-17.md`, M-CLIENT-1 si M-CLIENT-2.
+
 **Cost:** estimat, din numarul de randuri si de alocari de mai sus; nemasurat
 (fara SQL Server). Comentariul din `sqlserver.rs:106` da un reper vechi: „~21.000
 de obiecte dureaza ~10 s pe o retea locala" — acolo nu intra numarul de
