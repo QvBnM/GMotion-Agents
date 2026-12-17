@@ -57,7 +57,8 @@ corpusul real). DATE-1: starile se citesc fara copia in adanc (26,8 -> 8,5 ms
 la 16,7 MB) si bara laterala porneste goala, umpluta dupa primul cadru (ales
 de Mihai). DATE-2: bazele se citesc in paralel, cu `paralelism_citire` in
 configurare. **Urmatorul pas: DATE-3** — interogarea cere coloane care nu se
-folosesc. Ramane si K-VIT-UI-5: memorarea ecranului de deploy intre
+folosesc. **Sesiune noua pentru el** (Mihai, 2026-12-17: un task = o sesiune,
+ca sa nu se umfle contextul); PR #26 se uneste intai. Ramane si K-VIT-UI-5: memorarea ecranului de deploy intre
 redesenari, care cere un contor de versiune pe editari. **Capcana:** `Obiect` din `model_lista` are
 campuri publice si se construieste in multe locuri — un camp nou (`id`
 precalculat) sparge toate constructiile; de aia filtrul foloseste tampoane
@@ -69,16 +70,15 @@ un singur executabil, nu o lista de fisiere. Ce trebuie hotarat inainte
 `etape/53-un-singur-exe.md`.
 
 **Echipa de PR-uri merge** (etapa 50, din 2026-12-16): secretul
-`CLAUDE_CODE_OAUTH_TOKEN` e pus, iar pe #22 testerul a dat 11/11 pe 2017 si
-2022, managerul a dat „unire", a unit PR-ul, a deschis issue-ul „Decizii
-pentru revizuirea finala" (#23) si a pornit publicarea cu `workflow_dispatch`
-(un push facut de bot nu porneste workflow-uri). **Ramas de probat:** un PR
-cu o proba cazuta sau cu verdict „asteapta" **nu** trebuie sa se uneasca.
+`CLAUDE_CODE_OAUTH_TOKEN` e pus; pe #22 testerul a dat 11/11 pe 2017 si 2022,
+managerul a unit PR-ul, a deschis #23 si a pornit publicarea cu
+`workflow_dispatch` (un push de bot nu porneste workflow-uri). **Ramas de
+probat:** un PR cu proba cazuta sau verdict „asteapta" **nu** se uneste.
 
 **Istoric, pe scurt:** auditul Kamikaze (115 gasiri) e reparat, in afara de
-K-LIVRARE-13 (decizia lui Mihai); vezi
-`cercetare/audit-kamikaze-2026-12-14/README.md`. Etapa 51 (SQL Server 2008 si
-Windows 7) e unita si publicata, amanata pana la probele reale ale lui Mihai.
+K-LIVRARE-13 (decizia lui Mihai): `cercetare/audit-kamikaze-2026-12-14/`.
+Etapa 51 (SQL 2008, Windows 7) e unita si publicata, amanata pana la probele
+lui Mihai.
 
 ---
 
