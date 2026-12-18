@@ -4899,3 +4899,63 @@ fisier:linie, fara blocuri de cod. Nu editeaza si nu propune reparatii.
 `PreToolUse` nu tine de cine cere. Cand raspunsurile lui ies pe langa — alt
 format, fisiere intregi, propuneri — se scurteaza fisierul agentului, nu se
 adauga reguli in `AGENTS.md`.
+
+---
+
+## 2026-12-18 — Jurnalul tamponat, si o singura linie pe baza pentru obiectele criptate
+
+**Context.** K-VIT-DATE-4 (etapa 52): fisierul de jurnal se scria nebufferat,
+cate un apel de sistem pe eveniment `gmotion=debug`, iar fiecare eveniment se
+formata de doua ori — o data pentru fisier, o data pentru panoul de jurnal din
+fereastra, chiar daca panoul nu se deschide niciodata. In plus, `rust/db` dadea
+cate un `warn!` pe fiecare obiect criptat, in mijlocul citirii.
+
+**Alternative.** (a) tampon mare si lenes pe fisier; (b) `BufWriter` golit des,
+de mana; (c) `StratTampon` pornit abia la prima deschidere a panoului, ca a
+doua formatare sa dispara de tot.
+
+**Motiv.** (b). Jurnalul e proba pe care o trimite Mihai cand ceva cade, deci
+trebuie sa supravietuiasca unei caderi: un tampon care asteapta sa se umple ar
+pierde exact ultimele linii, cele care intereseaza. Tamponul e 8 KiB (~45 de
+linii) si se goleste la bataia de 120 ms a ferestrei, in carligul de panica si
+la iesire. Carligul conteaza: release-ul e `panic = abort`, deci nu se ruleaza
+nimic la iesire dupa o cadere.
+
+(c) **nu** s-a facut, si nu se face fara raspunsul lui Mihai: ar scoate complet
+a doua formatare, dar panoul ar porni fara ce s-a intamplat inainte de
+deschiderea lui — pe 2026-12-07 Mihai a cerut tocmai ca panoul sa vada tot, ca
+„un pas care nu s-a scris nicaieri nu se poate depana de pe alta masina". Deci
+a doua formatare ramane, doar ca ieftina: o lipire in loc de trei, si nicio
+copie in plus cand linia n-are nimic de scapat.
+
+**Decizie luata in locul lui** (se confirma la revizuirea finala): cele cate un
+`warn!` pe obiect criptat devin **unul pe baza**, cu numarul si primele cinci
+nume — aceeasi forma pe care o are deja eroarea `GM-DB-014`. Informatia ramane
+(cate si care), dar o baza de furnizor cu mii de obiecte criptate nu mai
+inseamna mii de perechi formatare+scriere in mijlocul citirii. Ce se pierde: la
+peste cinci obiecte criptate, numele de la al saselea incolo nu mai apar in
+jurnal.
+
+**Consecinte.** `gmotion_platforma::jurnal::goleste_fisierul()` e API public
+nou: cine porneste jurnalul cu fisier raspunde de golirea lui. `cli` nu
+porneste jurnalul cu fisier, deci nu-l cheama. Masuratorile (banc in afara
+repo-ului, `--release`): 3,01 -> 2,19 us pe eveniment si 20.001 -> 446 apeluri
+`write` la 20.000 de evenimente; cifrele intregi, in jurnalul etapei 52.
+
+---
+
+## 2026-12-18 — Panoul de jurnal ramane pornit de la inceput
+
+**Context.** Intrebarea lasata deschisa de intrarea de mai sus (K-VIT-DATE-4):
+`StratTampon` sa porneasca abia dupa prima deschidere a panoului de jurnal, ca
+a doua formatare pe eveniment sa dispara de tot.
+
+**Motiv.** Mihai, 2026-12-18: „Lasa panoul cum e." Deci ramane cum a cerut pe
+2026-12-07 — panoul vede tot ce a facut aplicatia de la pornire, nu doar de
+cand a fost deschis. Castigul de viteza nu merita un panou care porneste fara
+istoric: el e primul loc din care se copiaza o proba cand ceva merge prost.
+
+**Consecinte.** A doua formatare pe eveniment ramane, ieftinita (o lipire in
+loc de trei, nicio copie in plus cand linia n-are nimic de scapat). Nu se mai
+propune. Daca viteza jurnalului mai conteaza candva, ce a ramas nefacut e doar
+asta, si raspunsul e deja dat aici.

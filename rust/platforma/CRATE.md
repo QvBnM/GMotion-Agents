@@ -1,6 +1,6 @@
 # gmotion-platforma
 
-<!-- api-hash: 7bf0dcbdec3201be -->
+<!-- api-hash: 3fba1c1a960a9fea -->
 
 ## Rol
 
@@ -30,7 +30,7 @@ crate-ul uneltei.
 | `configurare` | `Configurare::citeste/scrie`, cu implicite in cod; `tema` tine modul ferestrei (`intunecat` / `luminos` / gol); `pliaza_identicul` tine comutatorul din editor (implicit oprit: se vede tot codul); `fereastra` (`[x, y, latime, inaltime]` fizici) si `fereastra_maximizata` tin locul ferestrei la inchidere; `paralelism_citire` (0 = automat, max 16) = cate baze se citesc deodata |
 | `csv` | `camp(v)` (ghilimele la nevoie, formulele Excel neutralizate cu `'`), `BOM`, `SEPARATOR` `;`: comune exporturilor |
 | `timp` | `acum()` („2026-11-18 14:52"), `acum_compact()` („20261118_1452"), `ceas()` („14:52:07", ora unei linii de jurnal), `iso_lizibil` (un marcaj ISO scris pentru om: 2026-12-06 17:40; ce nu arata a ISO se intoarce neatins) — acelasi timp in `cli` si in fereastra |
-| `jurnal` | `porneste_cu_fisier(director)` (jurnalul sesiunii si intr-un fisier `gmotion-<moment>.log`, `gmotion` la debug; se pastreaza `PASTRATE` = 10), `porneste`, `linii(de_la)` (forma unei linii: `[NIVEL] ora tinta mesaj camp=valoare`; panoul de jurnal din fereastra o taie pe coloane), `adauga_linie`, `goleste` (Sterge log: uita liniile fara sa dea indexul inapoi) |
+| `jurnal` | `porneste_cu_fisier(director)` (si in fisier `gmotion-<moment>.log`, `gmotion` la debug, `PASTRATE` = 10), `porneste`, `linii(de_la)` (`[NIVEL] ora tinta mesaj camp=valoare`; panoul o taie pe coloane), `adauga_linie`, `goleste` (Sterge log: uita liniile, nu indexul), `goleste_fisierul` (fisierul e tamponat; golit la 120 ms, la panica si la iesire) |
 | `semnatura` | `verifica` (`ssh-keygen -Y sign`, Ed25519, prin `ed25519-compact`), `CHEIE_PUBLICA` (`cheie-actualizare.pub`), `SPATIU`, `semneaza` (doar pentru probe) |
 | `modul` | `Modul`, `CerinteBaze`, `Ecran`, `Registru`, `Ruta`, `METODE_PLATFORMA` |
 | `actualizare` | `Manifest` (`versiune.json`, `din_json` valideaza), `versiune_curenta` (`GMOTION_*` puse de workflow), `afisare`/`afisata` (478 -> `4.78`), `compara` -> `Verdict` dupa `numar`, nu dupa data (`LaZi`, `Noua`, `MaiNouaDecatPublicata`, `Local`), `Descarcator` + `Https` (rustls; `PLAFON_TEXT`, `PLAFON_FISIER`), `url_baza` (`GMOTION_ACTUALIZARE_URL` sau `URL_IMPLICIT`; doar `https://`, `file://` doar la depanare), `citeste_manifest` (cere `versiune.json.sig` valid; `citeste_manifest_semnat` cu alta cheie, `VAR_CHEIE` doar depanare), `aplica` (descarca si verifica tot, apoi inlocuieste totul sau nimic; `descarca` doar din manifestele vechi), `aplica_cu_pasi` + `PasActualizare` (acelasi drum, cu progres), `curata` (`*.vechi` / `*.nou` ramase), `amprenta` (SHA-256) |

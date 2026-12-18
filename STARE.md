@@ -7,7 +7,7 @@
 > Ordinea de pornire e in `CLAUDE.md`, sectiunea 0.
 
 **Actualizat:** 2026-12-18 · activa: etapa 52 (`etape/52-viteza-fara-placa-video.md`); 53 si 54 NEPORNITE. Starea si „ce o reporneste" pentru fiecare etapa stau in fisierul ei din `etape/` (poarta le verifica), nu aici.
-**Poarta:** verde, 1165 teste (pe `claude/kind-goodall-xjxyvl`, cu `main`, `vigilant-pascal` si `schema-release-probata` unite). In modul `rapid`, intr-un container nou, 7 verificari sunt sarite din lipsa de tinte si unelte — vezi capcanele.
+**Poarta:** verde, 1170 teste (pe `claude/jurnal-tamponat-date-4`, pornit de pe `main`). In modul `rapid`, intr-un container nou, 7 verificari sunt sarite din lipsa de tinte si unelte — vezi capcanele.
 
 > **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`
 > ramane cum e). Acolo `main` e protejat: intra pe el doar un PR, unit cu
@@ -69,9 +69,16 @@ pe amandoua si incep cu `MZ`. **Capcana:** la acea publicare, o aplicatie
 476-478 care tocmai descarca `gmotion-ui-478.exe` ia o eroare si reincearca —
 e asteptat, nu e regresie.
 
-**Urmatorul pas: DATE-4** (jurnalul: scriere nebufferata plus a doua formatare
-pe eveniment, si un `warn!` pe fiecare obiect criptat) si **DATE-5** (doua
-conexiuni TLS pornite inaintea primului cadru). Ramane si K-VIT-UI-5:
+**DATE-4 e gata** (jurnalul tamponat, a doua formatare ieftinita, un `warn!` pe
+baza in loc de unul pe obiect criptat); cifre in
+`cercetare/audit-viteza-2026-12-16/masuratori-jurnal-2026-12-18.md`. Jurnalul
+in fisier are de acum tampon: cine porneste `porneste_cu_fisier` raspunde de
+`jurnal::goleste_fisierul()` — fereastra il cheama la bataia de 120 ms, in
+carligul de panica si la iesire; un drum nou de iesire fara el **pierde
+ultimele linii cand cade ceva**.
+
+**Urmatorul pas: DATE-5** (doua conexiuni TLS
+pornite inaintea primului cadru). Ramane si K-VIT-UI-5:
 memorarea ecranului de deploy intre redesenari, care cere un contor de
 versiune pe editari. **Capcana:** `Obiect` din `model_lista` are campuri
 publice si se construieste in multe locuri — un camp nou (`id` precalculat)
@@ -122,6 +129,10 @@ au primit raspuns pe 2026-11-19: vezi `JURNAL.md`.
 ## Capcane active
 
 Lucruri care te-ar face sa gresesti chiar acum, daca nu le stii:
+
+- **`etape/52` si `rust/platforma/CRATE.md` sunt la cativa octeti sub pragul
+  lor (2026-12-18).** Urmatoarea intrare nu mai incape: intai se muta
+  ce e vechi (cifre in `cercetare/`, decizii in `JURNAL.md`), apoi se scrie.
 
 - **Carligele din `.claude/settings.json` (2026-12-17).** `Read` pe un fisier
   intreg peste 600 de linii e blocat: cauti in `HARTA-COD.md`, apoi citesti
