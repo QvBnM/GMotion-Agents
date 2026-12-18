@@ -49,18 +49,21 @@ coloanele sunt 6% din citire, nu gatuirea. Costul adevarat e `m.definition`,
 randuri, nu spre cat cantareste un rand. Nereparat, cere trei masuratori in
 SSMS: `cercetare/audit-viteza-2026-12-16/masuratori-client-2026-12-17.md`.
 
-**Publicat: `GMotion 476`**, din `main` la zi. `workflow_dispatch` forteaza
+**Publicat: `GMotion 4.80`**, din `main` la zi. `workflow_dispatch` forteaza
 compilarea cand o unire doar de documentatie ar sari publicarea.
 
-**Release-urile s-au schimbat (2026-12-17, inca neprobate pe o publicare
-adevarata).** Un release pe versiune, tag `v4.78`, patru asset-uri cu nume
-fixe; `ultima` ramane doar punte pentru aplicatiile vechi; `URL_IMPLICIT` =
-`releases/latest/download`. Regula: `docs/agenti/git.md` 8b; motivele:
-`JURNAL.md` 2026-12-17. **De urmarit la prima unire pe `main`:** pasul
-„Publica release-ul versiunii" trece, release-ul `v4.79` apare ca „Latest" cu
-exact patru fisiere, iar din punte dispar numele cu numar. **Capcana:** la
-acea publicare, o aplicatie 476-478 care tocmai descarca `gmotion-ui-478.exe`
-ia o eroare si reincearca — e asteptat, nu e regresie.
+**Release-urile s-au schimbat, si schema e probata (2026-12-18, pe
+publicarea reala 4.80).** Un release pe versiune, tag `v4.80`, patru asset-uri
+cu nume fixe; `ultima` ramane doar punte pentru aplicatiile de pana la 4.78;
+`URL_IMPLICIT` = `releases/latest/download`. Regula: `docs/agenti/git.md` 8b;
+motivele: `JURNAL.md` 2026-12-17. **Ce s-a verificat pe release-ul publicat:**
+„Latest" e `v4.80`, nu puntea; ambele cai de actualizare
+(`releases/latest/download` si `releases/download/ultima`) dau acelasi
+`versiune.json`, octet cu octet; ambele release-uri au exact cele patru
+fisiere, iar din punte au disparut numele cu numar; exe-urile se descarca de
+pe amandoua si incep cu `MZ`. **Capcana:** la acea publicare, o aplicatie
+476-478 care tocmai descarca `gmotion-ui-478.exe` ia o eroare si reincearca —
+e asteptat, nu e regresie.
 
 **Urmatorul pas: DATE-4** (jurnalul: scriere nebufferata plus a doua formatare
 pe eveniment, si un `warn!` pe fiecare obiect criptat) si **DATE-5** (doua
