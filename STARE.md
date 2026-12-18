@@ -6,8 +6,8 @@
 >
 > Ordinea de pornire e in `CLAUDE.md`, sectiunea 0.
 
-**Actualizat:** 2026-12-17 · activa: etapa 52 (`etape/52-viteza-fara-placa-video.md`); 53 si 54 NEPORNITE. Starea si „ce o reporneste" pentru fiecare etapa stau in fisierul ei din `etape/` (poarta le verifica), nu aici.
-**Poarta:** verde, 1164 teste (pe `claude/kind-goodall-xjxyvl`). Intr-un container nou patru verificari sunt sarite din lipsa de tinte si unelte — vezi capcanele.
+**Actualizat:** 2026-12-18 · activa: etapa 52 (`etape/52-viteza-fara-placa-video.md`); 53 si 54 NEPORNITE. Starea si „ce o reporneste" pentru fiecare etapa stau in fisierul ei din `etape/` (poarta le verifica), nu aici.
+**Poarta:** verde, 1165 teste (pe `claude/kind-goodall-xjxyvl`, cu `main`, `vigilant-pascal` si `schema-release-probata` unite). In modul `rapid`, intr-un container nou, 7 verificari sunt sarite din lipsa de tinte si unelte — vezi capcanele.
 
 > **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`
 > ramane cum e). Acolo `main` e protejat: intra pe el doar un PR, unit cu
