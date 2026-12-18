@@ -64,47 +64,33 @@ Fiecare gasire: `Unde:` (fisier si linie), cum se reproduce, cat costa
 - **2026-12-16** Deschisa. Etapa 51 a trecut pe AMANATA (asteapta probele
   reale ale lui Mihai).
 
-- **2026-12-16** Auditul gata: 51 de gasiri (CRITIC 6, MARE 12, MEDIU 22,
-  MIC 11), sumarul in `cercetare/audit-viteza-2026-12-16/README.md`. Cel mai
-  scump lucru nu e nici motorul, nici randarea in sine: intro-ul de la
-  pornire tine 15 s de cadre pline, iar in interfata sortarea listei si
-  copiile de la terminarea compararii fac restul. Trei reparatii schimba ce
-  se vede si asteapta alegerea lui Mihai.
+- **2026-12-16** Auditul gata: 51 de gasiri (CRITIC 6, MARE 12, MEDIU 22, MIC
+  11), sumarul in `cercetare/audit-viteza-2026-12-16/README.md`. Cel mai scump
+  lucru nu e nici motorul, nici randarea: intro-ul de la pornire tine 15 s de
+  cadre pline, iar in interfata sortarea listei si copiile de la terminarea
+  compararii fac restul.
 
 - **2026-12-16** Toate cele 6 gasiri CRITIC reparate si unite (#25,
   publicat ca numarul 473). Trei dintre ele schimba ce se vede si le-a ales
   Mihai: intro de 3 s, tranzitia dintre ecrane taiata, marca oprita cand
   fereastra nu e in fata (`JURNAL.md`).
 - **2026-12-17** Gasirile MARE din interfata si primele doua din motor:
-  UI-6..UI-10 (indexuri tinute minte in loc de reconstruite, cautari liniare
-  scoase, filtrul fara alocari), MOTOR-2 (formele normalizate vin de la
-  segmentare, o normalizare pe bloc in loc de doua-trei) si MOTOR-3
-  (variantele de majuscule cautate printr-un index, nu prin toata baza).
-  Ramane zona pornire/conectare.
-- **2026-12-17** Pornit pe gasirile MARE. K-VIT-UI-9 (filtrul listei fara
-  alocari, cu tampoane reutilizate) gata pe `claude/viteza-mare-*`. Urmeaza
-  UI-6, -7, -8, -10, apoi motorul, apoi pornirea si conectarea.
+  UI-6..UI-10, MOTOR-2 (o normalizare pe bloc in loc de doua-trei) si MOTOR-3
+  (variantele de majuscule printr-un index). Ramane pornire/conectare.
+- **2026-12-17** MOTOR-1: scorul perechii de blocuri nu se mai recalculeaza din
+  imperechere pana in masura, profilul tine tokenii intregi, iar scorul pe
+  obiect ii imprumuta din forma normalizata. Pe corpusul real, `--release`:
+  0,624 -> 0,472 ms pe obiect diferit, **-24%**. Ce **nu** s-a facut: scorul pe
+  obiect tot normalizeaza textul intreg separat de segmentare — formele pe
+  blocuri nu se pot lipi fara a presupune ca `norm` e distributiva pe linii, si
+  exact asa se despart doua motoare.
 
-- **2026-12-17** MOTOR-1: scorul perechii de blocuri se duce din
-  imperechere pana in masura (nu se mai recalculeaza, cu tot cu tokenizare),
-  profilul tine tokenii intregi (nu doar cati sunt), iar scorul pe obiect
-  imprumuta tokenii din forma normalizata in loc sa-i copieze unul cate unul.
-  Masurat pe corpusul real, in `--release`: 0,624 -> 0,472 ms pe obiect
-  diferit (scor 0,164 -> 0,132, rezumat 0,459 -> 0,340), adica **-24%**.
-  Ce **nu** s-a facut din propunerea auditului: scorul pe obiect tot
-  normalizeaza textul intreg separat de segmentare — formele pe blocuri nu se
-  pot lipi ca sa dea forma intregului fara a presupune ca `norm` e
-  distributiva pe linii, si aia ar fi exact genul de presupunere care
-  desparte doua motoare.
-
-- **2026-12-17** DATE-1, partea care nu schimba nimic din ce se vede:
-  starile modulului se citesc direct din `Value`, fara copia in adanc a
-  arborelui sesiunii, si pornirea masoara pasul `recente` (nu era masurat
-  deloc). Masurat in `--release` pe o sesiune de 16,7 MB: 26,8 -> 8,5 ms pe
-  sesiune, -68%. **Ramane de decis** (schimba ce se vede, deci asteapta
-  alegerea lui Mihai): bara laterala sa porneasca goala si sa se umple dupa
-  primul cadru, pe un fir de lucru, in loc sa tina fereastra inchisa pana se
-  citesc toate sesiunile.
+- **2026-12-17** DATE-1, partea care nu schimba nimic din ce se vede: starile
+  modulului se citesc direct din `Value`, fara copia in adanc a arborelui
+  sesiunii, si pornirea masoara pasul `recente`. In `--release`, pe o sesiune de
+  16,7 MB: 26,8 -> 8,5 ms, -68%. **Ramane de decis** (schimba ce se vede): bara
+  laterala sa porneasca goala si sa se umple dupa primul cadru, pe un fir de
+  lucru, in loc sa tina fereastra inchisa pana se citesc toate sesiunile.
 
 - **2026-12-17** DATE-2: fereastra citeste bazele bifate prin
   `obiecte_multe`, adica pe conexiuni paralele, ca `gmotion compara` de mult.
@@ -116,21 +102,14 @@ Fiecare gasire: `Unde:` (fisier si linie), cum se reproduce, cat costa
   poate spune `false`, si atunci nu se mai porneste nicio citire si se intorc
   doar bazele terminate.
 
-- **2026-12-17** DATE-3, numai partea Rust. Gasirea spunea „interogarea cere
-  coloane care nu se folosesc" si nu e adevarat: toate cele 11 coloane cerute
-  ajung in `CREATE TABLE`-ul sintetic sau in datele obiectului. Risipa era
-  alta, si masurata acum, nu estimata: pe 200.000 de randuri de coloana (5000
-  de tabele x 40), in release, conversia costa **149 ms, 3.168.351 de alocari
-  si 97 MB** — auditul estimase ~1,5 M alocari, jumatate din realitate. Trei
-  taieturi: interogarea se consuma rand cu rand (`into_row_stream`), iar
-  randurile primei interogari se elibereaza inainte de a doua; schema, numele
-  tabelului si datele lui se copiaza **o data pe tabel**, nu pe fiecare
-  coloana (`tabele::StrangeTabele`); `definitie_tabel` scrie intr-un singur
-  `String` cu capacitate rezervata, in loc de `Vec<String>` + `join`. Dupa:
-  **23,9 ms, 430.017 alocari, 13 MB** (6,2x / 7,4x / 7,5x). Un banc din afara
-  repo-ului compara cele doua drumuri si verifica ca dau obiecte identice,
-  camp cu camp. Partea de SQL n-a fost atinsa, si `futures-util` a devenit
-  dependinta directa in `rust/db`: ambele in `JURNAL.md`.
+- **2026-12-17** DATE-3, numai partea Rust. Gasirea („interogarea cere coloane
+  nefolosite") era gresita: toate cele 11 ajung in obiect. Risipa era alta, si
+  masurata: pe 200.000 de randuri de coloana, in release, conversia costa
+  **149 ms, 3.168.351 de alocari, 97 MB** — auditul estimase jumatate. Dupa
+  trei taieturi (consum rand cu rand, copii o data pe tabel, un singur `String`
+  cu capacitate rezervata): **23,9 ms, 430.017 alocari, 13 MB** (6,2x / 7,4x /
+  7,5x). Partea de SQL n-a fost atinsa, si `futures-util` a devenit dependinta
+  directa in `rust/db`: ambele in `JURNAL.md`.
 
 - **2026-12-17** Primele masuratori pe baze reale, din doua jurnale trimise
   de Mihai (versiunea 476). Cele cinci observatii sunt in
@@ -143,4 +122,24 @@ Fiecare gasire: `Unde:` (fisier si linie), cum se reproduce, cat costa
   eroare si fara lacat. Nereparate, si neincepute: Mihai a cerut sa fie doar
   scrise.
 
+- **2026-12-18** M-CLIENT-5 (clicul de 163 ms): amandoi candidatii masurati
+  (`masura_ui`, `--release`, 1920x1080, 12.000 de obiecte). **Niciunul nu-l
+  explica**, si unul dintre ei nu exista. RANDARE-8 (hasura): fara hasura e
+  **mai incet** (clic 6,3 -> 7,5 ms), tigla fiind opaca tine locul fondului —
+  gasire gresita, nu se repara (`JURNAL.md`). RANDARE-7 (umbrele): **2,2 ms din
+  11,4 pe cadru**, si numai cu bara laterala deschisa peste continut; nereparat,
+  schimba ce se vede. Cifrele si de ce, in `randare.md`. In treacat, nu e in
+  audit: bara deschisa costa ~6,5 ms/cadru, din care umbra doar 2,2 — restul e
+  continutul barii, redesenat la fiecare cadru al listei.
+
 ## Ce a iesit altfel decat planul
+
+- **Auditul a estimat gresit a treia oara, in acelasi sens** (dupa DATE-3 si
+  M-CLIENT-1): RANDARE-8 nu costa nimic. Toate trei erau costuri **citite din
+  cod**. Deci pasul 3 din plan e in ordinea gresita pentru gasirile estimate:
+  la ele masuratoarea nu e „inainte si dupa reparatie", e **inainte de a decide
+  daca se repara**.
+- **`masura_ui` nu masura ce credeam.** Doua din cele trei umbre mari de pe
+  ecranul listei stau pe `PopupWindow`-uri, iar a treia cerea o stare pe care
+  harness-ul n-o punea niciodata. O masuratoare poate sa nu atinga deloc lucrul
+  pe care-l cantareste, si asta nu se vede din cifra.

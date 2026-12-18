@@ -4899,3 +4899,42 @@ fisier:linie, fara blocuri de cod. Nu editeaza si nu propune reparatii.
 `PreToolUse` nu tine de cine cere. Cand raspunsurile lui ies pe langa — alt
 format, fisiere intregi, propuneri — se scurteaza fisierul agentului, nu se
 adauga reguli in `AGENTS.md`.
+
+---
+
+## 2026-12-18 — K-VIT-RANDARE-8 nu se repara: masuratoarea arata ca gasirea e gresita
+
+**Context.** M-CLIENT-5: pe serverul clientului, un clic pe un rand opreste
+interfata 163 ms cu `ms_comanda=0`, deci tot timpul e in redesenare. Auditul
+numea doi candidati, amandoi cu costul **estimat**, nu masurat: umbrele cu blur
+mare (K-VIT-RANDARE-7) si hasura desenata pe fiecare rand fara linie
+(K-VIT-RANDARE-8). RANDARE-8 era cea care „nu schimba nimic vizibil", deci cea
+de facut fara sa intreb.
+
+**Alternative.** (a) se repara, fiindca nu schimba nimic vizibil si asa scrie in
+audit; (b) se masoara intai, si se repara doar daca masuratoarea o sustine.
+
+**Motiv.** (b), si masuratoarea a rasturnat gasirea. Acelasi binar `--release`,
+pornit o data cu hasura si o data fara, e **mai incet fara** ea, peste tot si in
+acelasi sens (clic pe rand 6,3 -> 7,5 ms; derulare 4,0 -> 5,0 ms; editor
+13,3 -> 15,7 ms la „aplica diferenta"). Cauza: tigla hasurii e opaca si acopera
+100% din element — imaginea nu se adauga peste fond, ii **tine locul**, si tine
+locul si a ce e sub el. In plus randurile sunt intr-un `ListView` virtualizat,
+deci „cateva sute de elemente `Image`" nu se intampla niciodata: cel mult ~49 de
+randuri pe ecran. A sterge hasura cu totul e limita de sus a oricarui castig
+posibil, si nici atat nu castiga nimic; reparatia propusa (o hasura pe panou,
+sub randuri) ar desena strict mai multi pixeli decat acum.
+
+A treia greseala la rand in care auditul a estimat gresit in acelasi sens —
+dupa K-VIT-DATE-3 (alocari subestimate de doua ori) si M-CLIENT-1 (coloanele
+supraestimate ca gatuire). Toate trei au fost estimari citite din cod, fara
+masuratoare. Regula care iese: **o gasire de viteza cu cost estimat se masoara
+inainte sa se repare, nu dupa.**
+
+**Consecinte.** Gasirea ramane in raport, marcata „nu se repara", cu
+masuratoarea si cu explicatia — nu se sterge, ca sa nu fie redescoperita.
+K-VIT-RANDARE-7 e masurata acum: 2,2 ms pe cadru, si numai cu bara laterala
+deschisa peste continut; asteapta alegerea lui Mihai, fiindca schimba ce se
+vede. Si cele 163 ms din M-CLIENT-5 raman neexplicate: niciunul dintre
+candidati nu le acopera, deci urmatoarea cautare porneste de la forma lor (varf
+rar, nu taxa pe cadru), nu de la lista auditului.

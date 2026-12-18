@@ -18,8 +18,8 @@ evenimente si cererile de redesenare din `rust/app`
 | K-VIT-RANDARE-4 | Monitorul de cadre pune un apel in coada buclei la fiecare eveniment de mouse, mereu, nu doar cu `--fps` | MEDIU |
 | K-VIT-RANDARE-5 | Harta se repicteaza integral la fiecare pixel de redimensionare (lista are ragaz, harta nu) | MEDIU |
 | K-VIT-RANDARE-6 | `Rotitor` (`animation-tick`) cere cadre la rata maxima exact cat ruleaza compararea | MEDIU |
-| K-VIT-RANDARE-7 | Umbrele cu blur 24-48 px se recalculeaza analitic la fiecare cadru care le atinge (fara cache) | MEDIU |
-| K-VIT-RANDARE-8 | Hasura din editor e o imagine repetata desenata pe fiecare rand fara linie | MEDIU |
+| K-VIT-RANDARE-7 | Umbrele cu blur 24-48 px se recalculeaza analitic la fiecare cadru care le atinge (fara cache) — masurat 2026-12-18: 2,2 ms/cadru, si doar cu bara laterala deschisa | MEDIU |
+| K-VIT-RANDARE-8 | Hasura din editor e o imagine repetata desenata pe fiecare rand fara linie — masurat 2026-12-18: **gresita, nu costa nimic, nu se repara** | MEDIU |
 | K-VIT-RANDARE-9 | Bataia de 120 ms face lucru de Rust pe firul ferestrei si cand nu s-a schimbat nimic | MEDIU |
 | K-VIT-RANDARE-10 | Hover-ul peste lista tine banda de randuri in redesenare (animatii de 90 ms pe rand + regiune murdara de cel mult 3 dreptunghiuri) | MEDIU |
 | K-VIT-RANDARE-11 | Trecerea mouse-ului peste harta cheama Rust de doua ori pe miscare | MIC |
@@ -375,6 +375,48 @@ sunt candidatii. Cifrele si cadrele in
 
 ---
 
+**MASURAT (2026-12-18), `--release`, 1920x1080, instantaneu de 12.000 de
+obiecte, `masura_ui`.** Cifra nu mai e estimata: **2,2 ms pe cadru**, si numai
+intr-o singura stare.
+
+Prima constatare e despre masuratoare, nu despre umbre: pe ecranul listei, in
+starea obisnuita, **niciuna dintre umbrele mari nu se deseneaza**. Cele trei de
+24 px din `lista.slint` (`:297`, `:1601`, `:2279`) stau pe meniuri si pe panoul
+de filtre — `PopupWindow`-uri care nu sunt pe ecran cat timp nu le deschizi.
+`PanouJurnal` (48 px) la fel. Singura umbra mare care chiar ajunge pe ecran e
+cea a barei laterale deschise peste continut (`comune.slint:1609`, 48 px,
+decalaj 20 px, inalta cat fereastra). `masura_ui` nu o atingea deloc: fara
+`zone-bara`, `bara-lat` e 0 si `BaraLaterala` nici nu se instantiaza. De aia
+masuratoarea de derulare are acum si varianta cu bara deschisa.
+
+Derularea listei, media pe 60 de cadre randate in pixeli:
+
+| stare | plafon blur | medie | p95 |
+|---|---|---|---|
+| bara inchisa | 48 px (ca acum) | 4,0-5,5 ms | 4,2-6,1 ms |
+| bara inchisa | 12 px | 4,0-4,5 ms | 4,1-4,6 ms |
+| **bara deschisa peste continut** | **48 px (ca acum)** | **11,4 ms** | **11,7 ms** |
+| **bara deschisa peste continut** | **12 px** | **9,2 ms** | **9,4 ms** |
+| bara deschisa peste continut | 0 (fara umbra) | 9,2 ms | 9,4 ms |
+
+Deci: cu bara inchisa reparatia nu ia nimic, fiindca n-are ce (diferentele de
+acolo sunt sub zgomotul dintre doua rulari, care e de ±25%). Cu bara deschisa
+ia **2,2 ms din 11,4**, adica 19% din cadru. Intre 12 px si 0 nu mai e nimic:
+tot costul sta in latimea benzii, iar la 12 px banda e deja ieftina — plafonul
+de 12-16 px propus de audit e exact unde trebuie, nu e nevoie sa dispara umbra.
+
+**Masurat in treacat, si nu e in audit:** bara laterala deschisa costa in total
+**~6,5 ms pe cadru de derulare** (4,9 -> 11,4), din care umbra e doar 2,2.
+Restul de ~4,3 ms e continutul barii, redesenat la fiecare cadru in care se
+deruleaza lista de langa el. Nemasurat mai departe, neraportat ca gasire noua.
+
+**Ramane de decis.** Reparatia schimba ce se vede (umbrele devin mai stranse)
+si nu exista varianta fara schimbare de aspect, deci asteapta alegerea lui
+Mihai. Ce se cumpara cu ea: 2,2 ms pe cadru, doar cat bara e deschisa peste
+continut.
+
+---
+
 ## K-VIT-RANDARE-8 — Hasura din editor e o imagine repetata, desenata pe fiecare rand fara linie
 
 **Gravitate:** MEDIU
@@ -402,6 +444,47 @@ mare „doar in sursa", in editor, comparand cadrele cu si fara hasura.
 **Reparatie propusa:** o singura `Hasura` pe panou, pusa ca strat sub randuri si
 decupata de randurile care au linie (sau desenata doar pe intervalele de bloc,
 nu pe rand). Nu schimba nimic vizibil daca tigla ramane aliniata la panou.
+
+---
+
+**MASURAT (2026-12-18): gasirea e gresita, hasura nu costa nimic. NU SE
+REPARA.** `--release`, 1920x1080, instantaneu de 12.000 de obiecte,
+`masura_ui`, acelasi binar, pornit o data cu hasura si o data fara (tigla
+inlocuita cu o imagine goala, deci `Image` fara sursa: ramane doar fondul plin
+`Tema.hasura-a`). Fara hasura nu e mai repede, e **mai incet**:
+
+| masuratoare | cu hasura | fara hasura |
+|---|---|---|
+| derulare lent (medie) | 4,0 ms | 5,0 ms |
+| derulare rapid (medie) | 4,5 ms | 5,5 ms |
+| clic pe rand in lista (desenare) | 6,3 ms | 7,5 ms |
+| editor, deschide (desenare) | 18,4 ms | 18,7 ms |
+| editor, explorer: deschide 3 | 15,4 ms | 16,8 ms |
+| editor, aplica diferenta | 13,3 ms | 15,7 ms |
+| editor, wrap pornit | 13,7 ms | 15,1 ms |
+
+Diferenta e mica dar sistematica si in acelasi sens peste tot, pe un singur
+binar care difera doar printr-o variabila de mediu — deci nu e zgomot, si nu e
+nici „comutatorul n-a avut efect" (altfel cifrele ar fi identice).
+
+**De ce:** tigla e **opaca** (alfa 255 pe toti cei 7x7 pixeli) si acopera 100%
+din `Hasura`. Imaginea nu se adauga peste fond, ci **tine locul** fondului si a
+ce e sub el. Scoasa, randarea software are de umplut acelasi dreptunghi cu
+`Tema.hasura-a` si nu mai poate sari peste ce e dedesubt.
+
+Si: randurile sunt intr-un `ListView` virtualizat (`editor.slint:903`), deci
+„cateva sute de elemente `Image`" nu se intampla niciodata — la 1080 px si
+randuri de 22 px sunt cel mult ~49 randuri x 2 jumatati pe ecran, iar in
+previzualizarea din lista (randuri de 18 px, `lista.slint:2019`) si mai putine.
+
+Masuratoarea de mai sus e **limita de jos a oricarei reparatii**: a sterge
+hasura cu totul e tot ce s-ar putea castiga, si nici atat nu castiga nimic.
+Reparatia propusa (o `Hasura` pe panou, sub randuri) ar desena hasura pe
+**toata** suprafata panoului si ar lasa randurile cu linie s-o acopere, adica
+strict mai mult lucru decat acum. In plus n-ar fi nici „fara schimbare
+vizibila": tigla are pasul 7 px, randul are 22 px (editor) sau 18 px
+(previzualizare), si niciunul nu se imparte la 7 — azi dungile reincep la
+fiecare rand, lipite pe panou ar deveni diagonale continue peste randuri.
 
 ---
 

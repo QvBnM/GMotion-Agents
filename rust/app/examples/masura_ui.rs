@@ -11,7 +11,11 @@
 //!
 //! La final, derularea (2026-11-25, „scroll-ul rapid nu e fluid"): lista
 //! randata in pixeli la 1920x1080, cu rotita, lent si rapid; pentru fiecare,
-//! media, p95 si cel mai lung cadru.
+//! media, p95 si cel mai lung cadru. Si inca o data cu bara laterala deschisa
+//! peste continut: fara `zone-bara`, `bara-lat` e 0 si `BaraLaterala` nici nu
+//! se instantiaza, deci masuratoarea de dinainte nu atinge deloc umbra ei de
+//! 48 px — singura umbra mare care chiar se deseneaza pe ecranul listei
+//! (K-VIT-RANDARE-7).
 //!
 //! Apoi editorul (etapa 33: „redesenare lenta ms=119" la `alege_randul`):
 //! schimbarea obiectului din Object Explorer, tab nou, clic pe tab, wrap,
@@ -189,6 +193,47 @@ fn main() {
             ms[ms.len() - 1],
             ms.len()
         );
+    }
+
+    // derularea cu bara laterala deschisa peste continut: singura stare in
+    // care umbra mare (48 px, decalaj 20 px, inalta cat fereastra) chiar se
+    // deseneaza. Fara ea, masuratoarea de mai sus n-o atinge deloc, fiindca
+    // `bara-lat` e 0 si `BaraLaterala` nici nu se instantiaza
+    // (K-VIT-RANDARE-7).
+    {
+        let a = ui.aplicatie();
+        a.set_zone_bara(slint::ModelRc::new(slint::VecModel::from(vec![
+            gmotion_fereastra::ZonaUi::default(),
+        ])));
+        a.set_bara_lata(false);
+        a.set_bara_deschisa(true);
+        let mut ms: Vec<f64> = Vec::new();
+        for i in 0..60 {
+            let d = if i < 30 { -40.0f32 } else { 40.0 };
+            let position = slint::LogicalPosition::new(900.0, 600.0);
+            ui.window()
+                .dispatch_event(slint::platform::WindowEvent::PointerMoved { position });
+            ui.window()
+                .dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+                    position,
+                    delta_x: 0.0,
+                    delta_y: d,
+                });
+            slint::platform::update_timers_and_animations();
+            ms.push(cadru());
+        }
+        ms.sort_by(|a, b| a.total_cmp(b));
+        let medie = ms.iter().sum::<f64>() / ms.len() as f64;
+        let p95 = ms[(ms.len() * 95 / 100).min(ms.len() - 1)];
+        println!(
+            "derulare cu bara deschisa: medie {medie:.1} ms, p95 {p95:.1} ms, max {:.1} ms ({} cadre)",
+            ms[ms.len() - 1],
+            ms.len()
+        );
+        a.set_bara_deschisa(false);
+        a.set_zone_bara(slint::ModelRc::new(slint::VecModel::<
+            gmotion_fereastra::ZonaUi,
+        >::from(vec![])));
     }
 
     // ---- editorul: ce face `main.rs` cand ecranul e al editorului

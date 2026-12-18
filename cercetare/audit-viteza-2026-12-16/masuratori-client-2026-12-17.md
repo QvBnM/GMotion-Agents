@@ -165,3 +165,38 @@ mari. In repaus e zero, ceea ce confirma ca nu e o taxa pe cadru.
 
 **Nereparat.** K-VIT-RANDARE-7 schimba ce se vede (umbrele devin mai stranse)
 si asteapta decizia lui Mihai; K-VIT-RANDARE-8 nu schimba nimic vizibil.
+
+### Amandoi candidatii masurati (2026-12-18): niciunul nu explica cele 163 ms
+
+`masura_ui`, `--release`, 1920x1080, instantaneu de 12.000 de obiecte, pe
+containerul asistentului. Cifrele si de ce, pe larg, in `randare.md`, sub
+fiecare gasire. Pe scurt:
+
+- **K-VIT-RANDARE-8 (hasura): nu costa nimic.** Acelasi binar, pornit o data cu
+  hasura si o data fara, e **mai incet fara** (clic pe rand 6,3 -> 7,5 ms).
+  Tigla e opaca si acopera tot: nu se adauga peste fond, ii tine locul.
+  **Gasirea e gresita si nu se repara.**
+- **K-VIT-RANDARE-7 (umbre): 2,2 ms pe cadru, si numai cu bara laterala
+  deschisa** peste continut (derulare 11,4 -> 9,2 ms cu plafonul la 12 px). Cu
+  bara inchisa, zero: pe ecranul listei celelalte umbre de 24 px stau pe meniuri
+  si pe panoul de filtre, care nu sunt pe ecran.
+
+Un clic pe un rand, redesenat intreg la 1920x1080, costa aici **6-8 ms**.
+Amandoua gasirile la un loc sunt sub 10% din cadrul asta. Chiar inmultit cu cat
+e masina clientului mai inceata, nu se ajunge la 163 ms dintr-un cadru de ~10
+ms, si nici la cele 289,7 ms ale celui mai lung cadru din secventa de clicuri.
+
+**Deci M-CLIENT-5 ramane neexplicat, si cauza nu e pe lista candidatilor.** Ce
+nu s-a masurat inca, si ce ar trebui incercat mai departe:
+
+- cele 163 ms sunt un varf rar (20 de cadre din 781, cel mai lung 289,7 ms), nu
+  taxa pe cadru — forma asta nu seamana cu cost de pixeli, ci cu ceva facut o
+  singura data: o alocare mare, un asezat in pagina al intregii liste, o cautare
+  de font care nu era in cache.
+- lista clientului are 28.405 randuri vizibile si 18.469 obiecte; aici au fost
+  12.000. Daca pretul creste cu numarul de randuri **din model**, nu cu cele de
+  pe ecran, atunci nu e desenare, e asezare in pagina — si se vede marind
+  instantaneul, nu plafonand umbrele.
+- urmatoarea masuratoare utila nu e inca o gasire din audit, ci un jurnal de la
+  Mihai cu `--fps` pe acelasi server, cu bara laterala o data deschisa si o data
+  inchisa: asta separa cele doua ipoteze fara sa ghicim.

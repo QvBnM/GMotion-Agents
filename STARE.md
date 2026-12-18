@@ -7,7 +7,7 @@
 > Ordinea de pornire e in `CLAUDE.md`, sectiunea 0.
 
 **Actualizat:** 2026-12-18 · activa: etapa 52 (`etape/52-viteza-fara-placa-video.md`); 53 si 54 NEPORNITE. Starea si „ce o reporneste" pentru fiecare etapa stau in fisierul ei din `etape/` (poarta le verifica), nu aici.
-**Poarta:** verde, 1165 teste (pe `claude/kind-goodall-xjxyvl`, cu `main`, `vigilant-pascal` si `schema-release-probata` unite). In modul `rapid`, intr-un container nou, 7 verificari sunt sarite din lipsa de tinte si unelte — vezi capcanele.
+**Poarta:** verde, 1165 teste (pe `claude/randare-hasura-umbre`). Intr-un container nou sunt sarite 7 verificari in modul `rapid`, si 2 chiar si complet (`win7-windows-msvc`, `cargo deny`) — se citeste iesirea, nu doar codul de retur.
 
 > **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`
 > ramane cum e). Acolo `main` e protejat: intra pe el doar un PR, unit cu
@@ -26,7 +26,7 @@ interfata grafica: binarul `gmotion`.
 | `rust/platforma` | gata, DPAPI verificat pe Windows, 55 teste |
 | `rust/module/diff-obiecte` | gata, 147 teste; planul de deploy cu garda si revenirea (etapa 12) |
 | `rust/cli` | gata, 65 teste, din care 42 pe binarul adevarat; `plan`, `deploy --plan` |
-| `rust/fereastra` | aspectul nou (etapa 13): conectarea, lista cu harta, editorul cu doua panouri, planul de deploy; doua moduri (intunecat / luminos) cu butonul de tema. Lista are acum coloanele Similar si Deploy, filtre pe stare si pe scor, sortare pe fiecare coloana, Export CSV, Ctrl+F |
+| `rust/fereastra` | aspectul nou (etapa 13): conectarea, lista cu harta, editorul cu doua panouri, planul de deploy; doua moduri (intunecat / luminos) cu butonul de tema |
 | `rust/app` | `gmotion-ui`: conectare → lista ↔ editor → deploy (garda, revenirea, scrierea); **la paritate cu v3.4**, in afara randurilor ramase in `cercetare/lipsuri-portare.md` |
 
 ```
@@ -45,12 +45,10 @@ CRITIC, plus UI-6..10, MOTOR-1..3, DATE-1 si DATE-2, sunt unite (#24, #25,
 **DATE-3 partea Rust e unita (#29)**; cifrele, in jurnalul etapei 52.
 **Partea de SQL nu se mai face** (M-CLIENT-1, masurat pe server de client):
 coloanele sunt 6% din citire, nu gatuirea. Costul adevarat e `m.definition`,
-~66%, si auditul n-are nicio gasire pe el — atentia s-a dus spre numarul de
-randuri, nu spre cat cantareste un rand. Nereparat, cere trei masuratori in
+~66%, si auditul n-are nicio gasire pe el. Nereparat, cere trei masuratori in
 SSMS: `cercetare/audit-viteza-2026-12-16/masuratori-client-2026-12-17.md`.
 
-**Publicat: `GMotion 4.80`**, din `main` la zi. `workflow_dispatch` forteaza
-compilarea cand o unire doar de documentatie ar sari publicarea.
+**Publicat: `GMotion 4.80`**, din `main` la zi.
 
 **Release-urile s-au schimbat, si schema e probata (2026-12-18, pe
 publicarea reala 4.80).** Un release pe versiune, tag `v4.80`, patru asset-uri
@@ -60,18 +58,21 @@ motivele: `JURNAL.md` 2026-12-17. Numarul cu punct se vede si in
 fereastra: ecranul „Despre" scrie „GMotion 4.80", iar starea actualizarii
 spune versiunea publicata in loc de commit (commit-ul ramane in jurnal si in
 `gmotion actualizare`); un binar compilat local n-are numar si arata mai
-departe `0.1.0`. **Ce s-a verificat pe release-ul publicat:**
-„Latest" e `v4.80`, nu puntea; ambele cai de actualizare
-(`releases/latest/download` si `releases/download/ultima`) dau acelasi
-`versiune.json`, octet cu octet; ambele release-uri au exact cele patru
-fisiere, iar din punte au disparut numele cu numar; exe-urile se descarca de
-pe amandoua si incep cu `MZ`. **Capcana:** la acea publicare, o aplicatie
-476-478 care tocmai descarca `gmotion-ui-478.exe` ia o eroare si reincearca —
-e asteptat, nu e regresie.
+departe `0.1.0`. Ce s-a verificat pe release-ul publicat (ambele cai de
+actualizare, cele patru fisiere, „Latest", antetul `MZ`): in git log.
+**Capcana:** la acea publicare, o aplicatie 476-478 care tocmai descarca
+`gmotion-ui-478.exe` ia o eroare si reincearca — e asteptat, nu e regresie.
 
-**Urmatorul pas: DATE-4** (jurnalul: scriere nebufferata plus a doua formatare
-pe eveniment, si un `warn!` pe fiecare obiect criptat) si **DATE-5** (doua
-conexiuni TLS pornite inaintea primului cadru). Ramane si K-VIT-UI-5:
+**M-CLIENT-5 (clicul de 163 ms) ramane neexplicat (2026-12-18): cauza nu e pe
+lista candidatilor.** Masurati amandoi — RANDARE-8 (hasura) e o gasire
+**gresita** si nu se repara (`JURNAL.md`), RANDARE-7 (umbrele) costa 2,2
+ms/cadru si doar cu bara laterala deschisa (asteapta alegerea ta, mai jos). Un
+clic redesenat intreg costa aici 6-8 ms. De unde se porneste: M-CLIENT-5 in
+`cercetare/audit-viteza-2026-12-16/masuratori-client-2026-12-17.md`.
+
+**Urmatorul pas: DATE-4** (jurnalul tamponat) e facut dar **neunit**: branch
+`claude/jurnal-tamponat-date-4`, PR #35. Mai e **DATE-5** (doua conexiuni TLS
+pornite inaintea primului cadru). Ramane si K-VIT-UI-5:
 memorarea ecranului de deploy intre redesenari, care cere un contor de
 versiune pe editari. **Capcana:** `Obiect` din `model_lista` are campuri
 publice si se construieste in multe locuri — un camp nou (`id` precalculat)
@@ -82,9 +83,9 @@ un camp.
 pasi: kamikaze, cine repara, cine verifica dupa) sunt NEPORNITE.** Ce trebuie
 hotarat inainte e in fisierele lor din `etape/`.
 
-**Echipa de PR-uri merge** (etapa 50): secretul `CLAUDE_CODE_OAUTH_TOKEN` e
-pus; un push de bot nu porneste workflow-uri. **Ramas de probat:** un PR cu
-proba cazuta sau verdict „asteapta" **nu** se uneste.
+**Echipa de PR-uri merge** (etapa 50); un push de bot nu porneste
+workflow-uri. **Ramas de probat:** un PR cu proba cazuta sau verdict
+„asteapta" **nu** se uneste.
 
 ---
 
@@ -98,6 +99,16 @@ proba cazuta sau verdict „asteapta" **nu** se uneste.
    linie `gmotion::cadre`.
 2. Clic in Object Explorer, schimbat de taburi, Ctrl+W: cifra `peste_16_7`
    din jurnal. Ea decide daca mai e nevoie de lucru pe desenarea editorului.
+
+**K-VIT-RANDARE-7: plafonez blur-ul umbrelor la 12 px?** (2026-12-18.) Castigi
+**2,2 ms din 11,4 pe cadru de derulare**, dar numai cat bara laterala e
+deschisa peste continut; cu ea inchisa, zero. Dai umbre mai stranse, si
+varianta fara schimbare de aspect nu exista. Cifrele: `randare.md`.
+
+**O proba care ar deschide M-CLIENT-5:** pe serverul fara placa video,
+`unelte\porneste.bat --fps`, clicuri pe randuri o data cu bara laterala
+deschisa si o data cu ea inchisa; `peste_16_7` si cel mai lung cadru din
+fiecare.
 
 **Etapele amanate** (40, 41, 44, 45, 46, 48, 49, 50, 51) asteapta fiecare o
 proba sau un raspuns al tau, scris in linia `**Amanata:**` si in criteriile
@@ -122,6 +133,13 @@ au primit raspuns pe 2026-11-19: vezi `JURNAL.md`.
 ## Capcane active
 
 Lucruri care te-ar face sa gresesti chiar acum, daca nu le stii:
+
+- **O gasire de viteza „estimat" se masoara inainte sa se repare
+  (2026-12-18).** Trei la rand au fost gresite: DATE-3, M-CLIENT-1,
+  RANDARE-8. Si masuratoarea poate rata tinta: pe ecranul listei doua umbre de
+  24 px stau pe `PopupWindow`-uri, iar cea mare cere `zone-bara` pus, altfel
+  `BaraLaterala` nici nu se instantiaza — de aia `masura_ui` are acum
+  „derulare cu bara deschisa".
 
 - **Carligele din `.claude/settings.json` (2026-12-17).** `Read` pe un fisier
   intreg peste 600 de linii e blocat: cauti in `HARTA-COD.md`, apoi citesti
