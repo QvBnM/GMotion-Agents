@@ -39,6 +39,15 @@ ANTET_SECTIUNE = re.compile(r"^(#{2,6})\s*pentru\s+utilizator\s*:?\s*$", re.I)
 ANTET_ORICARE = re.compile(r"^(#{1,6})\s+\S")
 
 
+def versiune(numar):
+    """Numarul de build asa cum il vede omul: 478 -> „4.78" (Mihai,
+    2026-12-17). Continua numerotarea v3.4 a Python-ului din `mostenire/`.
+    Manifestul si comparatia raman pe intregul `numar`: punctul e doar
+    pentru ochi (titlul release-ului, tag-ul `v4.78`, notele)."""
+    n = int(numar)
+    return f"{n // 100}.{n % 100:02d}"
+
+
 def sectiunea_pentru_utilizator(corp):
     """Textul de sub `## Pentru utilizator`, pana la urmatorul antet de acelasi
     nivel sau mai mare. `None` daca PR-ul n-are sectiunea."""
@@ -63,7 +72,7 @@ def sectiunea_pentru_utilizator(corp):
 
 def note(numar, commit, data, pr_uri):
     """Notele intregi: antetul, ce s-a imbunatatit, apoi cum se descarca."""
-    bucati = [f"**GMotion {numar}** — {commit[:7]}, {data}."]
+    bucati = [f"**GMotion {versiune(numar)}** — {commit[:7]}, {data}."]
     imbunatatiri = []
     for pr in pr_uri:
         text = sectiunea_pentru_utilizator(pr.get("corp"))
@@ -129,8 +138,13 @@ def probe():
         "terminatoare CRLF",
     )
 
+    egal(versiune(478), "4.78", "numarul cu punct")
+    egal(versiune("476"), "4.76", "si dintr-un sir")
+    egal(versiune(500), "5.00", "trecerea peste suta")
+    egal(versiune(4), "0.04", "numar mic, doua zecimale")
+
     n = note("476", "abc1234def", "2026-12-17T11:41:34Z", [])
-    egal(n.splitlines()[0], "**GMotion 476** — abc1234, 2026-12-17T11:41:34Z.", "antetul")
+    egal(n.splitlines()[0], "**GMotion 4.76** — abc1234, 2026-12-17T11:41:34Z.", "antetul")
     egal("## Ce s-a imbunatatit" in n, False, "fara PR-uri, fara sectiunea de schimbari")
     egal("## Cum se instaleaza" in n, True, "instructiunile raman mereu")
 
@@ -158,9 +172,19 @@ def main():
     p.add_argument("--data")
     p.add_argument("--pr-uri", help="fisier JSON cu PR-urile unite; lipsa = niciunul")
     p.add_argument("--probe", action="store_true", help="ruleaza probele proprii")
+    p.add_argument(
+        "--doar-versiune",
+        action="store_true",
+        help="scrie doar numarul cu punct (478 -> 4.78) si iese; cere --numar",
+    )
     a = p.parse_args()
     if a.probe:
         probe()
+        return
+    if a.doar_versiune:
+        if not a.numar:
+            p.error("--numar e obligatoriu")
+        print(versiune(a.numar))
         return
     for nume in ("numar", "commit", "data"):
         if not getattr(a, nume):
