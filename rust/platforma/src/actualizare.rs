@@ -154,6 +154,23 @@ impl Manifest {
     pub fn commit_scurt(&self) -> &str {
         scurt(&self.commit)
     }
+
+    /// Versiunea publicata, pentru om: `4.79`. Manifestele de dinainte de
+    /// `numar` n-au ce arata, si atunci ramane commit-ul scurt.
+    pub fn afisata(&self) -> String {
+        self.numar
+            .map_or_else(|| self.commit_scurt().to_string(), afisare)
+    }
+}
+
+/// Numarul de build asa cum se scrie pentru om: 478 -> `4.78` (Mihai,
+/// 2026-12-17). Continua numerotarea v3.4 a Python-ului din `mostenire/`.
+/// Acelasi calcul ca `unelte/note-release.py --doar-versiune`, care numeste
+/// release-ul: daca se schimba unul, se schimba amandoua. Comparatia
+/// versiunilor ramane pe intregul [`Manifest::numar`]; punctul e doar pentru
+/// ochi.
+pub fn afisare(numar: u64) -> String {
+    format!("{}.{:02}", numar / 100, numar % 100)
 }
 
 /// Versiunea binarului care ruleaza. `commit` si `data` le pune workflow-ul
@@ -169,17 +186,20 @@ pub struct Versiune {
 }
 
 impl Versiune {
-    /// Textul scurt: `0.1.0 a1b2c3d (2026-12-04)` sau `0.1.0` la un binar local.
+    /// Numarul asa cum il vede omul: `4.78`. Un binar compilat local n-are
+    /// numar (`GMOTION_NUMAR` il pune workflow-ul), si atunci ramane
+    /// versiunea pachetului, `0.1.0`.
+    pub fn afisata(&self) -> String {
+        self.numar.map_or_else(|| self.pachet.to_string(), afisare)
+    }
+
+    /// Textul scurt: `4.78 a1b2c3d (2026-12-04)` sau `0.1.0` la un binar local.
     pub fn text(&self) -> String {
+        let v = self.afisata();
         match (self.commit, self.data) {
-            (Some(c), Some(d)) => format!(
-                "{} {} ({})",
-                self.pachet,
-                scurt(c),
-                d.get(..10).unwrap_or(d)
-            ),
-            (Some(c), None) => format!("{} {}", self.pachet, scurt(c)),
-            _ => self.pachet.to_string(),
+            (Some(c), Some(d)) => format!("{v} {} ({})", scurt(c), d.get(..10).unwrap_or(d)),
+            (Some(c), None) => format!("{v} {}", scurt(c)),
+            _ => v,
         }
     }
 

@@ -56,7 +56,11 @@ compilarea cand o unire doar de documentatie ar sari publicarea.
 adevarata).** Un release pe versiune, tag `v4.78`, patru asset-uri cu nume
 fixe; `ultima` ramane doar punte pentru aplicatiile vechi; `URL_IMPLICIT` =
 `releases/latest/download`. Regula: `docs/agenti/git.md` 8b; motivele:
-`JURNAL.md` 2026-12-17. **De urmarit la prima unire pe `main`:** pasul
+`JURNAL.md` 2026-12-17. Numarul cu punct se vede si in fereastra: „Despre"
+scrie „GMotion 4.78", iar starea actualizarii spune versiunea publicata
+(`4.79`) in loc de commit — commit-ul ramane in jurnal si in `gmotion
+actualizare`. Un binar compilat local n-are numar si arata mai departe
+`0.1.0`. **De urmarit la prima unire pe `main`:** pasul
 „Publica release-ul versiunii" trece, release-ul `v4.79` apare ca „Latest" cu
 exact patru fisiere, iar din punte dispar numele cu numar. **Capcana:** la
 acea publicare, o aplicatie 476-478 care tocmai descarca `gmotion-ui-478.exe`
