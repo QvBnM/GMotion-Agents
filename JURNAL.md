@@ -4938,3 +4938,29 @@ deschisa peste continut; asteapta alegerea lui Mihai, fiindca schimba ce se
 vede. Si cele 163 ms din M-CLIENT-5 raman neexplicate: niciunul dintre
 candidati nu le acopera, deci urmatoarea cautare porneste de la forma lor (varf
 rar, nu taxa pe cadru), nu de la lista auditului.
+
+---
+
+## 2026-12-18 — Umbrele raman late: K-VIT-RANDARE-7 nu se plafoneaza acum
+
+**Context.** Masuratoarea din decizia de mai sus: plafonul de 12 px pe blur-ul
+umbrelor ia 2,2 ms din 11,4 pe cadru de derulare, dar **numai** cat bara
+laterala e deschisa peste continut. Cu ea inchisa, zero — celelalte umbre mari
+de pe ecranul listei stau pe `PopupWindow`-uri care nu sunt pe ecran. Pretul e
+vizibil: umbrele devin mai stranse la bara laterala, panoul de jurnal, meniuri
+si cardurile din editor, si varianta fara schimbare de aspect nu exista.
+
+**Alternative.** (a) se plafoneaza la 12 px acum; (b) ramane cum e.
+
+**Motiv.** (b). Mihai, 2026-12-18: „nu acum". 2,2 ms castigate intr-o singura
+stare a interfetei nu platesc o schimbare de aspect cata vreme cele 163 ms din
+M-CLIENT-5 raman neexplicate — daca reparatia ar fi fost cauza, s-ar fi vazut
+in masuratoare, si nu s-a vazut. Intre 12 px si 0 nu mai e nimic de castigat,
+deci nici varianta „fara umbra" nu aduce altceva.
+
+**Consecinte.** Nu se scrie cod pentru asta: `Tema` n-are nicio proprietate
+noua, umbrele raman scrise pe fiecare element, cum sunt azi. Gasirea ramane in
+`randare.md` cu cifra masurata si cu decizia, ca sa nu fie redeschisa din
+estimare. Se redeschide daca proba cu `--fps` de pe serverul fara placa video
+arata ca varfurile lungi apar doar cu bara laterala deschisa — atunci cele 2,2
+ms nu mai sunt „intr-o stare anume", ci exact in starea care doare.

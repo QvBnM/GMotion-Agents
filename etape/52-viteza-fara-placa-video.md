@@ -127,8 +127,8 @@ Fiecare gasire: `Unde:` (fisier si linie), cum se reproduce, cat costa
   explica**, si unul dintre ei nu exista. RANDARE-8 (hasura): fara hasura e
   **mai incet** (clic 6,3 -> 7,5 ms), tigla fiind opaca tine locul fondului —
   gasire gresita, nu se repara (`JURNAL.md`). RANDARE-7 (umbrele): **2,2 ms din
-  11,4 pe cadru**, si numai cu bara laterala deschisa peste continut; nereparat,
-  schimba ce se vede. Cifrele si de ce, in `randare.md`. In treacat, nu e in
+  11,4 pe cadru**, si numai cu bara laterala deschisa peste continut — Mihai a
+  ales **sa nu** se plafoneze acum (`JURNAL.md`). Cifrele si de ce, in `randare.md`. In treacat, nu e in
   audit: bara deschisa costa ~6,5 ms/cadru, din care umbra doar 2,2 — restul e
   continutul barii, redesenat la fiecare cadru al listei.
 

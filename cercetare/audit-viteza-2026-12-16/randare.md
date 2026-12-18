@@ -18,7 +18,7 @@ evenimente si cererile de redesenare din `rust/app`
 | K-VIT-RANDARE-4 | Monitorul de cadre pune un apel in coada buclei la fiecare eveniment de mouse, mereu, nu doar cu `--fps` | MEDIU |
 | K-VIT-RANDARE-5 | Harta se repicteaza integral la fiecare pixel de redimensionare (lista are ragaz, harta nu) | MEDIU |
 | K-VIT-RANDARE-6 | `Rotitor` (`animation-tick`) cere cadre la rata maxima exact cat ruleaza compararea | MEDIU |
-| K-VIT-RANDARE-7 | Umbrele cu blur 24-48 px se recalculeaza analitic la fiecare cadru care le atinge (fara cache) — masurat 2026-12-18: 2,2 ms/cadru, si doar cu bara laterala deschisa | MEDIU |
+| K-VIT-RANDARE-7 | Umbrele cu blur 24-48 px se recalculeaza analitic la fiecare cadru care le atinge (fara cache) — masurat 2026-12-18: 2,2 ms/cadru, si doar cu bara laterala deschisa; **Mihai a ales sa nu se plafoneze acum** | MEDIU |
 | K-VIT-RANDARE-8 | Hasura din editor e o imagine repetata desenata pe fiecare rand fara linie — masurat 2026-12-18: **gresita, nu costa nimic, nu se repara** | MEDIU |
 | K-VIT-RANDARE-9 | Bataia de 120 ms face lucru de Rust pe firul ferestrei si cand nu s-a schimbat nimic | MEDIU |
 | K-VIT-RANDARE-10 | Hover-ul peste lista tine banda de randuri in redesenare (animatii de 90 ms pe rand + regiune murdara de cel mult 3 dreptunghiuri) | MEDIU |
@@ -410,10 +410,12 @@ de 12-16 px propus de audit e exact unde trebuie, nu e nevoie sa dispara umbra.
 Restul de ~4,3 ms e continutul barii, redesenat la fiecare cadru in care se
 deruleaza lista de langa el. Nemasurat mai departe, neraportat ca gasire noua.
 
-**Ramane de decis.** Reparatia schimba ce se vede (umbrele devin mai stranse)
-si nu exista varianta fara schimbare de aspect, deci asteapta alegerea lui
-Mihai. Ce se cumpara cu ea: 2,2 ms pe cadru, doar cat bara e deschisa peste
-continut.
+**DECIS (2026-12-18): nu se plafoneaza acum.** Mihai, pe cifra de mai sus:
+2,2 ms intr-o singura stare a interfetei nu platesc o schimbare de aspect cata
+vreme cele 163 ms din M-CLIENT-5 raman neexplicate. Umbrele raman cum sunt,
+`Tema` n-a primit nicio proprietate noua. Motivul in `JURNAL.md`. Se redeschide
+daca proba cu `--fps` de pe serverul fara placa video arata ca varfurile lungi
+apar doar cu bara laterala deschisa.
 
 ---
 

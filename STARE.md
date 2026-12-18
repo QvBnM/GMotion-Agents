@@ -64,10 +64,11 @@ actualizare, cele patru fisiere, „Latest", antetul `MZ`): in git log.
 `gmotion-ui-478.exe` ia o eroare si reincearca — e asteptat, nu e regresie.
 
 **M-CLIENT-5 (clicul de 163 ms) ramane neexplicat (2026-12-18): cauza nu e pe
-lista candidatilor.** Masurati amandoi — RANDARE-8 (hasura) e o gasire
-**gresita** si nu se repara (`JURNAL.md`), RANDARE-7 (umbrele) costa 2,2
-ms/cadru si doar cu bara laterala deschisa (asteapta alegerea ta, mai jos). Un
-clic redesenat intreg costa aici 6-8 ms. De unde se porneste: M-CLIENT-5 in
+lista candidatilor.** Masurati amandoi, si **amandoi inchisi** (`JURNAL.md`):
+RANDARE-8 (hasura) e o gasire **gresita**; RANDARE-7 (umbrele) costa 2,2
+ms/cadru si doar cu bara laterala deschisa, iar Mihai a ales **sa nu** plafoneze
+blur-ul acum. Un clic redesenat intreg costa aici 6-8 ms. De unde se porneste:
+M-CLIENT-5 in
 `cercetare/audit-viteza-2026-12-16/masuratori-client-2026-12-17.md`.
 
 **Urmatorul pas: DATE-4** (jurnalul tamponat) e facut dar **neunit**: branch
@@ -99,11 +100,6 @@ workflow-uri. **Ramas de probat:** un PR cu proba cazuta sau verdict
    linie `gmotion::cadre`.
 2. Clic in Object Explorer, schimbat de taburi, Ctrl+W: cifra `peste_16_7`
    din jurnal. Ea decide daca mai e nevoie de lucru pe desenarea editorului.
-
-**K-VIT-RANDARE-7: plafonez blur-ul umbrelor la 12 px?** (2026-12-18.) Castigi
-**2,2 ms din 11,4 pe cadru de derulare**, dar numai cat bara laterala e
-deschisa peste continut; cu ea inchisa, zero. Dai umbre mai stranse, si
-varianta fara schimbare de aspect nu exista. Cifrele: `randare.md`.
 
 **O proba care ar deschide M-CLIENT-5:** pe serverul fara placa video,
 `unelte\porneste.bat --fps`, clicuri pe randuri o data cu bara laterala
