@@ -29,6 +29,13 @@ nu intra in git. Rostul lui e sa ajungi direct la interval; un fisier intreg de
 3000 de linii in context inseamna o sesiune care nu mai are loc pentru lucrul
 propriu-zis. Carligul care impune asta: `docs/agenti/verificare.md`.
 
+Cand harta nu ajunge — „pe unde trece X", „ce fisiere ating Y" — intrebarea
+merge la subagentul `scout` (`.claude/agents/scout.md`), care cauta in
+contextul lui si intoarce raspunsul plus referinte fisier:linie, nu fisiere.
+El cauta in aceeasi ordine: harta, `HARTA.md` pentru un simptom, `CRATE.md`,
+si abia apoi `grep`. Nu editeaza nimic si nu propune reparatii: daca s-a aflat
+unde e, lucrul se face in sesiunea principala.
+
 ## Pasul 5 — de pe verde
 
 Daca poarta e rosie inainte sa atingi ceva, nu stii daca ai stricat tu sau era

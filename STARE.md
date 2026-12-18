@@ -6,8 +6,8 @@
 >
 > Ordinea de pornire e in `CLAUDE.md`, sectiunea 0.
 
-**Actualizat:** 2026-12-17 · activa: etapa 52 (`etape/52-viteza-fara-placa-video.md`); 53 si 54 NEPORNITE. Starea si „ce o reporneste" pentru fiecare etapa stau in fisierul ei din `etape/` (poarta le verifica), nu aici.
-**Poarta:** verde, 1164 teste (pe `claude/kind-goodall-xjxyvl`). Intr-un container nou patru verificari sunt sarite din lipsa de tinte si unelte — vezi capcanele.
+**Actualizat:** 2026-12-18 · activa: etapa 52 (`etape/52-viteza-fara-placa-video.md`); 53 si 54 NEPORNITE. Starea si „ce o reporneste" pentru fiecare etapa stau in fisierul ei din `etape/` (poarta le verifica), nu aici.
+**Poarta:** verde, 1165 teste (pe `claude/kind-goodall-xjxyvl`, cu `main`, `vigilant-pascal` si `schema-release-probata` unite). In modul `rapid`, intr-un container nou, 7 verificari sunt sarite din lipsa de tinte si unelte — vezi capcanele.
 
 > **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`
 > ramane cum e). Acolo `main` e protejat: intra pe el doar un PR, unit cu
@@ -56,7 +56,11 @@ compilarea cand o unire doar de documentatie ar sari publicarea.
 publicarea reala 4.80).** Un release pe versiune, tag `v4.80`, patru asset-uri
 cu nume fixe; `ultima` ramane doar punte pentru aplicatiile de pana la 4.78;
 `URL_IMPLICIT` = `releases/latest/download`. Regula: `docs/agenti/git.md` 8b;
-motivele: `JURNAL.md` 2026-12-17. **Ce s-a verificat pe release-ul publicat:**
+motivele: `JURNAL.md` 2026-12-17. Numarul cu punct se vede si in
+fereastra: ecranul „Despre" scrie „GMotion 4.80", iar starea actualizarii
+spune versiunea publicata in loc de commit (commit-ul ramane in jurnal si in
+`gmotion actualizare`); un binar compilat local n-are numar si arata mai
+departe `0.1.0`. **Ce s-a verificat pe release-ul publicat:**
 „Latest" e `v4.80`, nu puntea; ambele cai de actualizare
 (`releases/latest/download` si `releases/download/ultima`) dau acelasi
 `versiune.json`, octet cu octet; ambele release-uri au exact cele patru

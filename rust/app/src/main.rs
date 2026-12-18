@@ -977,7 +977,10 @@ fn ruleaza() -> Result<(), String> {
                 l_ui.set_text_ajutor(gmotion_fereastra::ajutor(limba).into());
                 let despre = gmotion_fereastra::text_despre(
                     limba,
-                    env!("CARGO_PKG_VERSION"),
+                    // „GMotion 4.78", nu versiunea pachetului: numarul asta
+                    // il vede omul si pe pagina release-ului (Mihai,
+                    // 2026-12-17)
+                    &gmotion_platforma::actualizare::versiune_curenta().afisata(),
                     cale_jurnal.as_deref(),
                     director_date.as_deref(),
                 );
@@ -3042,7 +3045,7 @@ fn leaga_actualizarea(a: &Aplicatie) -> LegaturaActualizare {
             pune_starea(
                 &a,
                 &StareActualizare::Descarc {
-                    commit: m.commit_scurt().to_string(),
+                    versiune: m.afisata(),
                 },
             );
             tracing::info!(target: "gmotion::app", commit = m.commit_scurt(), "actualizez");

@@ -4878,3 +4878,24 @@ publicare dupa schimbare, asset-urile numerotate din `ultima` se sterg: o
 aplicatie care tocmai atunci era la jumatatea descarcarii unuia ia o eroare si
 reincearca mai tarziu — nu instaleaza nimic gresit (GM-PLAT-014). Regula, cu
 lista exacta de asset-uri, in `docs/agenti/git.md`, sectiunea 8b.
+
+---
+
+## 2026-12-17 — `scout` intra, pragul de 600 de linii ramane
+
+**Context.** Cele doua lucruri lasate nehotarate la intrarea carligelor
+(intrarea de mai sus): subagentul `scout` din kit si pragul la care carligul de
+citire blocheaza fisierul intreg.
+
+**Motiv.** Mihai, 2026-12-17: pragul ramane 600, `scout` se adauga. Teama era
+ca `scout` devine a doua cale pentru aceeasi treaba, langa `HARTA-COD.md` —
+asa ca nu e o cale paralela: fisierul lui ii impune aceeasi ordine ca
+sectiunea 0 (harta, `HARTA.md` pentru un simptom, `CRATE.md`, si abia apoi
+`grep`), citire pe intervale, si un format de raspuns cu referinte
+fisier:linie, fara blocuri de cod. Nu editeaza si nu propune reparatii.
+
+**Consecinte.** `.claude/agents/scout.md`, pe `haiku`, cu `Read`, `Grep`,
+`Glob`, `Bash`. Carligul de citire se aplica si in contextul lui, fiindca
+`PreToolUse` nu tine de cine cere. Cand raspunsurile lui ies pe langa — alt
+format, fisiere intregi, propuneri — se scurteaza fisierul agentului, nu se
+adauga reguli in `AGENTS.md`.
