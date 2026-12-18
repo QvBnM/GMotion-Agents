@@ -6,8 +6,8 @@
 >
 > Ordinea de pornire e in `CLAUDE.md`, sectiunea 0.
 
-**Actualizat:** 2026-12-18 · activa: etapa 52 (`etape/52-viteza-fara-placa-video.md`); 53 si 54 NEPORNITE. Starea si „ce o reporneste" pentru fiecare etapa stau in fisierul ei din `etape/` (poarta le verifica), nu aici.
-**Poarta:** verde, 1170 teste (pe `claude/jurnal-tamponat-date-4`, pornit de pe `main`). In modul `rapid`, intr-un container nou, 7 verificari sunt sarite din lipsa de tinte si unelte — vezi capcanele.
+**Actualizat:** 2026-12-18 · activa: etapa 54 (`etape/54-design-fereastra.md`); 52 INCHEIATA, 53 NEPORNITA. Starea si „ce o reporneste" pentru fiecare etapa stau in fisierul ei din `etape/` (poarta le verifica), nu aici.
+**Poarta:** verde, 1170 teste (pe `claude/audit-design-2026-12-18`, pornit de pe `main`). Intr-un container nou se sar 2 verificari din lipsa de unelte (`nightly-2026-12-01` cu `rust-src`, `cargo-deny`) — se citeste iesirea, nu doar codul de retur.
 
 > **Se lucreaza in `QvBnM/GMotion-Agents`** (de pe 2026-12-14; `GMotion-rust`
 > ramane cum e). Acolo `main` e protejat: intra pe el doar un PR, unit cu
@@ -36,58 +36,40 @@ cd rust && cargo build --release -p gmotion-cli
 
 ## Urmatorul pas concret
 
-**Etapa 52 (viteza pe masini fara placa video), ACTIVA.** Sacadarea se vede si
-cu randarea software, deci nu e OpenGL-ul din etapa 49. Audit ostil numai pe
-viteza, 51 de gasiri: `cercetare/audit-viteza-2026-12-16/README.md`. Cele 6
-CRITIC, plus UI-6..10, MOTOR-1..3, DATE-1 si DATE-2, sunt unite (#24, #25,
-#27); cifrele si alegerile lui Mihai, in jurnalul etapei si in `JURNAL.md`.
+**Etapa 54 (design de fereastra), ACTIVA. Pasul 1 (kamikaze) e gata.**
+32 de gasiri, CRITIC 0 / MARE 6 / MEDIU 18 / MIC 8:
+`cercetare/audit-design-2026-12-18/README.md`. Nimic din `rust/` n-a fost
+atins: auditul scrie, nu repara (Mihai: trei pasi, agenti diferiti).
 
-**DATE-3 partea Rust e unita (#29)**; cifrele, in jurnalul etapei 52.
-**Partea de SQL nu se mai face** (M-CLIENT-1, masurat pe server de client):
-coloanele sunt 6% din citire, nu gatuirea. Costul adevarat e `m.definition`,
-~66%, si auditul n-are nicio gasire pe el — atentia s-a dus spre numarul de
-randuri, nu spre cat cantareste un rand. Nereparat, cere trei masuratori in
-SSMS: `cercetare/audit-viteza-2026-12-16/masuratori-client-2026-12-17.md`.
+**Urmatorul pas: Mihai alege pe cele 12 gasiri care schimba ce se vede**
+(tabelul din `README.md`-ul auditului). Abia dupa aceea porneste pasul 2
+(reparatiile, de sus in jos, `docs/agenti/fereastra.md` citit inainte), si
+apoi pasul 3 (verificarea dupa reparatii, cu capturi inainte/dupa). Pasul 2 si
+pasul 3 sunt **sesiuni proprii**, altele decat cea care a auditat.
+
+Cele doua gasiri MARE care **nu** cer nicio alegere, deci se pot repara
+imediat: K-DESIGN-21 (harta diferentelor aseaza marcajele fata de inaltimea
+benzii, nu a continutului: pana la 34 de puncte procentuale pe langa) si
+K-DESIGN-02 (paleta `SPATIU` nu e in niciun test de contrast, si are deja o
+pereche la 4,32:1).
+
+**Capturi la scara 2:** exemplele `captura*` nu pot — `SLINT_SCALE_FACTOR`
+n-are efect pe `MinimalSoftwareWindow`. Se face doar cu binarul adevarat sub
+Xvfb (reteta in `cercetare/audit-design-2026-12-18/README.md`), si atunci mai
+trebuie `libxkbcommon-x11-0`, `imagemagick` si `python-xlib`.
+
+**Etapa 52 (viteza) e INCHEIATA pe 2026-12-18**, la alegerea lui Mihai, cu
+trei lucruri neterminate, scrise in „Ce a iesit altfel decat planul" din
+fisierul ei: DATE-5, K-VIT-UI-5 si proba pe serverul fara placa video. **PR #36
+(`claude/randare-hasura-umbre`) a ramas deschis** si il uneste Mihai. Gasirile
+nereparate raman in `cercetare/audit-viteza-2026-12-16/`.
 
 **Publicat: `GMotion 4.80`**, din `main` la zi. `workflow_dispatch` forteaza
-compilarea cand o unire doar de documentatie ar sari publicarea.
-
-**Release-urile s-au schimbat, si schema e probata (2026-12-18, pe
-publicarea reala 4.80).** Un release pe versiune, tag `v4.80`, patru asset-uri
-cu nume fixe; `ultima` ramane doar punte pentru aplicatiile de pana la 4.78;
-`URL_IMPLICIT` = `releases/latest/download`. Regula: `docs/agenti/git.md` 8b;
-motivele: `JURNAL.md` 2026-12-17. Numarul cu punct se vede si in
-fereastra: ecranul „Despre" scrie „GMotion 4.80", iar starea actualizarii
-spune versiunea publicata in loc de commit (commit-ul ramane in jurnal si in
-`gmotion actualizare`); un binar compilat local n-are numar si arata mai
-departe `0.1.0`. **Ce s-a verificat pe release-ul publicat:**
-„Latest" e `v4.80`, nu puntea; ambele cai de actualizare
-(`releases/latest/download` si `releases/download/ultima`) dau acelasi
-`versiune.json`, octet cu octet; ambele release-uri au exact cele patru
-fisiere, iar din punte au disparut numele cu numar; exe-urile se descarca de
-pe amandoua si incep cu `MZ`. **Capcana:** la acea publicare, o aplicatie
-476-478 care tocmai descarca `gmotion-ui-478.exe` ia o eroare si reincearca —
-e asteptat, nu e regresie.
-
-**DATE-4 e gata** (jurnalul tamponat, a doua formatare ieftinita, un `warn!` pe
-baza in loc de unul pe obiect criptat); cifre in
-`cercetare/audit-viteza-2026-12-16/masuratori-jurnal-2026-12-18.md`. Jurnalul
-in fisier are de acum tampon: cine porneste `porneste_cu_fisier` raspunde de
-`jurnal::goleste_fisierul()` — fereastra il cheama la bataia de 120 ms, in
-carligul de panica si la iesire; un drum nou de iesire fara el **pierde
-ultimele linii cand cade ceva**.
-
-**Urmatorul pas: DATE-5** (doua conexiuni TLS
-pornite inaintea primului cadru). Ramane si K-VIT-UI-5:
-memorarea ecranului de deploy intre redesenari, care cere un contor de
-versiune pe editari. **Capcana:** `Obiect` din `model_lista` are campuri
-publice si se construieste in multe locuri — un camp nou (`id` precalculat)
-sparge toate constructiile; de aia filtrul foloseste tampoane reutilizate, nu
-un camp.
-
-**Etapele 53 (un singur exe la release) si 54 (design de fereastra, in trei
-pasi: kamikaze, cine repara, cine verifica dupa) sunt NEPORNITE.** Ce trebuie
-hotarat inainte e in fisierele lor din `etape/`.
+compilarea cand o unire doar de documentatie ar sari publicarea. **Schema noua
+de release-uri e probata pe publicarea reala 4.80** (un release pe versiune,
+tag `v4.80`, patru asset-uri cu nume fixe; `ultima` ramane doar punte pentru
+aplicatiile de pana la 4.78): regula in `docs/agenti/git.md` 8b, ce anume s-a
+verificat si motivele, in `JURNAL.md` 2026-12-17 si 2026-12-18.
 
 **Echipa de PR-uri merge** (etapa 50): secretul `CLAUDE_CODE_OAUTH_TOKEN` e
 pus; un push de bot nu porneste workflow-uri. **Ramas de probat:** un PR cu
@@ -130,9 +112,20 @@ au primit raspuns pe 2026-11-19: vezi `JURNAL.md`.
 
 Lucruri care te-ar face sa gresesti chiar acum, daca nu le stii:
 
-- **`etape/52` si `rust/platforma/CRATE.md` sunt la cativa octeti sub pragul
-  lor (2026-12-18).** Urmatoarea intrare nu mai incape: intai se muta
-  ce e vechi (cifre in `cercetare/`, decizii in `JURNAL.md`), apoi se scrie.
+- **Jurnalul in fisier are tampon (2026-12-18, DATE-4).** Cine porneste
+  `porneste_cu_fisier` raspunde de `jurnal::goleste_fisierul()` — fereastra il
+  cheama la bataia de 120 ms, in carligul de panica si la iesire. **Un drum nou
+  de iesire fara el pierde ultimele linii cand cade ceva.**
+
+- **`Obiect` din `model_lista` are campuri publice si se construieste in multe
+  locuri** — un camp nou (de pilda un `id` precalculat) sparge toate
+  constructiile; de aia filtrul foloseste tampoane reutilizate, nu un camp.
+
+- **`rust/platforma/CRATE.md` e la cativa octeti sub pragul lui
+  (2026-12-18).** Urmatoarea intrare nu mai incape: intai se muta ce e vechi
+  (cifre in `cercetare/`, decizii in `JURNAL.md`), apoi se scrie. `etape/52` a
+  depasit pragul de 8 KB la inchidere, si asta e in regula: pragul
+  `etape/<activa>.md` se uita doar la etapa ACTIVA, acum 54.
 
 - **Carligele din `.claude/settings.json` (2026-12-17).** `Read` pe un fisier
   intreg peste 600 de linii e blocat: cauti in `HARTA-COD.md`, apoi citesti

@@ -1,8 +1,8 @@
 # Etapa 54 — Design de fereastra: audit, reparare, verificare
 
-**Stare:** NEPORNITA
-**Branch:** —
-**Deschisa:** — · **Incheiata:** —
+**Stare:** ACTIVA
+**Branch:** claude/audit-design-2026-12-18
+**Deschisa:** 2026-12-18 · **Incheiata:** —
 
 ## Scop
 
@@ -26,7 +26,7 @@ capturile — cu trei roluri separate, in ordinea asta:
 
 ## Criterii de terminare
 
-- [ ] Raportul kamikaze in `cercetare/audit-design-<data>/`, cu gasirile
+- [x] Raportul kamikaze in `cercetare/audit-design-2026-12-18/`, cu gasirile
       numerotate si cu gravitati.
 - [ ] Gasirile CRITIC si MARE reparate, sau notate de ce nu.
 - [ ] Trecerea de verificare incheiata, cu verdict pe fiecare reparatie:
@@ -47,6 +47,25 @@ capturile — cu trei roluri separate, in ordinea asta:
 - **2026-12-17** Scrisa, la cererea lui Mihai, ca sa nu se piarda fluxul in
   trei pasi (audit -> reparare -> verificare dupa reparatii). Nepornita:
   asteapta sfarsitul etapei 52.
+- **2026-12-18** Deschisa, pe pasul 1 (kamikaze). Mihai a ales sa inchida
+  etapa 52 cu DATE-5, K-VIT-UI-5 si proba lui pe serverul fara placa video
+  neterminate (poarta nu lasa doua etape ACTIVE). PR #36 al etapei 52 ramane
+  deschis si il uneste el.
+
+- **2026-12-18** **Pasul 1 gata: 32 de gasiri (CRITIC 0, MARE 6, MEDIU 18,
+  MIC 8)**, in `cercetare/audit-design-2026-12-18/README.md`, pe patru zone
+  (culori si teme, texte, asezare, consecventa). Niciun fisier din `rust/`
+  atins. Ce doare cel mai tare: harta diferentelor pune marcajele cu pana la
+  34 de puncte procentuale langa diferenta adevarata; in engleza „Not sent"
+  numeste si starea „nu e in plan" si, prin sfatul ei, pe cea opusa; bara
+  laterala ramane neagra in tema luminoasa si scoate pastile albe pe ea.
+  **Douasprezece gasiri schimba ce se vede si asteapta alegerea lui Mihai**,
+  stranse intr-un tabel in `README.md`.
+
+  Doua lucruri s-au dovedit **solide** si nu trebuie reatacate la pasul 2:
+  contrastele paletei `Tema` (toate cele 252 de perechi text/fundal din
+  `.slint`, recalculate, trec de 4,5:1) si stransul de la etapa 49 (pana la
+  800 px nimic nu iese din fereastra).
 
 ## Ce a iesit altfel decat planul
 

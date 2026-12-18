@@ -4959,3 +4959,53 @@ istoric: el e primul loc din care se copiaza o proba cand ceva merge prost.
 loc de trei, nicio copie in plus cand linia n-are nimic de scapat). Nu se mai
 propune. Daca viteza jurnalului mai conteaza candva, ce a ramas nefacut e doar
 asta, si raspunsul e deja dat aici.
+
+---
+
+## 2026-12-18 — Etapa 52 se inchide cu trei lucruri neterminate, ca sa porneasca 54
+
+**Context.** Etapa 54 (design de fereastra) cere trei pasi facuti de agenti
+diferiti: audit, reparare, verificare dupa reparatii. Poarta nu lasa decat o
+singura etapa ACTIVA. Etapa 52 (viteza) mai avea in criterii: K-VIT-DATE-5
+(doua conexiuni TLS pornite inaintea primului cadru), K-VIT-UI-5 (memorarea
+ecranului de deploy intre redesenari), PR #36 deschis, si proba lui Mihai pe
+serverul fara placa video.
+
+**Alternative.** (a) 52 trece pe AMANATA, cu ce o reporneste scris in linia
+`**Amanata:**` — asa cere `docs/agenti/etape.md` pentru o etapa cu criterii
+nebifate; (b) 52 se inchide, cu ce a ramas scris in „Ce a iesit altfel decat
+planul"; (c) auditul se face fara sa se deschida etapa 54, lasand 52 activa.
+
+**Motiv.** (b), alegerea lui Mihai, intrebat inainte. Lucrul pe viteza s-a
+mutat; ce a ramas din el sunt gasiri din `cercetare/audit-viteza-2026-12-16/`,
+care nu dispar odata cu etapa si se pot relua oricand dintr-o etapa noua. O
+etapa AMANATA ar fi asteptat ceva anume; aici nu asteapta nimic, doar nu s-a
+facut tot.
+
+**Consecinte.** `etape/52-viteza-fara-placa-video.md` e `INCHEIATA`, cu cele
+trei lucruri neterminate numite in „Ce a iesit altfel decat planul", nu
+ascunse. PR #36 ramane deschis si il uneste Mihai (regula: asistentul nu
+uneste si nu aproba PR-uri). Pragul de 8 KB pe `etape/<activa>.md` nu-l mai
+atinge, fiindca se uita doar la etapa ACTIVA — si asta e de stiut inainte de a
+muta ceva din ea „ca sa incapa".
+
+## 2026-12-18 — Auditul de design scrie gasirile, nu le repara
+
+**Context.** Pasul 1 al etapei 54. 32 de gasiri (CRITIC 0, MARE 6, MEDIU 18,
+MIC 8) in `cercetare/audit-design-2026-12-18/`.
+
+**Motiv.** Mihai a cerut explicit trei pasi cu agenti diferiti, ca sa nu
+auditeze si sa repare acelasi. Un auditor care repara pe loc inceteaza sa mai
+caute: prima reparatie ii fixeaza atentia, si restul ecranului ramane necitit.
+
+**Consecinte.** Nimic din `rust/` nu e atins de sesiunea auditului.
+Douasprezece dintre gasiri schimba ce se vede si asteapta alegerea lui Mihai
+inainte de pasul 2 — tabelul lor e in `README.md`-ul auditului, la fel cum
+etapa 52 a strans alegerile ei (intro, tranzitie, marca).
+
+**De retinut, din ce a iesit la numarat.** Verificarea „niciun text pentru om
+scris direct in .slint" (`unelte/verifica.sh:593`) cere doua litere la rand,
+deci lasa sa treaca 81 de siruri pentru om: separatori, sageti, semne de
+punctuatie si nume de taste. De acolo vin trei dintre gasiri, intre care
+tastele scrise „ctrl j k" in lista si „Ctrl J K" in editor. Verificarea nu s-a
+schimbat in sesiunea asta: e tot o gasire (K-DESIGN-07), de reparat la pasul 2.
