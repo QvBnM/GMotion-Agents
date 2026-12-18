@@ -4941,3 +4941,21 @@ nou: cine porneste jurnalul cu fisier raspunde de golirea lui. `cli` nu
 porneste jurnalul cu fisier, deci nu-l cheama. Masuratorile (banc in afara
 repo-ului, `--release`): 3,01 -> 2,19 us pe eveniment si 20.001 -> 446 apeluri
 `write` la 20.000 de evenimente; cifrele intregi, in jurnalul etapei 52.
+
+---
+
+## 2026-12-18 — Panoul de jurnal ramane pornit de la inceput
+
+**Context.** Intrebarea lasata deschisa de intrarea de mai sus (K-VIT-DATE-4):
+`StratTampon` sa porneasca abia dupa prima deschidere a panoului de jurnal, ca
+a doua formatare pe eveniment sa dispara de tot.
+
+**Motiv.** Mihai, 2026-12-18: „Lasa panoul cum e." Deci ramane cum a cerut pe
+2026-12-07 — panoul vede tot ce a facut aplicatia de la pornire, nu doar de
+cand a fost deschis. Castigul de viteza nu merita un panou care porneste fara
+istoric: el e primul loc din care se copiaza o proba cand ceva merge prost.
+
+**Consecinte.** A doua formatare pe eveniment ramane, ieftinita (o lipire in
+loc de trei, nicio copie in plus cand linia n-are nimic de scapat). Nu se mai
+propune. Daca viteza jurnalului mai conteaza candva, ce a ramas nefacut e doar
+asta, si raspunsul e deja dat aici.

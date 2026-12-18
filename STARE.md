@@ -117,10 +117,6 @@ server real, cu scriptul tau. Nelegate de o etapa anume:
   peste o diferenta o inlocuieste.
 - deciziile din PR-urile auditului si K-LIVRARE-13 (date ale clientului in
   repo-ul public), la revizuirea finala.
-- **panoul de jurnal pornit lenes?** (din DATE-4) `StratTampon` ar porni abia
-  dupa prima deschidere a panoului: a doua formatare ar disparea de tot, dar
-  panoul n-ar avea istoricul de dinainte — fix contra a ce ai cerut pe
-  2026-12-07. Nefacut (`JURNAL.md` 2026-12-18).
 
 **Decizii inca deschise** (nu blocheaza nimic): dialogul nativ de fisiere
 (`rfd`); textul ecranului „Despre" (cerut de licenta Slint); implicitul pentru
