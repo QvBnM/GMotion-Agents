@@ -85,11 +85,18 @@ pub fn goleste() {
 /// Adauga o linie in tampon. Publica fiindca o folosesc si straturile de
 /// deasupra pentru mesaje destinate utilizatorului, nu doar `tracing`.
 pub fn adauga_linie(linie: impl Into<String>) {
-    let linie = curata_linie(&linie.into());
+    let linie = curata_linia(linie.into());
     tampon()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .adauga(linie, MAX_LINII);
+}
+
+/// Octetul se scrie ca `\xNN`? Randul nou si tab-ul raman: sunt ale
+/// formatului. ESC intra aici, dar drumul lent il lasa sa treaca atunci cand
+/// deschide o secventa de culoare.
+fn e_de_scapat(b: u8) -> bool {
+    (b < 0x20 && b != b'\n' && b != b'\t') || b == 0x7f
 }
 
 /// Scriitor care scapa caracterele de control (ESC, CR...) inainte de
@@ -100,6 +107,16 @@ struct Curatat<W>(W);
 
 impl<W: std::io::Write> std::io::Write for Curatat<W> {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        // Cazul normal: nimic de scapat, deci nicio copie. Pana la
+        // K-VIT-DATE-4 fiecare linie trecea printr-un `Vec` nou, octet cu
+        // octet, desi mesajele n-au caractere de control (le-a scapat deja
+        // `campuri_curate` pe campuri). Scanarea e un singur `memchr`-like
+        // peste linie; ESC (0x1b) intra in ea, deci o secventa de culoare
+        // trece tot pe drumul lent, unde se decide daca e culoare.
+        if !buf.iter().any(|&b| e_de_scapat(b)) {
+            self.0.write_all(buf)?;
+            return Ok(buf.len());
+        }
         // o secventa de culoare (ESC [ cifre ; m), pusa de formatul jurnalului
         // pe terminal, trece; orice alt ESC (stergere de ecran, mutare de
         // cursor) se scapa
@@ -114,7 +131,7 @@ impl<W: std::io::Write> std::io::Write for Curatat<W> {
         for (i, &b) in buf.iter().enumerate() {
             if b == 0x1b && e_culoare(i) {
                 out.push(b);
-            } else if (b < 0x20 && b != b'\n' && b != b'\t') || b == 0x7f {
+            } else if e_de_scapat(b) {
                 out.extend_from_slice(format!("\\x{b:02x}").as_bytes());
             } else {
                 out.push(b);
@@ -128,6 +145,57 @@ impl<W: std::io::Write> std::io::Write for Curatat<W> {
     }
 }
 
+/// Cat se tine in memorie inainte de o scriere pe disc. O linie de jurnal are
+/// ~180 de octeti, deci ~45 de linii pe tampon: la rafalele din citire (o
+/// linie pe interogare) un singur `write` de sistem acopera zeci de
+/// evenimente. Mai mult n-ar ajuta — la 120 ms tamponul pleaca oricum pe disc.
+const TAMPON_FISIER: usize = 8 * 1024;
+
+/// Fisierul de jurnal: scapat de caractere de control, apoi tamponat.
+type ScriitorFisier = Curatat<std::io::BufWriter<std::fs::File>>;
+
+/// Scriitorul fisierului de jurnal, tinut si pe dinafara stratului de
+/// `tracing`, ca sa se poata goli ([`goleste_fisierul`]). Gol cat jurnalul
+/// n-are fisier (linia de comanda).
+static FISIER: OnceLock<Arc<Mutex<ScriitorFisier>>> = OnceLock::new();
+
+/// `MakeWriter` peste scriitorul partajat. Garda se tine cat tine tot
+/// evenimentul, ca doua linii scrise de pe doua fire sa nu se intercaleze —
+/// exact ce facea `Mutex<W>` inainte de tampon.
+struct FacScriitor(Arc<Mutex<ScriitorFisier>>);
+
+/// Garda scriitorului, cu `Write` dus mai departe.
+struct GardaScriitor<'a>(std::sync::MutexGuard<'a, ScriitorFisier>);
+
+impl std::io::Write for GardaScriitor<'_> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        std::io::Write::write(&mut *self.0, buf)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        std::io::Write::flush(&mut *self.0)
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for FacScriitor {
+    type Writer = GardaScriitor<'a>;
+    fn make_writer(&'a self) -> Self::Writer {
+        GardaScriitor(self.0.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+}
+
+/// Scrie pe disc ce s-a adunat in tamponul fisierului de jurnal.
+///
+/// Fisierul e tamponat de la K-VIT-DATE-4 incoace (inainte, fiecare eveniment
+/// `gmotion=debug` era un `write` de sistem propriu). Tamponul inseamna ca
+/// jurnalul trebuie golit de mana, altfel o cadere ar lasa nescrise tocmai
+/// ultimele linii: fereastra il goleste la fiecare bataie de 120 ms, in
+/// carligul de panica si la iesire. Fara fisier, nu face nimic.
+pub fn goleste_fisierul() {
+    if let Some(f) = FISIER.get() {
+        let _ = std::io::Write::flush(&mut *f.lock().unwrap_or_else(|e| e.into_inner()));
+    }
+}
+
 /// Strat de `tracing` care scrie si in tamponul din memorie.
 struct StratTampon;
 
@@ -137,6 +205,7 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for StratTampon {
         event: &tracing::Event<'_>,
         _ctx: tracing_subscriber::layer::Context<'_, S>,
     ) {
+        use std::fmt::Write as _;
         /// Mesajul si **toate** campurile. Pana la audit se pastra doar
         /// mesajul, iar fiecare apel pune datele in campuri
         /// (`%server, %baza, "deschid conexiunea"`), deci tamponul arata
@@ -144,14 +213,17 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for StratTampon {
         #[derive(Default)]
         struct Culege {
             mesaj: String,
-            campuri: Vec<String>,
+            /// Campurile lipite din mers, fiecare cu spatiul lui in fata.
+            /// Pana la K-VIT-DATE-4 era un `Vec<String>` cu cate un `format!`
+            /// pe camp, aruncat imediat dupa ce se lipea linia.
+            campuri: String,
         }
         impl tracing::field::Visit for Culege {
             fn record_str(&mut self, camp: &tracing::field::Field, val: &str) {
                 if camp.name() == "message" {
-                    self.mesaj = val.to_string();
+                    self.mesaj.push_str(val);
                 } else {
-                    self.campuri.push(format!("{}={}", camp.name(), val));
+                    let _ = write!(self.campuri, " {}={}", camp.name(), val);
                 }
             }
             fn record_debug(&mut self, camp: &tracing::field::Field, val: &dyn std::fmt::Debug) {
@@ -159,9 +231,9 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for StratTampon {
                 // inainte se taiau ghilimelele de la capete, si cu ele si pe
                 // cele care faceau parte din mesaj.
                 if camp.name() == "message" {
-                    self.mesaj = format!("{val:?}");
+                    let _ = write!(self.mesaj, "{val:?}");
                 } else {
-                    self.campuri.push(format!("{}={:?}", camp.name(), val));
+                    let _ = write!(self.campuri, " {}={:?}", camp.name(), val);
                 }
             }
         }
@@ -178,17 +250,16 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for StratTampon {
         // `[NIVEL] ora tinta mesaj camp=valoare`: ora si tinta sunt coloane
         // in panoul de jurnal din fereastra (etapa 41). Fisierul de jurnal
         // are stratul lui de formatare si nu trece pe aici.
-        let mut linie = format!(
-            "[{}] {} {} {}",
+        let mut linie = String::with_capacity(32 + c.mesaj.len() + c.campuri.len());
+        let _ = write!(
+            linie,
+            "[{}] {} {} {}{}",
             event.metadata().level(),
             crate::timp::ceas(),
             event.metadata().target(),
-            c.mesaj
+            c.mesaj,
+            c.campuri
         );
-        for camp in &c.campuri {
-            linie.push(' ');
-            linie.push_str(camp);
-        }
         adauga_linie(linie);
     }
 }
@@ -211,6 +282,29 @@ fn curata_linie(s: &str) -> String {
         scapa(c, &mut out);
     }
     out
+}
+
+/// Ca [`curata_linie`], dar fara copie cand linia e deja curata si incape —
+/// cazul normal, si singurul care vine de mii de ori la rand (o linie pe
+/// obiect, pe interogare). O singura trecere: numara caracterele si se opreste
+/// la primul care ar trebui scapat.
+fn curata_linia(s: String) -> String {
+    let mut n = 0usize;
+    let e_curata = s.chars().all(|c| {
+        n += 1;
+        n <= MAX_CARACTERE_LINIE && !e_de_scapat_char(c)
+    });
+    if e_curata {
+        s
+    } else {
+        curata_linie(&s)
+    }
+}
+
+/// Caracterul il schimba [`scapa`]? Trebuie sa spuna acelasi lucru ca el —
+/// `scapa_si_e_de_scapat_spun_acelasi_lucru` tine cele doua legate.
+fn e_de_scapat_char(c: char) -> bool {
+    c.is_control() || gmotion_db::caracter_invizibil(c) || matches!(c, '\u{2028}' | '\u{2029}')
 }
 
 /// Un caracter scris ca secventa vizibila: control (rand nou, ESC, NEL), orice
@@ -365,11 +459,16 @@ fn porneste_intern(fisier: Option<std::fs::File>) {
     };
     // fisierul are filtrul lui: tot ce e `gmotion` pana la debug, restul info
     let strat_fisier = fisier.map(|f| {
+        let scriitor = Arc::new(Mutex::new(Curatat(std::io::BufWriter::with_capacity(
+            TAMPON_FISIER,
+            f,
+        ))));
+        let _ = FISIER.set(Arc::clone(&scriitor));
         tracing_subscriber::fmt::layer()
             .with_target(true)
             .with_ansi(false)
             .fmt_fields(campuri_curate())
-            .with_writer(Mutex::new(Curatat(f)))
+            .with_writer(FacScriitor(scriitor))
             .with_filter(tracing_subscriber::EnvFilter::new(
                 "info,tiberius=error,gmotion=debug",
             ))
@@ -519,6 +618,87 @@ mod teste {
             curata_linie("\"citat\" la capete \""),
             "\"citat\" la capete \""
         );
+    }
+
+    /// Cele doua reguli de scapare trebuie sa spuna acelasi lucru: daca
+    /// `e_de_scapat_char` zice „curat", `scapa` nu are voie sa schimbe nimic.
+    /// Altfel linia curata ar trece neschimbata pe langa o scapare adevarata.
+    #[test]
+    fn scapa_si_e_de_scapat_spun_acelasi_lucru() {
+        let mut de_probat: Vec<char> = (0u32..0x3000).filter_map(char::from_u32).collect();
+        de_probat.extend(['\u{202e}', '\u{200b}', '\u{feff}', '\u{e0001}', '\u{1f600}']);
+        for c in de_probat {
+            let mut out = String::new();
+            scapa(c, &mut out);
+            let schimbat = out != c.to_string();
+            assert_eq!(
+                schimbat,
+                e_de_scapat_char(c),
+                "U+{:04X}: scapa={out:?}",
+                c as u32
+            );
+        }
+    }
+
+    /// `curata_linia` nu are voie sa dea alt rezultat decat `curata_linie`:
+    /// doar sa sara copia cand nu e nimic de schimbat (K-VIT-DATE-4).
+    #[test]
+    fn curata_linia_da_acelasi_rezultat_ca_varianta_cu_copie() {
+        let lunga = "x".repeat(MAX_CARACTERE_LINIE + 10);
+        for caz in [
+            "linie curata, cu spatii si = si cifre 123",
+            "a\u{202e}b\u{2028}c",
+            "cu\nrand\tnou",
+            "",
+            lunga.as_str(),
+        ] {
+            assert_eq!(curata_linia(caz.to_string()), curata_linie(caz), "{caz:?}");
+        }
+    }
+
+    /// K-VIT-DATE-4: fisierul e tamponat, deci un eveniment nu mai inseamna o
+    /// scriere de sistem — dar `goleste_fisierul` trebuie sa-l duca pe disc,
+    /// ca jurnalul sa supravietuiasca unei caderi.
+    #[test]
+    fn fisierul_de_jurnal_se_scrie_la_golire() {
+        use tracing_subscriber::layer::SubscriberExt;
+        let d = std::env::temp_dir().join(format!("gmotion-jurnal-tampon-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let (cale, f) = deschide_nou(&d.join("gmotion-20261218_101010.log")).unwrap();
+        // aceeasi asezare ca in `porneste_intern`
+        let scriitor = Arc::new(Mutex::new(Curatat(std::io::BufWriter::with_capacity(
+            TAMPON_FISIER,
+            f,
+        ))));
+        let sub = tracing_subscriber::registry().with(
+            tracing_subscriber::fmt::layer()
+                .with_ansi(false)
+                .fmt_fields(campuri_curate())
+                .with_writer(FacScriitor(Arc::clone(&scriitor))),
+        );
+        tracing::subscriber::with_default(sub, || {
+            tracing::info!(target: "gmotion::proba", "linie-de-tampon-1");
+        });
+        assert_eq!(
+            std::fs::metadata(&cale).unwrap().len(),
+            0,
+            "cat incape in tampon nu atinge discul"
+        );
+        let _ = std::io::Write::flush(&mut *scriitor.lock().unwrap());
+        assert!(
+            std::fs::read_to_string(&cale)
+                .unwrap()
+                .contains("linie-de-tampon-1"),
+            "golirea il duce pe disc"
+        );
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Fara fisier (linia de comanda) golirea nu are ce face si nu cade.
+    #[test]
+    fn golirea_fara_fisier_nu_cade() {
+        goleste_fisierul();
     }
 
     /// K-PLATFORMA-12: in fisier si pe terminal, un camp cu ESC, bidi,

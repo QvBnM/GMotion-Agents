@@ -216,8 +216,11 @@ fn main() {
             &e,
             JURNAL.get().map(|p| p.as_path()),
         ));
+        // `exit` nu ruleaza nimic la iesire: jurnalul tamponat intai pe disc
+        gmotion_platforma::jurnal::goleste_fisierul();
         std::process::exit(1);
     }
+    gmotion_platforma::jurnal::goleste_fisierul();
 }
 
 /// Calea jurnalului sesiunii, pentru fereastra de eroare de la pornire.
@@ -549,6 +552,9 @@ fn ruleaza() -> Result<(), String> {
     let vechi = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         tracing::error!(target: "gmotion::app", cadere = %info, "aplicatia a cazut");
+        // fisierul e tamponat (K-VIT-DATE-4), iar release-ul e `panic = abort`:
+        // fara golirea asta, tocmai linia caderii ar ramane nescrisa
+        gmotion_platforma::jurnal::goleste_fisierul();
         vechi(info);
         // o cadere pe firul ferestrei inchide aplicatia: fara consola, omul
         // n-ar vedea nimic
@@ -2586,6 +2592,10 @@ fn ruleaza() -> Result<(), String> {
                     d.bataie(de_la_pornire(), &gmotion_app::diagnostic::CONTOARE, &context)
                 });
                 rapoarte.into_iter().for_each(scrie_raportul);
+                // jurnalul din fisier, pe disc: tamponul lui aduna cel mult o
+                // bataie de linii, ca o cadere sa nu ia cu ea ce s-a scris
+                // chiar inainte (K-VIT-DATE-4)
+                gmotion_platforma::jurnal::goleste_fisierul();
                 // celelalte lucruri de pe alte fire, apoi compararea
                 let s_a_schimbat = s.borrow_mut().verifica_lucrarile();
                 // salvarea din fundal: ora „salvat la", sau marcaje din `cli`
@@ -2932,6 +2942,9 @@ fn ruleaza() -> Result<(), String> {
     }
     // si cea care inca se scrie pe alt fir
     stare.borrow_mut().termina_salvarea();
+    // jurnalul tamponat, pe disc, inainte de o repornire care inlocuieste
+    // procesul (K-VIT-DATE-4)
+    gmotion_platforma::jurnal::goleste_fisierul();
     // exe-ul a fost inlocuit: pornesc versiunea noua, cu aceleasi argumente
     if reporneste.load(std::sync::atomic::Ordering::SeqCst) {
         match gmotion_app::actualizare::reporneste() {

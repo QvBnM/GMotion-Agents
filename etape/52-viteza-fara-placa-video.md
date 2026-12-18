@@ -143,4 +143,9 @@ Fiecare gasire: `Unde:` (fisier si linie), cum se reproduce, cat costa
   eroare si fara lacat. Nereparate, si neincepute: Mihai a cerut sa fie doar
   scrise.
 
+- **2026-12-18** DATE-4: jurnalul tamponat, a doua formatare ieftinita, un
+  `warn!` pe baza in loc de unul pe obiect criptat. Cifrele, in dosarul
+  auditului: `masuratori-jurnal-2026-12-18.md`; ce ramane de ales:
+  `JURNAL.md` 2026-12-18.
+
 ## Ce a iesit altfel decat planul

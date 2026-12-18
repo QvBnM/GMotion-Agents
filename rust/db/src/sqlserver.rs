@@ -964,11 +964,6 @@ fn obiecte_din_randuri(randuri: &[Row], baza: &str) -> Rezultat<Vec<Obiect>> {
         let definitie = text(r, 3, baza)?;
         if definitie.is_none() {
             fara_definitie.push((format!("{schema}.{nume}"), intreg(r, 6, baza)?));
-            tracing::warn!(
-                target: "gmotion::db",
-                %baza, obiect = %nume,
-                "obiect fara definitie (criptat): nu se compara si nu se deployeaza"
-            );
         }
         out.push(Obiect {
             schema: schema.to_string(),
@@ -987,8 +982,40 @@ fn obiecte_din_randuri(randuri: &[Row], baza: &str) -> Rezultat<Vec<Obiect>> {
             semnat: bit(r, 9, baza)?.unwrap_or(false),
         });
     }
+    // O singura linie pe baza, nu una pe obiect: o baza de furnizor cu mii de
+    // obiecte criptate inseamna mii de perechi formatare+scriere in jurnal,
+    // chiar in mijlocul citirii (K-VIT-DATE-4). Numarul si primele nume spun
+    // acelasi lucru.
+    let criptate: Vec<&str> = fara_definitie
+        .iter()
+        .filter(|(_, criptat)| *criptat == Some(1))
+        .map(|(n, _)| n.as_str())
+        .collect();
+    if !criptate.is_empty() {
+        tracing::warn!(
+            target: "gmotion::db",
+            %baza, numar = criptate.len(), obiecte = %primele(&criptate, 5),
+            "obiecte fara definitie (criptate): nu se compara si nu se deployeaza"
+        );
+    }
     verifica_definitiile(baza, &fara_definitie)?;
     Ok(out)
+}
+
+/// Primele `cate` nume, lipite, cu `, ...` daca sunt mai multe. Aceeasi forma
+/// in jurnal si in eroare: cine citeste jurnalul si cine citeste mesajul de
+/// eroare vad acelasi lucru.
+fn primele(nume: &[&str], cate: usize) -> String {
+    let mut out = nume
+        .iter()
+        .take(cate)
+        .copied()
+        .collect::<Vec<_>>()
+        .join(", ");
+    if nume.len() > cate {
+        out.push_str(", ...");
+    }
+    out
 }
 
 /// Obiectele fara definitie: criptate (`IsEncrypted = 1`) sunt in regula si
@@ -1004,19 +1031,10 @@ fn verifica_definitiile(baza: &str, fara_definitie: &[(String, Option<i32>)]) ->
     if fara_drept.is_empty() {
         return Ok(());
     }
-    let mut exemple = fara_drept
-        .iter()
-        .take(5)
-        .copied()
-        .collect::<Vec<_>>()
-        .join(", ");
-    if fara_drept.len() > 5 {
-        exemple.push_str(", ...");
-    }
     Err(Eroare::FaraDreptDefinitie {
         baza: baza.to_string(),
         numar: fara_drept.len(),
-        exemple,
+        exemple: primele(&fara_drept, 5),
     })
 }
 
@@ -1270,6 +1288,17 @@ mod teste {
             "{m}"
         );
         assert!(!m.contains("dbo.c"), "{m}");
+    }
+
+    /// K-VIT-DATE-4: lista de nume e aceeasi in jurnal si in eroare.
+    #[test]
+    fn primele_nume_se_taie_la_cate_cere_apelantul() {
+        assert_eq!(primele(&[], 5), "");
+        assert_eq!(primele(&["dbo.a", "dbo.b"], 5), "dbo.a, dbo.b");
+        assert_eq!(
+            primele(&["a", "b", "c", "d", "e", "f"], 5),
+            "a, b, c, d, e, ..."
+        );
     }
 
     #[test]
