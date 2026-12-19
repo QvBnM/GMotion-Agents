@@ -67,6 +67,19 @@ capturile — cu trei roluri separate, in ordinea asta:
   `.slint`, recalculate, trec de 4,5:1) si stransul de la etapa 49 (pana la
   800 px nimic nu iese din fereastra).
 
+- **2026-12-19** Mihai a raspuns la **toate cele 12 gasiri care schimba ce se
+  vede**; alegerile, fiecare cu ce inseamna concret, sunt in tabelul din
+  `cercetare/audit-design-2026-12-18/README.md`. De fiecare data a ales
+  varianta mica, nu pe cea ampla: bara laterala ramane neagra (se muta doar ce
+  sta pe ea), razele nu intra pe o scara (se rotunjesc doar valorile pe care
+  nimeni nu le-a ales intentionat), si doar pictogramele care bat la ochi
+  devin forme desenate. Singura exceptie e scara tipografica, luata intreaga.
+  **Pasul 2 nu reia cele trei variante ample refuzate.**
+
+  Cu asta, pasul 1 e incheiat: raportul si alegerile sunt scrise. Pasul 2
+  (reparatiile) porneste intr-o sesiune proprie, pe 13 reparatii — cele 11 de
+  mai sus plus K-DESIGN-21 si K-DESIGN-02, care n-au cerut nicio alegere.
+
 ## Ce a iesit altfel decat planul
 
 —

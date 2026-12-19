@@ -5009,3 +5009,32 @@ deci lasa sa treaca 81 de siruri pentru om: separatori, sageti, semne de
 punctuatie si nume de taste. De acolo vin trei dintre gasiri, intre care
 tastele scrise „ctrl j k" in lista si „Ctrl J K" in editor. Verificarea nu s-a
 schimbat in sesiunea asta: e tot o gasire (K-DESIGN-07), de reparat la pasul 2.
+
+## 2026-12-19 — Pe designul ferestrei se repara mic, nu se redeseneaza
+
+**Context.** Cele 12 gasiri ale auditului de design care schimba ce se vede
+(`cercetare/audit-design-2026-12-18/README.md`). Fiecare a fost pusa in fata
+lui Mihai cu doua sau trei variante: una mica, tintita, si una ampla, care ar
+fi reasezat ecranul.
+
+**Motiv.** A ales varianta mica de 10 ori din 11. Bara laterala **ramane
+neagra in ambele teme** — „cerul" cu marca pe el e voit; se muta doar
+comutatoarele si sfaturile de pe ea, care azi trag din `Tema` si ies pastile
+albe pe negru in modul luminos. Razele si spatiile **nu intra pe o scara**: se
+rotunjesc doar valorile pe care nimeni nu le-a ales intentionat (7,1 / 7,75 /
+6,5 / 3,8 px, spatierile sub pixel), si nimic nu trebuie sa arate schimbat.
+Pictogramele-caractere **nu devin toate** forme desenate: doar cele care stau
+langa forme desenate si nu seamana cu ele.
+
+**Singura exceptie: scara tipografica**, luata intreaga. 19 marimi cu trepte de
+0,5 px, din care 12 px si 12,5 px in acelasi rol de cate ~85 de ori, nu se
+repara pe bucati: fara sase trepte declarate, urmatorul ecran adauga a 20-a
+marime.
+
+**Consecinte.** Pasul 2 are 13 reparatii: cele 11 alese aici, plus K-DESIGN-21
+(harta diferentelor, marcajele asezate fata de inaltimea continutului) si
+K-DESIGN-02 (paleta `SPATIU` intra in testele de contrast), care n-au cerut
+nicio alegere. **Cele trei variante ample refuzate — bara deschisa in tema
+luminoasa, scara de raze, setul complet de pictograme — nu se reiau.**
+K-DESIGN-01 si K-DESIGN-02 se intalnesc: jetoanele noi cerute de `SPATIU`
+(contur de focus, apasat, fundal de sfat) intra direct cu testele lor.

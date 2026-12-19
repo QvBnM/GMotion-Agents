@@ -41,28 +41,38 @@ cd rust && cargo build --release -p gmotion-cli
 `cercetare/audit-design-2026-12-18/README.md`. Nimic din `rust/` n-a fost
 atins: auditul scrie, nu repara (Mihai: trei pasi, agenti diferiti).
 
-**Urmatorul pas: Mihai alege pe cele 12 gasiri care schimba ce se vede**
-(tabelul din `README.md`-ul auditului). Abia dupa aceea porneste pasul 2
-(reparatiile, de sus in jos, `docs/agenti/fereastra.md` citit inainte), si
-apoi pasul 3 (verificarea dupa reparatii, cu capturi inainte/dupa). Pasul 2 si
-pasul 3 sunt **sesiuni proprii**, altele decat cea care a auditat.
+**Mihai a raspuns la toate cele 12 gasiri care schimba ce se vede
+(2026-12-19).** Alegerile, fiecare cu ce inseamna concret, sunt in tabelul din
+`cercetare/audit-design-2026-12-18/README.md`; motivul lor comun, in
+`JURNAL.md` 2026-12-19.
 
-Cele doua gasiri MARE care **nu** cer nicio alegere, deci se pot repara
-imediat: K-DESIGN-21 (harta diferentelor aseaza marcajele fata de inaltimea
-benzii, nu a continutului: pana la 34 de puncte procentuale pe langa) si
-K-DESIGN-02 (paleta `SPATIU` nu e in niciun test de contrast, si are deja o
-pereche la 4,32:1).
+**Urmatorul pas: pasul 2, reparatiile, intr-o sesiune proprie** (alta decat
+cea care a auditat, asa a cerut Mihai), cu `docs/agenti/fereastra.md` citit
+inainte. **13 reparatii:** cele 11 alese, plus K-DESIGN-21 (harta
+diferentelor aseaza marcajele fata de inaltimea benzii, nu a continutului:
+pana la 34 de puncte procentuale pe langa) si K-DESIGN-02 (paleta `SPATIU` nu
+e in niciun test de contrast, si are deja o pereche la 4,32:1), care n-au
+cerut nicio alegere. Dupa ele, pasul 3: verificarea, cu capturi inainte/dupa
+pe aceleasi ecrane.
+
+**Capcana pentru pasul 2:** Mihai a ales de 10 ori din 11 varianta mica, si a
+refuzat explicit trei variante ample — bara laterala deschisa in tema
+luminoasa, o scara impusa pe raze, si setul complet de pictograme desenate.
+**Nu se reiau.** Singura reparatie larga e scara tipografica, luata intreaga.
+Doua se intalnesc: jetoanele noi cerute de `SPATIU` la K-DESIGN-01 (contur de
+focus, apasat, fundal de sfat) intra direct cu testele de la K-DESIGN-02.
+Doua cresc etichete si cer verificate latimile mici: „Doar in After"
+(K-DESIGN-09, ~35 px in plus pe randul de filtre) si pastilele pereche de la
+K-DESIGN-04 + -11.
 
 **Capturi la scara 2:** exemplele `captura*` nu pot — `SLINT_SCALE_FACTOR`
 n-are efect pe `MinimalSoftwareWindow`. Se face doar cu binarul adevarat sub
 Xvfb (reteta in `cercetare/audit-design-2026-12-18/README.md`), si atunci mai
 trebuie `libxkbcommon-x11-0`, `imagemagick` si `python-xlib`.
 
-**Etapa 52 (viteza) e INCHEIATA pe 2026-12-18**, la alegerea lui Mihai, cu
-trei lucruri neterminate, scrise in „Ce a iesit altfel decat planul" din
-fisierul ei: DATE-5, K-VIT-UI-5 si proba pe serverul fara placa video. **PR #36
-(`claude/randare-hasura-umbre`) a ramas deschis** si il uneste Mihai. Gasirile
-nereparate raman in `cercetare/audit-viteza-2026-12-16/`.
+**Etapa 52 (viteza) e INCHEIATA pe 2026-12-18**, cu trei lucruri neterminate
+scrise in fisierul ei. Singurul care nu poate astepta acolo: **PR #36
+(`claude/randare-hasura-umbre`) a ramas deschis** si il uneste Mihai.
 
 **Publicat: `GMotion 4.80`**, din `main` la zi. `workflow_dispatch` forteaza
 compilarea cand o unire doar de documentatie ar sari publicarea. **Schema noua

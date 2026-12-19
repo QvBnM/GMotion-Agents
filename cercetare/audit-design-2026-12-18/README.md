@@ -82,24 +82,28 @@ colturi (K-DESIGN-28: 26 de raze, printre care 7,1 px si 7,75 px).
 
 ---
 
-## Gasirile care schimba ce se vede si cer alegerea lui Mihai
+## Gasirile care schimba ce se vede: ce a ales Mihai (2026-12-19)
 
-Niciuna nu se repara fara ca el sa aleaga, ca intro-ul si tranzitia din etapa 52:
+Toate cele 12 au primit raspuns. **Asta e ce se repara la pasul 2**, si asa:
 
-| Cod | Ce s-ar schimba | Unde |
-|---|---|---|
-| K-DESIGN-01 | bara laterala urmeaza tema, **sau** tot ce sta pe ea trece pe paleta „cerului" | `culori-si-teme.md` |
-| K-DESIGN-04 | „editabil" pierde movul; pe antet raman doua accente in loc de patru | `culori-si-teme.md` |
-| K-DESIGN-05 | butonul rotund al diferentei curente nu mai e negru plin, ci accentul | `culori-si-teme.md` |
-| K-DESIGN-06 | „Not sent" devine „Not in plan" | `texte.md` |
-| K-DESIGN-09 | „Extra" devine „Doar in After" / „Only in After" | `texte.md` |
-| K-DESIGN-10 | „TOATE" devine „RESTUL", sau grupul repeta bazele recente | `texte.md` |
-| K-DESIGN-11 | „doar citire" si „editabil" devin o pereche de aceeasi forma | `texte.md` |
-| K-DESIGN-22 | cardurile de conectare nu mai cresc degeaba, sau primesc continut | `asezare.md` |
-| K-DESIGN-27 | cateva zeci de texte se muta cu jumatate de pixel (scara tipografica) | `consecventa.md` |
-| K-DESIGN-28 | colturile si spatiile intra pe o scara | `consecventa.md` |
-| K-DESIGN-29 | pictogramele-caractere devin forme desenate | `consecventa.md` |
-| K-DESIGN-31 | creionul si crucea sesiunii primesc un indiciu permanent | `consecventa.md` |
+| Cod | Alegerea | Ce inseamna, concret | Unde |
+|---|---|---|---|
+| K-DESIGN-01 | **tot ce sta pe bara trece pe paleta „cerului"** | bara ramane neagra in ambele teme, cum a fost gandita; comutatoarele de tema si de limba din josul ei si sfaturile lor nu mai iau din `Tema`, ci din `Spatiu`. Cere jetoane noi in `SPATIU`: contur de focus, apasat, fundal de sfat (si atunci intra si in testele cerute de K-DESIGN-02) | `culori-si-teme.md` |
+| K-DESIGN-04 + K-DESIGN-11 | **pereche pe culorile rolului** | „doar citire" si „editabil" devin pastile de aceeasi forma, Before pe chihlimbar si After pe albastrul rolului. Movul (`Tema.tine`) dispare din antet; raman doua accente pe rand in loc de patru. Rezolva si taierea asimetrica a numelui bazei (K-DESIGN-24) | `culori-si-teme.md`, `texte.md` |
+| K-DESIGN-05 | **trece pe accent** | butonul rotund al diferentei curente ia `Tema.accent` / `pe-accent` in loc de `Tema.text`, ca restul butoanelor primare (`editor.slint:1081`) | `culori-si-teme.md` |
+| K-DESIGN-06 | **„Not in plan"** | `neintrodus` EN urmeaza romana („Neintrodus"), `texte.rs:578`. Nu „Not in deploy plan": ar creste pastila cu ~30 px si ar impinge celelalte doua pe randul urmator la latimi mici | `texte.md` |
+| K-DESIGN-09 | **„Doar in After" / „Only in After"** | `categorie_doar_modificata`, `texte.rs:783`. Perechea devine simetrica si respecta regula Before/After din `docs/agenti/fereastra.md`. Eticheta creste cu ~35 px pe randul de filtre: de verificat la 1024 si 800 px | `texte.md` |
+| K-DESIGN-10 | **„RESTUL" / „THE REST"** | `grup_toate`, `texte.rs:738`. Titlul spune adevarul; logica din `model_conectare.rs` ramane neatinsa, grupul nu repeta bazele recente | `texte.md` |
+| K-DESIGN-22 | **cardul creste doar cat ii trebuie** | chenarul listei de baze se opreste sub ultima baza, pana la o inaltime maxima. Cu multe baze arata exact ca azi. Nu se adauga continut nou in golul ramas | `asezare.md` |
+| K-DESIGN-27 | **scara tipografica completa** | sase trepte (de pilda 11 / 12,5 / 14 / 16 / 18 / 26 px), fiecare text pe cea mai apropiata. Dispar 12 px **sau** 12,5 px ca marimi paralele, si treptele de 0,5 px. Cateva zeci de texte se misca; o singura trecere | `consecventa.md` |
+| K-DESIGN-28 | **doar valorile ciudate** | 7,1 -> 7, 7,75 -> 8, 6,5 -> 6, 3,8 -> 4; spatierile sub pixel (0,4 / 0,9 / 1,2 / 1,4 / 1,6 / 1,8 / 2,2) la 1 sau 2. **Nicio scara impusa** pe restul razelor: nimic nu trebuie sa arate schimbat | `consecventa.md` |
+| K-DESIGN-29 | **doar cele care bat la ochi** | trec pe `Path` caracterele care stau langa forme desenate sau arata prost: `◆` `⇅` `«` `»` `▸` `▾` (si `▼` `▲` din deploy, din acelasi motiv). **Raman caractere** sagetile simple `↑` `↓` `←` `→` si bifa `✓` | `consecventa.md` |
+| K-DESIGN-31 | **vizibile estompat** | creionul si crucea randului de sesiune: `opacity` ~0,35 in repaus si 1 la hover, in loc de 0; tintele cresc la 24x24 px, cu 6 px intre ele (`comune.slint:1186-1212`) | `consecventa.md` |
+
+**Ce nu s-a ales, si de ce conteaza pentru pasul 2:** nicio alegere nu cere
+bara laterala deschisa in tema luminoasa, nicio scara impusa pe raze, si niciun
+set complet de pictograme desenate. Cele trei variante mai ample au fost puse
+pe masa si refuzate — pasul 2 nu le reia.
 
 K-DESIGN-21 (harta) si K-DESIGN-02 (testele paletei `SPATIU`) **nu** schimba ce
 se vede: prima pune marcajele unde trebuie, a doua adauga teste.
