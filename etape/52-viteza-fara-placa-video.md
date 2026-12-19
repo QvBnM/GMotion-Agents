@@ -1,8 +1,8 @@
 # Etapa 52 — Viteza pe masini fara placa video
 
-**Stare:** ACTIVA
+**Stare:** INCHEIATA
 **Branch:** claude/viteza-17974456315451
-**Deschisa:** 2026-12-16 · **Incheiata:** —
+**Deschisa:** 2026-12-16 · **Incheiata:** 2026-12-18
 
 ## Scop
 
@@ -149,3 +149,22 @@ Fiecare gasire: `Unde:` (fisier si linie), cum se reproduce, cat costa
   (`JURNAL.md` 2026-12-18).
 
 ## Ce a iesit altfel decat planul
+
+Inchisa de Mihai pe 2026-12-18 cu trei lucruri neterminate, ca sa poata porni
+etapa 54 (poarta nu lasa doua etape ACTIVE):
+
+- **DATE-5** (doua conexiuni TLS pornite inaintea primului cadru) si
+  **K-VIT-UI-5** (memorarea ecranului de deploy intre redesenari, care cere un
+  contor de versiune pe editari) raman nereparate. Gasirile stau mai departe
+  in `cercetare/audit-viteza-2026-12-16/`.
+- **PR #36** (`claude/randare-hasura-umbre`, cei doi candidati ai clicului de
+  163 ms) era deschis la inchidere; il uneste Mihai.
+- **Proba pe serverul fara placa video**, cu jurnalul de cadre, n-a fost
+  facuta. Fara ea nu stim daca sacadarea chiar a trecut: tot ce avem sunt
+  masuratorile din container si cele doua jurnale ale clientului de pe 476.
+
+Lucrul pe viteza a mers mai bine decat planul in motor si in date (MOTOR-1
+-24%, DATE-1 -68%, DATE-3 6,2x) si mai prost in diagnoza: cele cinci
+observatii de pe baze reale (`masuratori-client-2026-12-17.md`) arata ca
+auditul s-a uitat la numarul de randuri, nu la cat cantareste un rand —
+`m.definition` e ~66% din citire si n-are nicio gasire pe el.
